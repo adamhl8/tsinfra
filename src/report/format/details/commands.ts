@@ -1,6 +1,6 @@
 import type { ConvergePhase } from "#core/session/handlers/shared/converge.ts"
 import { formatCommandOutputLines } from "#report/format/details/command-output.ts"
-import { formatStepMessageLines } from "#report/format/details/step-messages.ts"
+import { formatStepLogLines } from "#report/format/details/step-logs.ts"
 import { formatStepOptions } from "#report/format/details/step-options.ts"
 import {
   commandLineElements,
@@ -10,7 +10,7 @@ import {
 } from "#report/format/elements/commands.ts"
 import { headingElement } from "#report/format/elements/labels.ts"
 import { INDENT } from "#report/format/layout.ts"
-import type { Command, StepMessage } from "#report/host-block.ts"
+import type { Command, StepLog } from "#report/host-block.ts"
 import { getMaxWidth, padToWidth } from "#report/utils.ts"
 
 // Start a command's options and output rows under its text, past the prompt.
@@ -39,28 +39,28 @@ const formatCommandLines = (command: Command, toolWidth: number): string[] => {
   return [...commandLines, ...optionsLines, ...outputLines]
 }
 
-/** A command's or a step message's lines, with the phase that recorded it, before they go under their headings. */
+/** A command's or a step log's lines, with the phase that recorded it, before they go under their headings. */
 interface PlacedLines {
   phase: ConvergePhase | undefined
   lines: string[]
 }
 
 /**
- * Formats each command's lines and each step message's lines, and places each message after the commands its
- * `commandCount` counts.
+ * Formats each command's lines and each step log's lines, and places each log after the commands its `commandCount`
+ * counts.
  */
-const formatPlacedLines = (commands: Command[], stepMessages: StepMessage[], toolWidth: number): PlacedLines[] => {
-  const getMessageLinesAtCommandCount = (commandCount: number): PlacedLines[] =>
-    stepMessages
-      .filter((stepMessage) => stepMessage.commandCount === commandCount)
-      .map((stepMessage) => ({ phase: stepMessage.phase, lines: formatStepMessageLines(stepMessage) }))
+const formatPlacedLines = (commands: Command[], stepLogs: StepLog[], toolWidth: number): PlacedLines[] => {
+  const getLogLinesAtCommandCount = (commandCount: number): PlacedLines[] =>
+    stepLogs
+      .filter((stepLog) => stepLog.commandCount === commandCount)
+      .map((stepLog) => ({ phase: stepLog.phase, lines: formatStepLogLines(stepLog) }))
 
   const commandLines = commands.flatMap((command, index) => [
     { phase: command.phase, lines: formatCommandLines(command, toolWidth) },
-    ...getMessageLinesAtCommandCount(index + 1),
+    ...getLogLinesAtCommandCount(index + 1),
   ])
 
-  return [...getMessageLinesAtCommandCount(0), ...commandLines]
+  return [...getLogLinesAtCommandCount(0), ...commandLines]
 }
 
 /**
@@ -77,17 +77,13 @@ const formatPhaseGroups = (placedLines: PlacedLines[], hasPhaseHeadings: boolean
   })
 
 /**
- * Formats a step's commands under a `commands:` heading, in the order they ran, with `stepMessages` placed among them.
- * Pads the tools across every command, so the prompts line up across the phases.
+ * Formats a step's commands under a `commands:` heading, in the order they ran, with `stepLogs` placed among them. Pads
+ * the tools across every command, so the prompts line up across the phases.
  */
-export const formatCommands = (
-  commands: Command[],
-  hasPhaseHeadings: boolean,
-  stepMessages: StepMessage[],
-): string[] => {
+export const formatCommands = (commands: Command[], hasPhaseHeadings: boolean, stepLogs: StepLog[]): string[] => {
   const tools = commands.flatMap(({ toolName }) => (toolName === undefined ? [] : [toolElement(toolName)]))
   const toolWidth = getMaxWidth(tools)
-  const placedLines = formatPlacedLines(commands, stepMessages, toolWidth)
+  const placedLines = formatPlacedLines(commands, stepLogs, toolWidth)
   const phaseGroupLines = formatPhaseGroups(placedLines, hasPhaseHeadings)
   return [headingElement("commands"), ...phaseGroupLines]
 }

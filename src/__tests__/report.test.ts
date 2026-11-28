@@ -1812,7 +1812,7 @@ const logBetweenSteps = async (h: Host) => {
   await h.ensure("Install Caddy", { want: true, check: "false", fix: "true" })
 }
 
-describe("renderHostBlock and renderSummary for a message between steps", () => {
+describe("renderHostBlock and renderSummary for a log between steps", () => {
   it("should show a warning between the steps around it at the default level, and leave out an info", async () => {
     const hostRecord = await runNamedHost("a", logBetweenSteps, "plan")
 
@@ -1870,7 +1870,7 @@ describe("renderHostBlock and renderSummary for a message between steps", () => 
     expect(hostBlock).toBe(["a", "  - warning: only this"].join("\n"))
   })
 
-  it("should line up a multi-line message's later lines under its first line's text", async () => {
+  it("should line up a multi-line log's later lines under its first line's text", async () => {
     const hostBlock = await formatBlock(
       logOnly((h) => {
         h.log.warn("the first line\nthe second line")
@@ -1892,7 +1892,7 @@ const checkAndLog =
     return exitCode === 0
   }
 
-describe("renderHostBlock and renderSummary for a step's messages", () => {
+describe("renderHostBlock and renderSummary for a step's logs", () => {
   it("should show a step's warning under it at the default level, which brings up a step that was already right", async () => {
     const hostBlock = await formatBlock(async (h) => {
       await h.ensure("Check it", {
@@ -1930,7 +1930,7 @@ describe("renderHostBlock and renderSummary for a step's messages", () => {
     ])
   })
 
-  it("should show a message the check logs before and after the fix once, and a new one after the fix too", async () => {
+  it("should show a log the check logs before and after the fix once, and a new one after the fix too", async () => {
     const markerPath = path.join(await makeTempDir(), "made")
     const hostRecord = await runNamedHost(
       "a",
@@ -1946,7 +1946,7 @@ describe("renderHostBlock and renderSummary for a step's messages", () => {
     ])
   })
 
-  it("should show a step's messages after how its value would change, in a column of their own", async () => {
+  it("should show a step's logs after how its value would change, in a column of their own", async () => {
     const hostBlock = await formatBlock(async (h) => {
       await h.ensure("Start it", {
         want: "active",
@@ -1969,7 +1969,7 @@ describe("renderHostBlock and renderSummary for a step's messages", () => {
     )
   })
 
-  it("should show the messages a failed step logged under its error", async () => {
+  it("should show the logs a failed step logged under its error", async () => {
     const hostBlock = await formatBlock(async (h) => {
       await h.ensure("Make it", {
         want: true,
@@ -1991,7 +1991,7 @@ describe("renderHostBlock and renderSummary for a step's messages", () => {
     )
   })
 
-  it("should line up a step's multi-line message's later lines under its first line's text", async () => {
+  it("should line up a step's multi-line log's later lines under its first line's text", async () => {
     const hostBlock = await formatBlock(async (h) => {
       await h.ensure("Check it", {
         want: true,
@@ -2054,8 +2054,8 @@ const applyMakeMarkerAndLog = async () => {
   return { markerPath, hostRecord }
 }
 
-describe("renderHostBlock and renderSummary for a step's messages among its commands", () => {
-  it("should show every message in place among the commands with -vv, starting in the tool column", async () => {
+describe("renderHostBlock and renderSummary for a step's logs among its commands", () => {
+  it("should show every log in place among the commands with -vv, starting in the tool column", async () => {
     const { markerPath, hostRecord } = await applyMakeMarkerAndLog()
 
     expect(renderRecord(hostRecord, "apply", 2)?.split("\n")).toStrictEqual([
@@ -2072,7 +2072,7 @@ describe("renderHostBlock and renderSummary for a step's messages among its comm
     ])
   })
 
-  it("should show each message under the heading of the phase that logged it with -vvv", async () => {
+  it("should show each log under the heading of the phase that logged it with -vvv", async () => {
     const { markerPath, hostRecord } = await applyMakeMarkerAndLog()
 
     const lines = renderRecord(hostRecord, "apply", 3)?.split("\n") ?? []
@@ -2100,7 +2100,7 @@ describe("renderHostBlock and renderSummary for a step's messages among its comm
     expect(renderRecordsSummary([hostRecord], "apply", 2)).toBe("a   1 change, 1 warning")
   })
 
-  it("should show a run's messages among its commands", async () => {
+  it("should show a run's logs among its commands", async () => {
     const hostSession = await createSession("apply")
     const { host: h } = hostSession
     await h.run(
@@ -2119,7 +2119,7 @@ describe("renderHostBlock and renderSummary for a step's messages among its comm
     ])
   })
 
-  it("should give a step that only logged a commands heading with -vv, with its messages under it", async () => {
+  it("should give a step that only logged a commands heading with -vv, with its logs under it", async () => {
     const hostSession = await createSession("apply")
     const { host: h } = hostSession
     await h.run(

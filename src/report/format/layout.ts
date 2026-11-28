@@ -75,9 +75,9 @@ const layoutBody = (body: Body): string[] => {
 }
 
 const layoutEntry = (formattedEntry: FormattedEntry): string[] => {
-  // Lay out a message's row in a column of its own, so its text's later lines line up under its first.
-  if (formattedEntry.kind === "hostMessage")
-    return layoutRowsInOwnColumn([formattedEntry.row]).map((messageLine) => `${INDENT}${messageLine}`)
+  // Lay out a log's row in a column of its own, so its text's later lines line up under its first.
+  if (formattedEntry.kind === "hostLog")
+    return layoutRowsInOwnColumn([formattedEntry.row]).map((logLine) => `${INDENT}${logLine}`)
 
   const { statusLine, body } = formattedEntry
   const bodyLines = layoutBody(body).map((bodyLine) => `${DETAIL_INDENT}${bodyLine}`)

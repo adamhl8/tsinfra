@@ -1,7 +1,7 @@
 import type { NamedFact } from "#core/hosts/prepare/host-details/facts.ts"
 import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { HostFailureRecord } from "#core/recorder/records/host/failure.ts"
-import type { MessageRecord } from "#core/recorder/records/message.ts"
+import type { LogRecord } from "#core/recorder/records/log.ts"
 import type { FinishedStepRecord, StepRecord } from "#core/recorder/records/step.ts"
 
 /** Returns a new, empty record for the host `name` on `target`, which preparation and the session both record on. */
@@ -15,9 +15,9 @@ export const createHostRecord = (name: string, target: string): HostRecord => ({
   failure: undefined,
 })
 
-/** Returns the records of the steps a host finished, in order, without the host messages between them. */
+/** Returns the records of the steps a host finished, in order, without the host logs between them. */
 export const getFinishedStepRecords = (hostRecord: HostRecord): FinishedStepRecord[] =>
-  hostRecord.entries.filter((entry) => entry.kind !== "hostMessage")
+  hostRecord.entries.filter((entry) => entry.kind !== "hostLog")
 
 export interface HostRecord {
   name: string
@@ -27,7 +27,7 @@ export interface HostRecord {
   /** The step that's running, until it finishes and joins `entries`, or fails and becomes the failure's. */
   runningStep: StepRecord | undefined
   /**
-   * Every step that finished, and every host message, in the order the script made them. The step that failed is the
+   * Every step that finished, and every host log, in the order the script made them. The step that failed is the
    * failure's.
    */
   entries: HostEntryRecord[]
@@ -37,12 +37,12 @@ export interface HostRecord {
   failure: HostFailureRecord | undefined
 }
 
-/** One entry of a host's record: a step that finished, or a host message. */
-export type HostEntryRecord = FinishedStepRecord | HostMessageRecord
+/** One entry of a host's record: a step that finished, or a host log. */
+export type HostEntryRecord = FinishedStepRecord | HostLogRecord
 
-/** A host message: one the script logged outside a step, which the report shows between the steps around it. */
-export interface HostMessageRecord extends MessageRecord {
-  kind: "hostMessage"
+/** A host log: one the script logged outside a step, which the report shows between the steps around it. */
+export interface HostLogRecord extends LogRecord {
+  kind: "hostLog"
 }
 
 /** A warning about the whole host, recorded as its kind, so the report picks the words. */

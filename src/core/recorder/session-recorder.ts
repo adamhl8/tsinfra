@@ -9,11 +9,11 @@ import { addSecret, maskSecrets } from "#core/recorder/masking.ts"
 import type { CommandRecord, ToolCallRecord } from "#core/recorder/records/command.ts"
 import type { HostRecord } from "#core/recorder/records/host.ts"
 import type { SessionFailureKind } from "#core/recorder/records/host/failure.ts"
-import type { StepMessageRecord, StepRecord, StepWarningRecord } from "#core/recorder/records/step.ts"
+import type { StepLogRecord, StepRecord, StepWarningRecord } from "#core/recorder/records/step.ts"
 import { createStepRecord, getStepCommands } from "#core/recorder/records/step.ts"
 import type { StepOptionsRecord, StepOptionsToRecord } from "#core/recorder/records/step/options.ts"
 import { RECORDED_OPTION_DEFAULTS, RECORDED_STAND_INS } from "#core/recorder/records/step/options.ts"
-import type { MessageKind } from "#core/session/handlers/log.ts"
+import type { LogKind } from "#core/session/handlers/log.ts"
 import type { ValidStepShellOptions } from "#core/session/handlers/options/step.ts"
 import type { ComparePhase, Comparison, ConvergePhase } from "#core/session/handlers/shared/converge.ts"
 import type { GetToolShell, ToolName, ValidToolOptions } from "#core/session/handlers/tools.ts"
@@ -67,7 +67,7 @@ const toRecordedOptions = (options: StepOptionsToRecord): StepOptionsRecord => {
 }
 
 /** Records the session's part of a host's run, once preparation has finished: each step, and the host's failure. */
-export interface SessionRecorder extends HostFailureRecorder, MessageRecorder, StepRecorder {
+export interface SessionRecorder extends HostFailureRecorder, LogRecorder, StepRecorder {
   /**
    * Records the shell options the running step set, and returns its shells, built once for the step. Recording and
    * building in one call keeps the record and the commands from disagreeing.
@@ -95,13 +95,13 @@ export interface HostFailureRecorder {
   recordFailure: (error: Error, kind: SessionFailureKind) => Error
 }
 
-/** Records the messages the script logs with `h.log`. */
-export interface MessageRecorder {
+/** Records what the script logs with `h.log`. */
+export interface LogRecorder {
   /**
-   * Records a message the script logged, masked. Records it as an entry of the running step, with its phase, or as an
-   * entry of the host when no step is running.
+   * Records a log the script logged, masked. Records it as an entry of the running step, with its phase, or as an entry
+   * of the host when no step is running.
    */
-  recordMessage: (messageKind: MessageKind, text: string) => void
+  recordLog: (logKind: LogKind, text: string) => void
 }
 
 /** The part of the session recorder a step's code records through, where it finds something. */
@@ -269,16 +269,16 @@ export const createSessionRecorder = (
     if (stepRecord) recordStepFailure(stepRecord, error)
   }
 
-  const recordMessage = (messageKind: MessageKind, _text: string) => {
+  const recordLog = (logKind: LogKind, _text: string) => {
     const text = mask(_text)
     const { runningStep } = hostRecord
     if (!runningStep) {
-      hostRecord.entries.push({ kind: "hostMessage", messageKind, text })
+      hostRecord.entries.push({ kind: "hostLog", logKind, text })
       return
     }
 
-    const stepMessageRecord: StepMessageRecord = { kind: "stepMessage", messageKind, text, phase: currentPhase }
-    runningStep.entries.push(stepMessageRecord)
+    const stepLogRecord: StepLogRecord = { kind: "stepLog", logKind, text, phase: currentPhase }
+    runningStep.entries.push(stepLogRecord)
   }
 
   const startPhase = (phase: ConvergePhase) => {
@@ -302,7 +302,7 @@ export const createSessionRecorder = (
   return {
     getFailure,
     recordFailure,
-    recordMessage,
+    recordLog,
     recordOptions,
     recordWarning,
     convergeRecorder,

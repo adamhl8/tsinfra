@@ -23,9 +23,9 @@ const IN_CHANGE_COUNT: Record<EntryStatus, boolean> = {
   resume: false,
 }
 
-/** Returns the block's status line entries, in order, without the host messages between them. */
+/** Returns the block's status line entries, in order, without the host logs between them. */
 const getStatusLineEntries = (hostBlock: HostBlock): StatusLineEntry[] =>
-  hostBlock.entries.filter((hostBlockEntry) => hostBlockEntry.kind !== "hostMessage")
+  hostBlock.entries.filter((hostBlockEntry) => hostBlockEntry.kind !== "hostLog")
 
 /** Reports whether any status line entry in the block has one of `statuses`. */
 const hasStatus = (hostBlock: HostBlock, statuses: EntryStatus[]): boolean =>
@@ -42,29 +42,27 @@ export const hasFailed = (hostBlock: HostBlock): boolean => hasStatus(hostBlock,
 export const hasDrift = (hostBlock: HostBlock): boolean => hasStatus(hostBlock, ["changed", "ranFromOpenChanges"])
 
 /**
- * Returns how many distinct `warn` step messages a step's shown details hold, so one it logged before and after the fix
+ * Returns how many distinct `warn` step logs a step's shown details hold, so one it logged before and after the fix
  * counts once, wherever it shows.
  */
-const countWarnStepMessages = (statusLineEntry: StatusLineEntry): number => {
-  const stepMessages = statusLineEntry.details.flatMap((detail) =>
-    detail.kind === "stepMessages" ? detail.stepMessages : [],
-  )
-  const warningTexts = stepMessages.flatMap(({ messageKind, text }) => (messageKind === "warn" ? [text] : []))
+const countWarnStepLogs = (statusLineEntry: StatusLineEntry): number => {
+  const stepLogs = statusLineEntry.details.flatMap((detail) => (detail.kind === "stepLogs" ? detail.stepLogs : []))
+  const warningTexts = stepLogs.flatMap(({ logKind, text }) => (logKind === "warn" ? [text] : []))
   return new Set(warningTexts).size
 }
 
 /**
- * Returns how many warnings the block shows: the host's own, each status line's, a step's messages included, and each
- * host message's.
+ * Returns how many warnings the block shows: the host's own, each status line's, a step's logs included, and each host
+ * log's.
  */
 const countWarnings = (hostBlock: HostBlock): number => {
-  const hostMessageWarnings = hostBlock.entries.filter(
-    (hostBlockEntry) => hostBlockEntry.kind === "hostMessage" && hostBlockEntry.messageKind === "warn",
+  const warnHostLogs = hostBlock.entries.filter(
+    (hostBlockEntry) => hostBlockEntry.kind === "hostLog" && hostBlockEntry.logKind === "warn",
   )
   const statusLineEntries = getStatusLineEntries(hostBlock)
   const stepWarnings = statusLineEntries.flatMap(({ details }) => details.filter(({ kind }) => kind === "stepWarning"))
-  const warnStepMessageCount = sumBy(statusLineEntries, countWarnStepMessages)
-  return hostBlock.warnings.length + hostMessageWarnings.length + stepWarnings.length + warnStepMessageCount
+  const warnStepLogCount = sumBy(statusLineEntries, countWarnStepLogs)
+  return hostBlock.warnings.length + warnHostLogs.length + stepWarnings.length + warnStepLogCount
 }
 
 const formatHostStatus = (hostBlock: HostBlock): string => {
@@ -73,7 +71,7 @@ const formatHostStatus = (hostBlock: HostBlock): string => {
   const statusLineEntries = getStatusLineEntries(hostBlock)
   const changeCount = statusLineEntries.filter(({ status }) => IN_CHANGE_COUNT[status]).length
   const waitingCount = statusLineEntries.filter(({ status }) => status === "waiting").length
-  // Count warnings too, the host's, a step's, and a message's, so one isn't lost when the blocks have scrolled away.
+  // Count warnings too, the host's, a step's, and a log's, so one isn't lost when the blocks have scrolled away.
   const warningCount = countWarnings(hostBlock)
 
   // Leave the comma between the counts unstyled.

@@ -10,10 +10,10 @@ import { formatLinkValues } from "#report/format/details/link.ts"
 import { formatDetailNote } from "#report/format/details/note.ts"
 import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatStderr } from "#report/format/details/stderr.ts"
-import { formatStepMessageRows } from "#report/format/details/step-messages.ts"
+import { formatStepLogRows } from "#report/format/details/step-logs.ts"
 import { formatStepOptions } from "#report/format/details/step-options.ts"
 import { formatStepWarning } from "#report/format/details/step-warning.ts"
-import type { Detail, StepMessage } from "#report/host-block.ts"
+import type { Detail, StepLog } from "#report/host-block.ts"
 
 /**
  * A detail's rows, formatted, before layout positions them. A row is one or more lines. Aligned rows line up their
@@ -24,13 +24,13 @@ export type DetailRows = { kind: "aligned"; rows: AlignedRow[] } | { kind: "unal
 /** What formatting an entry's details needs beyond each detail itself. */
 export interface DetailContext {
   diffLimits: DiffLimits
-  /** The entry's step messages that show among its commands, which the commands detail places. */
-  stepMessagesAmongCommands: StepMessage[]
+  /** The entry's step logs that show among its commands, which the commands detail places. */
+  stepLogsAmongCommands: StepLog[]
 }
 
 /** Formats a detail as the rows it prints as, aligned or not. Checks each kind in the order the details show. */
 export const formatDetail = (ctx: DetailContext, detail: Detail): DetailRows => {
-  const { diffLimits, stepMessagesAmongCommands } = ctx
+  const { diffLimits, stepLogsAmongCommands } = ctx
   if (detail.kind === "stepOptions") return { kind: "unaligned", rows: formatStepOptions(detail.stepOptions) }
   if (detail.kind === "diff") return { kind: "unaligned", rows: formatFileDiff(detail.got, detail.want, diffLimits) }
   if (detail.kind === "fileComparisonValues") return { kind: "aligned", rows: formatFileValues(detail.values) }
@@ -40,10 +40,10 @@ export const formatDetail = (ctx: DetailContext, detail: Detail): DetailRows => 
   if (detail.kind === "stderr") return { kind: "aligned", rows: formatStderr(detail.command, detail.stderr) }
   if (detail.kind === "note") return { kind: "unaligned", rows: [formatDetailNote(detail.note)] }
   if (detail.kind === "stepWarning") return { kind: "unaligned", rows: [formatStepWarning(detail.stepWarning)] }
-  if (detail.kind === "stepMessages") return { kind: "unaligned", rows: formatStepMessageRows(detail.stepMessages) }
+  if (detail.kind === "stepLogs") return { kind: "unaligned", rows: formatStepLogRows(detail.stepLogs) }
   if (detail.kind === "commands") {
     const hasPhaseHeadings = detail.phaseHeadings !== undefined
-    const rows = formatCommands(detail.commands, hasPhaseHeadings, stepMessagesAmongCommands)
+    const rows = formatCommands(detail.commands, hasPhaseHeadings, stepLogsAmongCommands)
     return { kind: "unaligned", rows }
   }
   if (detail.kind === "commandOutput") return { kind: "unaligned", rows: formatCommandOutputLines(detail.output, "") }

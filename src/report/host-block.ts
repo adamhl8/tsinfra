@@ -6,7 +6,7 @@ import type { EnsureComparisonValues } from "#core/session/handlers/ensure/compa
 import type { RecordComparisonValues } from "#core/session/handlers/ensure/comparison/record.ts"
 import type { FileComparisonValues } from "#core/session/handlers/file/comparison.ts"
 import type { LinkComparisonValues } from "#core/session/handlers/link/comparison.ts"
-import type { MessageKind } from "#core/session/handlers/log.ts"
+import type { LogKind } from "#core/session/handlers/log.ts"
 import type { ConvergePhase } from "#core/session/handlers/shared/converge.ts"
 import type { ToolName } from "#core/session/handlers/tools.ts"
 import type { StepKind, StepStatus } from "#core/session/step.ts"
@@ -41,8 +41,8 @@ export type HostNote = PieceLevels
     | { kind: "unfinishedApply" }
   )
 
-/** One entry of a host block: a status line, or a host message. */
-export type HostBlockEntry = StatusLineEntry | HostMessageEntry
+/** One entry of a host block: a status line, or a host log. */
+export type HostBlockEntry = StatusLineEntry | HostLogEntry
 
 /**
  * An entry shown as a status line, with its details under it: a step, or the one failure no step owns. Its levels are
@@ -82,10 +82,10 @@ export type EntryKind = StepKind | UnownedFailureKind
 /** Where a failure no step owns happened: in preparation, or in the host function, for `host fn`. */
 export type UnownedFailureKind = UnownedFailureRecord["kind"]
 
-/** A host message, logged outside a step, shown as its kind's label and its text. Its levels are where it shows. */
-export interface HostMessageEntry extends PieceLevels {
-  kind: "hostMessage"
-  messageKind: MessageKind
+/** A host log, logged outside a step, shown as its kind's label and its text. Its levels are where it shows. */
+export interface HostLogEntry extends PieceLevels {
+  kind: "hostLog"
+  logKind: LogKind
   text: string
 }
 
@@ -128,8 +128,8 @@ export type Detail = PieceLevels
     | { kind: "note"; note: DetailNote }
     // Something that worked, but needs a look, like a link to a path where nothing exists.
     | { kind: "stepWarning"; stepWarning: StepWarningRecord }
-    // Every step message the step's functions logged, in the order they were logged.
-    | { kind: "stepMessages"; stepMessages: StepMessage[] }
+    // Every step log the step's functions logged, in the order they were logged.
+    | { kind: "stepLogs"; stepLogs: StepLog[] }
     // The commands the step ran, in the order they ran. Its phase headings are a piece of their own, which the filter
     // leaves out below its level, so the commands then show as one list.
     | { kind: "commands"; commands: Command[]; phaseHeadings: PieceLevels | undefined }
@@ -171,11 +171,11 @@ export type DetailNote =
 export type StillDiffersPhase = Extract<ConvergePhase, "fix" | "after">
 
 /**
- * A step message: one a step's functions logged with `h.log`, as its kind, which picks its label, and its text. Its
- * levels are where it shows. It shows as a row under the step, unless its `amongCommands` piece shows.
+ * A step log: one a step's functions logged with `h.log`, as its kind, which picks its label, and its text. Its levels
+ * are where it shows. It shows as a row under the step, unless its `amongCommands` piece shows.
  */
-export interface StepMessage extends PieceLevels {
-  messageKind: MessageKind
+export interface StepLog extends PieceLevels {
+  logKind: LogKind
   text: string
   /** The part of a step that compares the host's state that logged it. Unset for a step that doesn't compare. */
   phase: ConvergePhase | undefined

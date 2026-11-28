@@ -8,7 +8,7 @@ import type { Command, CommandOutputDetail, Detail } from "#report/host-block.ts
 import { toStepOptions } from "#report/host-block/entries/details/step-options.ts"
 import type { Verbosity } from "#report/verbosity.ts"
 
-// List the commands and the step messages among them from level 2, because they say how the work was done, which
+// List the commands and the step logs among them from level 2, because they say how the work was done, which
 // matters only when looking closely.
 export const COMMANDS_LEVEL: Verbosity = 2
 // Show what each command printed, and its phase, from level 3, because it's the most detail there is, for when
@@ -59,7 +59,7 @@ export const toStepCommandsDetails = (stepRecord: StepRecord): Detail[] => {
   const { kind, entries } = stepRecord
   const commandRecords = getStepCommands(stepRecord)
   if (LISTS_COMMANDS[kind]) {
-    // Give a step that only logged the detail too, because its step messages show among its commands.
+    // Give a step that only logged the detail too, because its step logs show among its commands.
     const isListed = entries.length > 0
     return isListed ? [toCommandsDetail(commandRecords)] : []
   }

@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import process from "node:process"
 
-// Prints the report with every element and every message tsinfra writes at least once, to inspect the output by eye.
+// Prints the report with every element and every kind of line tsinfra writes at least once, to inspect the output by eye.
 // It runs `plan` for what only shows in `plan`, then `apply` for the rest.
 // Every pass shows the level its `-v` flags ask for, like the CLI, so `bun report-preview.ts -vv` shows level 2, and
 // each level adds to the same hosts.
@@ -335,13 +335,13 @@ const createScenarios = (dir: string, verbosity: Verbosity): Scenario[] => {
       target: "@local",
       pass: "apply",
       fn: async () => {
-        // A script with no steps and no messages.
+        // A script with no steps and no logs.
       },
     },
     {
-      // Messages between steps: a warning at every level, an info from level 1, and a multi-line warning with its later
+      // Logs between steps: a warning at every level, an info from level 1, and a multi-line warning with its later
       // lines lined up under its first.
-      name: "messages",
+      name: "logs",
       target: "@local",
       pass: "apply",
       fn: async (h) => {
@@ -352,9 +352,9 @@ const createScenarios = (dir: string, verbosity: Verbosity): Scenario[] => {
       },
     },
     {
-      // A step's messages: rows under it, each once, then every one among its commands from `-vv`, under its phase at
+      // A step's logs: rows under it, each once, then every one among its commands from `-vv`, under its phase at
       // `-vvv`. The check logs an info on both passes and a warning only after the fix, and the fix logs an info.
-      name: "step-messages",
+      name: "step-logs",
       target: "@local",
       pass: "apply",
       fn: async (h) => {

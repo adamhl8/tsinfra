@@ -6,7 +6,7 @@ import type { Detail } from "#report/host-block.ts"
 import { toCommandsDetail, toStepCommandsDetails } from "#report/host-block/entries/details/commands.ts"
 import { toComparisonValuesDetails } from "#report/host-block/entries/details/comparisons.ts"
 import { toStepFailureValuesDetails } from "#report/host-block/entries/details/step-failure.ts"
-import { toStepMessagesDetails } from "#report/host-block/entries/details/step-messages.ts"
+import { toStepLogsDetails } from "#report/host-block/entries/details/step-logs.ts"
 import { toStepOptionsDetails } from "#report/host-block/entries/details/step-options.ts"
 
 // Show how a string, a list, a set, a record, a file, or a link would change, because the step's name doesn't say.
@@ -30,8 +30,8 @@ const toStepWarningDetails = (stepRecord: FinishedStepRecord): Detail[] =>
 export const toHintDetails = (hints: FailureHint[]): Detail[] => hints.map((hint) => ({ kind: "hint", hint, from: 0 }))
 
 /**
- * Returns a finished step's details: its options, how a changed step's value would change, any warnings, its step
- * messages, then its commands.
+ * Returns a finished step's details: its options, how a changed step's value would change, any warnings, its step logs,
+ * then its commands.
  */
 export const toStepDetails = (stepRecord: FinishedStepRecord): Detail[] => {
   const { status, comparisons } = stepRecord
@@ -45,26 +45,20 @@ export const toStepDetails = (stepRecord: FinishedStepRecord): Detail[] => {
   const showsChange = status === "changed" && values !== undefined && SHOWS_CHANGE_DETAILS[values.kind]
   const changeDetails = showsChange ? toComparisonValuesDetails(values, stepRecord.kind, 0) : []
   const stepWarningDetails = toStepWarningDetails(stepRecord)
-  const stepMessagesDetails = toStepMessagesDetails(stepRecord)
-  return [
-    ...stepOptionsDetails,
-    ...changeDetails,
-    ...stepWarningDetails,
-    ...stepMessagesDetails,
-    ...stepCommandsDetails,
-  ]
+  const stepLogsDetails = toStepLogsDetails(stepRecord)
+  return [...stepOptionsDetails, ...changeDetails, ...stepWarningDetails, ...stepLogsDetails, ...stepCommandsDetails]
 }
 
 /**
- * Returns what a failed step shows under its error, before any hints: its options, what it found, its step messages,
- * and its commands. Keeps the step messages, because they're the script's own words and often explain the failure.
+ * Returns what a failed step shows under its error, before any hints: its options, what it found, its step logs, and
+ * its commands. Keeps the step logs, because they're the script's own words and often explain the failure.
  */
 export const toStepFailureDetails = (stepRecord: StepRecord): Detail[] => {
   const stepOptionsDetails = toStepOptionsDetails(stepRecord)
   const stepFailureValuesDetails = toStepFailureValuesDetails(stepRecord)
-  const stepMessagesDetails = toStepMessagesDetails(stepRecord)
+  const stepLogsDetails = toStepLogsDetails(stepRecord)
   const stepCommandsDetails = toStepCommandsDetails(stepRecord)
-  return [...stepOptionsDetails, ...stepFailureValuesDetails, ...stepMessagesDetails, ...stepCommandsDetails]
+  return [...stepOptionsDetails, ...stepFailureValuesDetails, ...stepLogsDetails, ...stepCommandsDetails]
 }
 
 /**

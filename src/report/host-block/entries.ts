@@ -2,11 +2,11 @@ import type { HostEntryRecord, HostRecord } from "#core/recorder/records/host.ts
 import type { Mode } from "#mode.ts"
 import type { HostBlockEntry } from "#report/host-block.ts"
 import { toHostFailureEntry } from "#report/host-block/entries/host-failure.ts"
-import { toHostMessageEntry } from "#report/host-block/entries/host-message.ts"
+import { toHostLogEntry } from "#report/host-block/entries/host-log.ts"
 import { toFinishedStepEntry } from "#report/host-block/entries/step.ts"
 
 const toEntry = (entryRecord: HostEntryRecord, mode: Mode): HostBlockEntry =>
-  entryRecord.kind === "hostMessage" ? toHostMessageEntry(entryRecord) : toFinishedStepEntry(entryRecord, mode)
+  entryRecord.kind === "hostLog" ? toHostLogEntry(entryRecord) : toFinishedStepEntry(entryRecord, mode)
 
 /**
  * Returns a host block's entries, at every level: one per entry of the host's record, then the host's failure, if it

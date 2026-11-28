@@ -39,8 +39,8 @@ export interface Host<O extends HostOptions = HostOptions> extends Record<StepKi
   /** What tsinfra read from the host before the script ran, which nothing in a run would change, like its CPU. */
   readonly facts: HostFacts
   /**
-   * Records a message for the report, which shows it under the step whose function logged it, or between the steps
-   * around it. A message that isn't a non-empty string fails the host and throws.
+   * Records a log for the report, which shows it under the step whose function logged it, or between the steps around
+   * it. A message that isn't a non-empty string fails the host and throws.
    */
   readonly log: Log
   /**

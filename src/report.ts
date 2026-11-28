@@ -6,7 +6,7 @@ import type {
   HostBlock,
   HostBlockEntry,
   PieceLevels,
-  StepMessage,
+  StepLog,
   StepOption,
 } from "#report/host-block.ts"
 import type { Verbosity } from "#report/verbosity.ts"
@@ -38,15 +38,15 @@ const keepShownCommandPieces = (command: Command, verbosity: Verbosity): Command
   return { ...command, options, output }
 }
 
-/** Returns `stepMessage` with its `amongCommands` piece only when it shows at `verbosity`. */
-const keepShownStepMessagePieces = (stepMessage: StepMessage, verbosity: Verbosity): StepMessage => {
-  const amongCommands = keepShown(stepMessage.amongCommands, verbosity)
-  return { ...stepMessage, amongCommands }
+/** Returns `stepLog` with its `amongCommands` piece only when it shows at `verbosity`. */
+const keepShownStepLogPieces = (stepLog: StepLog, verbosity: Verbosity): StepLog => {
+  const amongCommands = keepShown(stepLog.amongCommands, verbosity)
+  return { ...stepLog, amongCommands }
 }
 
 /**
- * Returns `detail` with only the pieces inside it that show at `verbosity`: an option's values, the step messages and
- * where each shows, a commands detail's phase headings, and what a command printed.
+ * Returns `detail` with only the pieces inside it that show at `verbosity`: an option's values, the step logs and where
+ * each shows, a commands detail's phase headings, and what a command printed.
  */
 const keepShownInDetail = (detail: Detail, verbosity: Verbosity): Detail => {
   if (detail.kind === "stepOptions") {
@@ -54,10 +54,10 @@ const keepShownInDetail = (detail: Detail, verbosity: Verbosity): Detail => {
     return { ...detail, stepOptions }
   }
 
-  if (detail.kind === "stepMessages") {
-    const shownStepMessages = detail.stepMessages.filter((stepMessage) => isShownAt(stepMessage, verbosity))
-    const stepMessages = shownStepMessages.map((stepMessage) => keepShownStepMessagePieces(stepMessage, verbosity))
-    return { ...detail, stepMessages }
+  if (detail.kind === "stepLogs") {
+    const shownStepLogs = detail.stepLogs.filter((stepLog) => isShownAt(stepLog, verbosity))
+    const stepLogs = shownStepLogs.map((stepLog) => keepShownStepLogPieces(stepLog, verbosity))
+    return { ...detail, stepLogs }
   }
 
   if (detail.kind === "commands") {
@@ -72,8 +72,8 @@ const keepShownInDetail = (detail: Detail, verbosity: Verbosity): Detail => {
 /** Keeps the entries that show at `verbosity`, each with only the note parts and details that show. */
 const keepShownEntries = (hostBlockEntries: HostBlockEntry[], verbosity: Verbosity): HostBlockEntry[] =>
   hostBlockEntries.flatMap((hostBlockEntry): HostBlockEntry[] => {
-    // Keep a host message only when its own level shows, because nothing inside it has a level.
-    if (hostBlockEntry.kind === "hostMessage") return isShownAt(hostBlockEntry, verbosity) ? [hostBlockEntry] : []
+    // Keep a host log only when its own level shows, because nothing inside it has a level.
+    if (hostBlockEntry.kind === "hostLog") return isShownAt(hostBlockEntry, verbosity) ? [hostBlockEntry] : []
 
     const note = hostBlockEntry.note.filter((notePart) => isShownAt(notePart, verbosity))
     const shownDetails = hostBlockEntry.details.filter((detail) => isShownAt(detail, verbosity))

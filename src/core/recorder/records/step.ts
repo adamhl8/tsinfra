@@ -1,5 +1,5 @@
 import type { CommandRecord } from "#core/recorder/records/command.ts"
-import type { MessageRecord } from "#core/recorder/records/message.ts"
+import type { LogRecord } from "#core/recorder/records/log.ts"
 import type { StepOptionsRecord } from "#core/recorder/records/step/options.ts"
 import type { Comparison, ConvergePhase } from "#core/session/handlers/shared/converge.ts"
 import type { StepKind, StepStatus } from "#core/session/step.ts"
@@ -15,7 +15,7 @@ export const createStepRecord = (name: string, kind: StepKind): StepRecord => ({
   warnings: [],
 })
 
-/** Returns the commands a step ran, in order, without the step messages between them. */
+/** Returns the commands a step ran, in order, without the step logs between them. */
 export const getStepCommands = (stepRecord: StepRecord): CommandRecord[] =>
   stepRecord.entries.filter((entry) => entry.kind === "command")
 
@@ -34,7 +34,7 @@ export interface StepRecord {
    * then the step's own. Each is left out when it's at its default, and each secret value is `[MASKED]`.
    */
   options: StepOptionsRecord
-  /** The commands the step ran and the messages its functions logged, in the order they happened. */
+  /** The commands the step ran and the logs its functions logged, in the order they happened. */
   entries: StepEntryRecord[]
   comparisons: StepComparisons
   /** The names of the needed steps this step waited on. */
@@ -43,12 +43,12 @@ export interface StepRecord {
   warnings: StepWarningRecord[]
 }
 
-/** One entry of a step's record: a command it ran, or a message its functions logged. */
-type StepEntryRecord = CommandRecord | StepMessageRecord
+/** One entry of a step's record: a command it ran, or a log its functions logged. */
+type StepEntryRecord = CommandRecord | StepLogRecord
 
-/** A step message: one a step's function logged, an entry of its step, which places it among the step's commands. */
-export interface StepMessageRecord extends MessageRecord {
-  kind: "stepMessage"
+/** A step log: one a step's function logged, an entry of its step, which places it among the step's commands. */
+export interface StepLogRecord extends LogRecord {
+  kind: "stepLog"
   /** The part of `converge` that was running. Unset for a step that doesn't converge. */
   phase: ConvergePhase | undefined
 }

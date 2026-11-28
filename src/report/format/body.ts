@@ -15,14 +15,14 @@ export interface Body {
 }
 
 /**
- * Formats an entry's error lines in red, if it failed, and each of its details' rows. Hands the step messages that show
+ * Formats an entry's error lines in red, if it failed, and each of its details' rows. Hands the step logs that show
  * among the commands to the commands detail, because it places them.
  */
 export const formatBody = (statusLineEntry: StatusLineEntry, diffLimits: DiffLimits): Body => {
   const { details } = statusLineEntry
-  const stepMessages = details.flatMap((detail) => (detail.kind === "stepMessages" ? detail.stepMessages : []))
-  const stepMessagesAmongCommands = stepMessages.filter(({ amongCommands }) => amongCommands !== undefined)
-  const ctx: DetailContext = { diffLimits, stepMessagesAmongCommands }
+  const stepLogs = details.flatMap((detail) => (detail.kind === "stepLogs" ? detail.stepLogs : []))
+  const stepLogsAmongCommands = stepLogs.filter(({ amongCommands }) => amongCommands !== undefined)
+  const ctx: DetailContext = { diffLimits, stepLogsAmongCommands }
   const detailRows = details.map((detail) => formatDetail(ctx, detail))
   if (statusLineEntry.status !== "failed") return { errorLines: undefined, detailRows }
 

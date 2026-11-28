@@ -3,7 +3,7 @@ import { formatBody } from "#report/format/body.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
 import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { noteElement } from "#report/format/elements/asides.ts"
-import { formatHostMessageEntry } from "#report/format/host-message.ts"
+import { formatHostLogEntry } from "#report/format/host-log.ts"
 import { formatHostWarning } from "#report/format/host-warning.ts"
 import { layoutHostBlock } from "#report/format/layout.ts"
 import type { StatusLine } from "#report/format/status-line.ts"
@@ -26,7 +26,7 @@ export interface FormattedHostWarning {
 }
 
 /** An entry with each piece formatted, before layout lines it up with the block's other entries. */
-export type FormattedEntry = FormattedStatusLineEntry | FormattedHostMessageEntry
+export type FormattedEntry = FormattedStatusLineEntry | FormattedHostLogEntry
 
 /** A status line entry with its status line and its body formatted. */
 interface FormattedStatusLineEntry {
@@ -35,15 +35,15 @@ interface FormattedStatusLineEntry {
   body: Body
 }
 
-/** A host message entry formatted as one aligned row: its label, then its text. */
-export interface FormattedHostMessageEntry {
-  kind: "hostMessage"
+/** A host log entry formatted as one aligned row: its label, then its text. */
+export interface FormattedHostLogEntry {
+  kind: "hostLog"
   row: AlignedRow
 }
 
-/** Formats an entry's pieces, before layout: a status line entry's status line and body, or a host message's row. */
+/** Formats an entry's pieces, before layout: a status line entry's status line and body, or a host log's row. */
 const formatHostBlockEntry = (hostBlockEntry: HostBlockEntry, diffLimits: DiffLimits): FormattedEntry => {
-  if (hostBlockEntry.kind === "hostMessage") return formatHostMessageEntry(hostBlockEntry)
+  if (hostBlockEntry.kind === "hostLog") return formatHostLogEntry(hostBlockEntry)
 
   const statusLine = formatStatusLine(hostBlockEntry)
   const body = formatBody(hostBlockEntry, diffLimits)

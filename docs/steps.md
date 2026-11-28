@@ -22,7 +22,7 @@ Everything a host script does to its host goes through `h`, the context passed t
   - [`fix`](#fix)
 - [`run`](#run)
   - [When an apply doesn't finish](#when-an-apply-doesnt-finish)
-- [Messages](#messages)
+- [Logs](#logs)
 - [Failure](#failure)
 - [What `plan` can and cannot show](#what-plan-can-and-cannot-show)
 
@@ -63,7 +63,7 @@ interface HostFacts {
   readonly osRelease: OsRelease | undefined // undefined when the host has no os-release file, like macOS
 }
 
-// Records a message for the report. It runs nothing on the host, so it's synchronous. See Messages.
+// Records a log for the report. It runs nothing on the host, so it's synchronous. See Logs.
 interface Log {
   info(message: string): void // shown from -v
   warn(message: string): void // shown at the default level, and counted in the summary
@@ -273,7 +273,7 @@ A check function runs in `plan`, so a mistake there shows up on the first `plan`
 
 ## Steps
 
-A step is one call on `h`, other than `h.log` (see [Messages](#messages)). A host function is a series of steps, run one at a time at the top level of the script. There are two kinds:
+A step is one call on `h`, other than `h.log` (see [Logs](#logs)). A host function is a series of steps, run one at a time at the top level of the script. There are two kinds:
 
 - **Read steps** tell the script about the host, and return what they found. They're [`read`](#read) and [`inspect`](#inspect).
 - **Change steps** can change the host, whether or not they do, and each returns a `ChangeStepResult`. They're all the others.
@@ -834,7 +834,7 @@ fix: async ({ exec }) => {
 }
 ```
 
-The fix function only runs in `apply`, so it can change things and do work on the control machine. A check function and a fix function can both log with `h.log`, and the message shows under the step (see [Messages](#messages)).
+The fix function only runs in `apply`, so it can change things and do work on the control machine. A check function and a fix function can both log with `h.log`, and the log shows under the step (see [Logs](#logs)).
 
 **What the check found.** A fix function gets a second argument after its tools, with `want` and what the check found, so a fix acts on the difference without reading the host again or comparing anything itself. The two sides come first, `got` then `want`, then what the comparison found:
 
@@ -1015,7 +1015,7 @@ type RunOptions = EnvOptions & {
 }
 ```
 
-A step with no check: one command, or a function given `exec` for one action that takes several commands. `env` and `secretEnv` reach the command, or each `exec` in the function. Write `sudo` inside the command where it's needed. The function can log with `h.log`, and the message shows under the run (see [Messages](#messages)).
+A step with no check: one command, or a function given `exec` for one action that takes several commands. `env` and `secretEnv` reach the command, or each `exec` in the function. Write `sudo` inside the command where it's needed. The function can log with `h.log`, and the log shows under the run (see [Logs](#logs)).
 
 A run is for work that something in this run triggers, not the host's state. There are two kinds, and both go in `after`, which is required, so a forgotten trigger is a type error:
 
@@ -1114,7 +1114,7 @@ The open changes live in the host's saved state (see [Transport](./transport.md#
 - **A changed step opens its change with one more command,** and a run that follows an open change records itself with another.
 - **Two control machines applying to one host at once can race** on the saved state. tsinfra has no locking.
 
-## Messages
+## Logs
 
 `h.log` adds something of the script's own to the report, like a setting it found somewhere other than where the script declared it, or a section it skipped because of something it read. A `console.log` writes into the middle of tsinfra's output, so a script logs with `h.log` instead.
 
@@ -1124,13 +1124,13 @@ if (release === "11") h.log.info("Debian 11, so the Incus setup is skipped")
 else await setUpIncus(h)
 ```
 
-- **`h.log.info(message)` and `h.log.warn(message)`** are the two kinds of message. A warning shows at the default level, and the summary counts it with the other warnings, like `unchanged, 1 warning`. An info shows from `-v`, with the steps that were already right, so an info added while debugging a script doesn't clutter the default output. A message isn't drift, so it never changes the exit code.
+- **`h.log.info(message)` and `h.log.warn(message)`** are the two kinds of log. A warning shows at the default level, and the summary counts it with the other warnings, like `unchanged, 1 warning`. An info shows from `-v`, with the steps that were already right, so an info added while debugging a script doesn't clutter the default output. A message isn't drift, so it never changes the exit code.
 - **It's synchronous,** because it runs nothing on the host, so it needs no `await`. It records the same thing in `plan` and `apply`.
-- **A message logged outside a step** shows on its own line, in script order with the steps around it, like `- warning: the old unit is still there`. A remark about the host as a whole goes at the top or the bottom of the host function.
-- **A message a step's function logs** belongs to that step, because steps run one at a time, so the step that's running is the one that logged it. A fix logs only in `apply`, because `plan` never runs it, and a waiting step runs no functions. It shows under its step, as `warning: <text>` or `info: <text>`, at the same levels as a message outside a step, so a warning brings up a step that was already right.
-- **Each distinct message shows once under its step.** An `ensure` check runs before and after the fix in `apply`, so a check that logs the same thing both times shows it once, and one that logs something new after the fix shows that too. The summary counts a step's warning once, however many times it was logged.
-- **From `-vv`, every message shows among the step's commands,** where it was logged, duplicates included, so it's clear which pass logged what. At `-vvv`, each one sits under the heading of the phase that logged it (see [CLI](./cli.md#output)).
-- **A failed step keeps its messages.** The script wrote them, and they often explain the failure. The ones it logged before it failed show, and the ones after the failure never ran.
+- **A log outside a step** shows on its own line, in script order with the steps around it, like `- warning: the old unit is still there`. A remark about the host as a whole goes at the top or the bottom of the host function.
+- **A log from a step's function** belongs to that step, because steps run one at a time, so the step that's running is the one that logged it. A fix logs only in `apply`, because `plan` never runs it, and a waiting step runs no functions. It shows under its step, as `warning: <text>` or `info: <text>`, at the same levels as a log outside a step, so a warning brings up a step that was already right.
+- **Each distinct log shows once under its step.** An `ensure` check runs before and after the fix in `apply`, so a check that logs the same thing both times shows it once, and one that logs something new after the fix shows that too. The summary counts a step's warning once, however many times it was logged.
+- **From `-vv`, every log shows among the step's commands,** where it was logged, duplicates included, so it's clear which pass logged what. At `-vvv`, each one sits under the heading of the phase that logged it (see [CLI](./cli.md#output)).
+- **A failed step keeps its logs.** The script wrote them, and they often explain the failure. The ones it logged before it failed show, and the ones after the failure never ran.
 
 ```ts
 await h.ensure("Set the API key", {
@@ -1158,8 +1158,8 @@ sonarr                                                    # -vv
 ```
 
 - **It's on `h`,** not imported from `tsinfra`, so it always knows which host logged, and an integration that takes `h` can log too.
-- **A secret in a message is `[MASKED]`,** like one in a command's output.
-- **A message must be a non-empty string.** Anything else fails the host and throws, like a bad argument to a step, and inside a step's function it fails that step. After the host has failed, `h.log` throws the host's failure, like every other call on `h`.
+- **A secret in a log is `[MASKED]`,** like one in a command's output.
+- **`message` must be a non-empty string.** Anything else fails the host and throws, like a bad argument to a step, and inside a step's function it fails that step. After the host has failed, `h.log` throws the host's failure, like every other call on `h`.
 
 ## Failure
 

@@ -4,8 +4,8 @@ import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
 import { nonEmptyStringSchema } from "#core/session/step.ts"
 
 /**
- * Records messages for the report, which shows each one in place: under the step whose function logged it, or between
- * the steps around it. It runs nothing on the host.
+ * Records logs for the report, which shows each one in place: under the step whose function logged it, or between the
+ * steps around it. It runs nothing on the host.
  */
 export interface Log {
   /** Records `message`, which the report shows from `-v`. */
@@ -14,8 +14,8 @@ export interface Log {
   warn: (message: string) => void
 }
 
-export type MessageKind = keyof Log
+export type LogKind = keyof Log
 
-/** Validates the message the script gave `h.log`'s method for `messageKind`. */
-export const validateMessage = (messageKind: MessageKind, message: unknown): Result<string> =>
-  validateInput(message, nonEmptyStringSchema, { inputLabel: "message", givenTo: `log.${messageKind}` })
+/** Validates the message the script gave `h.log`'s method for `logKind`. */
+export const validateMessage = (logKind: LogKind, message: unknown): Result<string> =>
+  validateInput(message, nonEmptyStringSchema, { inputLabel: "message", givenTo: `log.${logKind}` })
