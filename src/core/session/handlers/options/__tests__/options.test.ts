@@ -5,7 +5,7 @@ import { makeTempDir } from "@adamhl8/configs/test"
 import { attempt, isErr, messageChain } from "ts-explicit-errors"
 
 import { castInvalid, createSession, getFailureMessage } from "#core/__tests__/session.ts"
-import { getFinishedStepRecords } from "#core/recorder/records/step.ts"
+import { getFinishedStepRecords, getStepCommands } from "#core/recorder/records/step.ts"
 import type { Host } from "#core/session.ts"
 import type { ReadOptions } from "#core/session/handlers/read.ts"
 
@@ -22,16 +22,18 @@ const readOrMessage = async (h: Host, cmd: string, options: ReadOptions) => {
 
 /** Returns each finished step's name, options, and the stdout each of its commands recorded. */
 const getRecordedSteps = (hostSession: Awaited<ReturnType<typeof createSession>>) =>
-  getFinishedStepRecords(hostSession.hostRecord).map(({ name, options, commands }) => ({
-    name,
-    options,
-    stdouts: commands.map(({ output }) => (output === undefined || isErr(output) ? undefined : output.stdout)),
+  getFinishedStepRecords(hostSession.hostRecord).map((stepRecord) => ({
+    name: stepRecord.name,
+    options: stepRecord.options,
+    stdouts: getStepCommands(stepRecord).map(({ output }) =>
+      output === undefined || isErr(output) ? undefined : output.stdout,
+    ),
   }))
 
 /** Returns the tool call each finished step's commands recorded, keyed by each command. */
 const getRecordedToolCalls = (hostSession: Awaited<ReturnType<typeof createSession>>) =>
-  getFinishedStepRecords(hostSession.hostRecord).map(({ commands }) =>
-    Object.fromEntries(commands.map(({ cmd, toolCall }) => [cmd, toolCall])),
+  getFinishedStepRecords(hostSession.hostRecord).map((stepRecord) =>
+    Object.fromEntries(getStepCommands(stepRecord).map(({ cmd, toolCall }) => [cmd, toolCall])),
   )
 
 describe("env and secretEnv", () => {

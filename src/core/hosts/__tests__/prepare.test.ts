@@ -15,7 +15,7 @@ import { host } from "#core/hosts/host.ts"
 import type { LoadedHost } from "#core/hosts/load.ts"
 import { finishHosts, initializeHosts } from "#core/hosts/prepare.ts"
 import { toSavedStatePath } from "#core/hosts/prepare/tsinfra-directory.ts"
-import { getFinishedStepRecords } from "#core/recorder/records/step.ts"
+import { getFinishedStepRecords, getStepCommands } from "#core/recorder/records/step.ts"
 import type { Host } from "#core/session.ts"
 
 const doNothing = async () => {
@@ -78,9 +78,9 @@ describe("initializeHosts and finishHosts", () => {
       { label: "os-release", output: { exitCode: 0 } },
       { cmd: "id -un", label: "user name", output: { exitCode: 0 } },
     ])
-    expect(getFinishedStepRecords(hostRecord).map(({ commands }) => commands.map(({ cmd }) => cmd))).toStrictEqual([
-      ["echo hi"],
-    ])
+    expect(
+      getFinishedStepRecords(hostRecord).map((stepRecord) => getStepCommands(stepRecord).map(({ cmd }) => cmd)),
+    ).toStrictEqual([["echo hi"]])
   })
 
   it("should record the ssh -G a target failed on", async () => {

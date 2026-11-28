@@ -6,12 +6,11 @@ export interface HostMessageRecord extends BaseMessageRecord {
   kind: "hostMessage"
 }
 
-/** A step message: one a step's function logged. */
+/** A step message: one a step's function logged, an entry of its step, which places it among the step's commands. */
 export interface StepMessageRecord extends BaseMessageRecord {
+  kind: "stepMessage"
   /** The part of `converge` that was running. Unset for a step that doesn't converge. */
   phase: ConvergePhase | undefined
-  /** How many of the step's commands were recorded when it was logged, which places it among them. */
-  commandCount: number
 }
 
 /** A message the script logged with `h.log`: a host message or a step message. */

@@ -2,6 +2,7 @@ import { isErr } from "ts-explicit-errors"
 
 import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { StepRecord } from "#core/recorder/records/step.ts"
+import { getStepCommands } from "#core/recorder/records/step.ts"
 import type { StepKind } from "#core/session/step.ts"
 import type { CommandOutputDetail, Detail, StepCommand } from "#report/host-block.ts"
 import { toStepOptions } from "#report/host-block/entries/details/options.ts"
@@ -55,10 +56,11 @@ export const toCommandsDetail = (commandRecords: CommandRecord[]): Detail => {
  * printed instead, from level 3.
  */
 export const toCommandsDetails = (stepRecord: StepRecord): Detail[] => {
-  const { kind, commands, messages } = stepRecord
+  const { kind, entries } = stepRecord
+  const commands = getStepCommands(stepRecord)
   if (LISTS_COMMANDS[kind]) {
     // Give a step that only logged the detail too, because its step messages show among its commands.
-    const isListed = commands.length > 0 || messages.length > 0
+    const isListed = entries.length > 0
     return isListed ? [toCommandsDetail(commands)] : []
   }
 

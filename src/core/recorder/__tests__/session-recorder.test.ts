@@ -2,11 +2,12 @@ import { describe, expect, it } from "bun:test"
 
 import { err, messageChain } from "ts-explicit-errors"
 
+import { getCommandsOf } from "#core/__tests__/session.ts"
 import { createHostMeta } from "#core/hosts/prepare/host-meta.ts"
 import type { HostRecord } from "#core/recorder/records.ts"
 import { createHostRecord } from "#core/recorder/records.ts"
 import type { StepRecord } from "#core/recorder/records/step.ts"
-import { getFinishedStepRecords } from "#core/recorder/records/step.ts"
+import { getFinishedStepRecords, getStepCommands } from "#core/recorder/records/step.ts"
 import { createSessionRecorder } from "#core/recorder/session-recorder.ts"
 import type { ValidStepShellOptions } from "#core/session/handlers/options/step.ts"
 import type { Comparison } from "#core/session/handlers/shared/converge.ts"
@@ -31,7 +32,7 @@ const startStepWithShells = (shellOptions: ValidStepShellOptions) => {
 /** Returns the running step's options and the commands it recorded. */
 const getRunningStep = (hostRecord: HostRecord) => ({
   options: hostRecord.runningStep?.options,
-  recordedCmds: hostRecord.runningStep?.commands.map(({ cmd }) => cmd),
+  recordedCmds: getCommandsOf(hostRecord.runningStep)?.map(({ cmd }) => cmd),
 })
 
 describe("SessionRecorder.getStepShells", () => {
@@ -92,7 +93,7 @@ describe("SessionRecorder.getStepShells", () => {
     await getToolShell("exec", { ...NO_TOOL_OPTIONS, input: "x", maskOutput: true }).exec("true")
     await stepShell.exec("true")
 
-    expect(hostRecord.runningStep?.commands.map(({ toolCall }) => toolCall)).toStrictEqual([
+    expect(getCommandsOf(hostRecord.runningStep)?.map(({ toolCall }) => toolCall)).toStrictEqual([
       { toolName: "exec", options: { input: "<content>", maskOutput: true } },
       undefined,
     ])
@@ -119,7 +120,7 @@ describe("SessionRecorder steps", () => {
       whileRunning,
       hostRecord.runningStep,
       stepRecord?.status,
-      stepRecord?.commands.map(({ cmd }) => cmd),
+      getCommandsOf(stepRecord)?.map(({ cmd }) => cmd),
     ]).toStrictEqual([["a", 0], undefined, "changed", ["echo hi"]])
   })
 
@@ -140,10 +141,9 @@ describe("SessionRecorder steps", () => {
       name: "a",
       kind: "file",
       options: {},
-      commands: [],
+      entries: [],
       comparisons: { before: undefined, after: undefined },
       waitingOn: [],
-      messages: [],
       warnings: [],
     }
     expect([hostRecord.runningStep, hostRecord.entries, hostRecord.failure]).toStrictEqual([
@@ -157,15 +157,15 @@ describe("SessionRecorder steps", () => {
 const SECRET = "s3cret-value"
 
 /** Returns each finished step's name, and each of its commands with its output. */
-const getStepCommands = (hostRecord: HostRecord) =>
-  getFinishedStepRecords(hostRecord).map(({ name, commands }) => ({
-    name,
-    commands: commands.map(({ cmd, output }) => ({ cmd, output })),
+const getCommandsByStep = (hostRecord: HostRecord) =>
+  getFinishedStepRecords(hostRecord).map((stepRecord) => ({
+    name: stepRecord.name,
+    commands: getStepCommands(stepRecord).map(({ cmd, output }) => ({ cmd, output })),
   }))
 
 /** Returns each command of the running step with its output. */
 const getRunningCommands = (hostRecord: HostRecord) =>
-  hostRecord.runningStep?.commands.map(({ cmd, output }) => ({ cmd, output }))
+  getCommandsOf(hostRecord.runningStep)?.map(({ cmd, output }) => ({ cmd, output }))
 
 /** Returns `stdout` as a command's output, with no stderr and exit code 0. */
 const toOutput = (stdout: string) => ({ stdout, stderr: "", exitCode: 0 })
@@ -182,7 +182,7 @@ describe("SessionRecorder masking", () => {
     await sessionRecorder.getStepShells(NO_SHELL_OPTIONS).stepShell.exec(`echo ${SECRET}`)
     sessionRecorder.finishStep("observed")
 
-    expect({ stdout, steps: getStepCommands(hostRecord) }).toStrictEqual({
+    expect({ stdout, steps: getCommandsByStep(hostRecord) }).toStrictEqual({
       stdout: SECRET,
       steps: [
         { name: "a", commands: [{ cmd: 'printf %s "$TOKEN"', output: toOutput("[MASKED]") }] },

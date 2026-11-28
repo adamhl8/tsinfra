@@ -360,8 +360,16 @@ describe("renderHostBlock", () => {
         name: "a",
         target: "a.lan",
         preparationCommands: [
-          { cmd: "ssh -G -T -- a.lan", label: "ssh config", toolCall: undefined, phase: undefined, output: undefined },
           {
+            kind: "command",
+            cmd: "ssh -G -T -- a.lan",
+            label: "ssh config",
+            toolCall: undefined,
+            phase: undefined,
+            output: undefined,
+          },
+          {
+            kind: "command",
             cmd: String.raw`printf '%s\n' "$HOME"`,
             label: "home directory",
             toolCall: undefined,

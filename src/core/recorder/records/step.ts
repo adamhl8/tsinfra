@@ -9,6 +9,10 @@ import type { StepKind, StepStatus } from "#core/session/step.ts"
 export const getFinishedStepRecords = (hostRecord: HostRecord): FinishedStepRecord[] =>
   hostRecord.entries.filter((entry) => entry.kind !== "hostMessage")
 
+/** Returns the commands a step ran, in order, without the step messages between them. */
+export const getStepCommands = (stepRecord: StepRecord): CommandRecord[] =>
+  stepRecord.entries.filter((entry) => entry.kind === "command")
+
 /** The record of a step that finished, with how it turned out. */
 export interface FinishedStepRecord extends StepRecord {
   status: StepStatus
@@ -24,15 +28,17 @@ export interface StepRecord {
    * then the step's own. Each is left out when it's at its default, and each secret value is `[MASKED]`.
    */
   options: StepOptionsRecord
-  commands: CommandRecord[]
+  /** The commands the step ran and the messages its functions logged, in the order they happened. */
+  entries: StepEntryRecord[]
   comparisons: StepComparisons
   /** The names of the needed steps this step waited on. */
   waitingOn: string[]
-  /** The messages the step's functions logged, in the order they logged them. */
-  messages: StepMessageRecord[]
   /** What the step found that worked but needs a look, each distinct one once, in the order it was found. */
   warnings: StepWarningRecord[]
 }
+
+/** One entry of a step's record: a command it ran, or a message its functions logged. */
+type StepEntryRecord = CommandRecord | StepMessageRecord
 
 /** A warning about a step, recorded as its kind, so the report picks the words. */
 export interface StepWarningRecord {

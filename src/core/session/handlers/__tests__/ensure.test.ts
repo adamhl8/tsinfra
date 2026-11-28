@@ -1285,7 +1285,7 @@ describe("h.ensure with needs", () => {
     expect(getFinishedStepRecords(hostSession.hostRecord)[1]).toMatchObject({
       status: "waiting",
       waitingOn: ["Install brew packages"],
-      commands: [],
+      entries: [],
     })
   })
 
@@ -1327,7 +1327,7 @@ describe("h.ensure with needs", () => {
 
     expect(getFinishedStepRecords(hostSession.hostRecord)[1]).toMatchObject({
       status: "unchanged",
-      commands: [{ cmd: "true" }],
+      entries: [{ kind: "command", cmd: "true" }],
     })
   })
 })

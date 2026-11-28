@@ -13,6 +13,7 @@ import {
   createSession,
   dirOrMessage,
   fileOrMessage,
+  getCommandsOf,
   getStepRecords,
 } from "#core/__tests__/session.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/step.ts"
@@ -54,7 +55,7 @@ const createSymlink = async (hasTarget: boolean) => {
 }
 
 const getLabels = (hostSession: Awaited<ReturnType<typeof createSession>>) =>
-  getStepRecords(hostSession.hostRecord)[0]?.commands.map(({ label }) => label)
+  getCommandsOf(getStepRecords(hostSession.hostRecord)[0])?.map(({ label }) => label)
 
 describe("h.dir in plan", () => {
   it("should report a missing directory as an exists row without making it", async () => {

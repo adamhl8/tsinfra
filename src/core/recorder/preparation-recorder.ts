@@ -30,6 +30,7 @@ export const createPreparationRecorder = (
   const commandRecorder: CommandRecorder = {
     recordCommand: (shellCommand) => {
       const commandRecord: CommandRecord = {
+        kind: "command",
         ...shellCommand,
         toolCall: undefined,
         phase: undefined,

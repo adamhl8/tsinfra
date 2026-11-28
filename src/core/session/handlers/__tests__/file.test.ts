@@ -17,6 +17,7 @@ import {
   createFakeToolSession,
   createSession,
   fileOrMessage,
+  getCommandsOf,
   getStepRecords,
 } from "#core/__tests__/session.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/step.ts"
@@ -37,8 +38,9 @@ const getWriteScript = async (filePath: string) => {
   const hostSession = await createSession("apply")
   await fileOrMessage(hostSession.host, filePath, "new\n")
 
-  return getFinishedStepRecords(hostSession.hostRecord)[0]?.commands.find(({ label }) => label === "file write script")
-    ?.cmd
+  return getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])?.find(
+    ({ label }) => label === "file write script",
+  )?.cmd
 }
 
 describe("h.file in plan", () => {
@@ -79,7 +81,7 @@ describe("h.file in plan", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, filePath, "a\nc\n")
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.commands.map(({ label }) => label)).toStrictEqual([
+    expect(getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])?.map(({ label }) => label)).toStrictEqual([
       "file details script",
       "file content",
       "user command",
@@ -161,9 +163,9 @@ describe("h.file in plan", () => {
     expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
       values: { content: { kind: "hidden" } },
     })
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.commands.some(({ cmd }) => cmd.startsWith("cat "))).toBe(
-      false,
-    )
+    expect(
+      getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])?.some(({ cmd }) => cmd.startsWith("cat ")),
+    ).toBe(false)
   })
 
   it.each([
@@ -178,9 +180,9 @@ describe("h.file in plan", () => {
     expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
       values: { content: { kind: "binary" } },
     })
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.commands.some(({ cmd }) => cmd.startsWith("cat "))).toBe(
-      false,
-    )
+    expect(
+      getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])?.some(({ cmd }) => cmd.startsWith("cat ")),
+    ).toBe(false)
   })
 
   it.each([
@@ -217,9 +219,9 @@ describe("h.file in plan", () => {
     expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
       values: { content: { kind: "large" } },
     })
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.commands.some(({ cmd }) => cmd.startsWith("cat "))).toBe(
-      false,
-    )
+    expect(
+      getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])?.some(({ cmd }) => cmd.startsWith("cat ")),
+    ).toBe(false)
   })
 
   it("should not diff new content over 100 kB", async () => {
@@ -231,9 +233,9 @@ describe("h.file in plan", () => {
     expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
       values: { content: { kind: "large" } },
     })
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.commands.some(({ cmd }) => cmd.startsWith("cat "))).toBe(
-      false,
-    )
+    expect(
+      getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])?.some(({ cmd }) => cmd.startsWith("cat ")),
+    ).toBe(false)
   })
 
   it("should resolve ~/ to the SSH user's home", async () => {
@@ -241,8 +243,8 @@ describe("h.file in plan", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, `~/${relativePath}`, "a\n")
 
-    const commands = getFinishedStepRecords(hostSession.hostRecord)[0]
-      ?.commands.map(({ cmd }) => cmd)
+    const commands = getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])
+      ?.map(({ cmd }) => cmd)
       .join("\n")
     expect(commands).toContain(`'${path.join(hostSession.home, relativePath)}'`)
   })
@@ -337,7 +339,7 @@ describe("h.file owner check", () => {
     expect(await fileOrMessage(hostSession.host, filePath, "a\n", { user: "root" })).toBe(
       "failed to compare the host with what the step wants -> user 'root' needs sudo: true, because only root can change a file's owner to another user",
     )
-    expect(getStepRecords(hostSession.hostRecord)[0]?.commands.map(({ label }) => label)).toStrictEqual([
+    expect(getCommandsOf(getStepRecords(hostSession.hostRecord)[0])?.map(({ label }) => label)).toStrictEqual([
       "file details script",
       "user command",
     ])
@@ -419,7 +421,7 @@ describe("h.file owner check", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, await createFilePath(), "a\n")
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.commands.map(({ label }) => label)).toStrictEqual([
+    expect(getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])?.map(({ label }) => label)).toStrictEqual([
       "file details script",
     ])
   })
@@ -438,7 +440,7 @@ describe("h.file size limit", () => {
     expect(await fileOrMessage(hostSession.host, await createFilePath(), toContent())).toBe(
       "the content given to 'file' is 10 MB, above the 10 MB limit",
     )
-    expect(getStepRecords(hostSession.hostRecord)[0]?.commands).toStrictEqual([])
+    expect(getCommandsOf(getStepRecords(hostSession.hostRecord)[0])).toStrictEqual([])
   })
 
   // Use a sparse file, because reading it would take far more memory than the test has.
@@ -592,7 +594,7 @@ describe("h.file in apply", () => {
     const result = await fileOrMessage(hostSession.host, filePath, "a\n", { mode: "640" })
 
     expect(result).toStrictEqual({ name: filePath, kind: "file", changed: false })
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.commands.map(({ label }) => label)).toStrictEqual([
+    expect(getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])?.map(({ label }) => label)).toStrictEqual([
       "file details script",
     ])
   })
@@ -663,7 +665,7 @@ describe("h.file in apply", () => {
     expect(await fileOrMessage(hostSession.host, filePath, "new\n")).toBe(
       `failed to compare the host with what the step wants -> '${filePath}' is a symlink, so file won't replace it`,
     )
-    expect(getStepRecords(hostSession.hostRecord)[0]?.commands.map(({ label }) => label)).toStrictEqual([
+    expect(getCommandsOf(getStepRecords(hostSession.hostRecord)[0])?.map(({ label }) => label)).toStrictEqual([
       "file details script",
     ])
     expect(await bun.file(targetPath).text()).toBe("old\n")
@@ -694,7 +696,7 @@ describe("h.file in apply", () => {
     const hostSession = await createSession("apply")
     await fileOrMessage(hostSession.host, filePath, "secret token\n", { secret: true })
 
-    const commands = getFinishedStepRecords(hostSession.hostRecord)[0]?.commands
+    const commands = getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])
     const encoded = Buffer.from("secret token\n").toString("base64")
     expect(commands?.map(({ label, phase }) => [label, phase])).toStrictEqual([
       ["file details script", "before"],
@@ -728,7 +730,7 @@ describe("h.file with sudo", () => {
 
     expect(await fileOrMessage(hostSession.host, filePath, "new\n", { sudo: true })).toMatchObject({ changed: true })
 
-    const commands = getFinishedStepRecords(hostSession.hostRecord)[0]?.commands
+    const commands = getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])
     expect(await bun.file(filePath).text()).toBe("new\n")
     expect(commands?.map(({ label }) => label)).toStrictEqual([
       "file details script",
@@ -780,7 +782,7 @@ describe("h.file with sudo", () => {
 
     expect(hostSession.hostRecord).toMatchObject({
       entries: [],
-      failure: { kind: "step", stepRecord: { commands: [] } },
+      failure: { kind: "step", stepRecord: { entries: [] } },
     })
     expect(getStepRecords(hostSession.hostRecord).map(({ options }) => options)).toStrictEqual([{}])
     expect(await readSudoCalls()).toStrictEqual([])
@@ -915,7 +917,7 @@ describe("h.file with overwrite: false", () => {
     expect(result).toMatchObject({ changed: false })
     expect(await bun.file(filePath).text()).toBe("changed by the app\n")
     expect(await getMode(filePath)).toBe(0o644)
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.commands.map(({ label }) => label)).toStrictEqual([
+    expect(getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])?.map(({ label }) => label)).toStrictEqual([
       "file details script",
     ])
   })

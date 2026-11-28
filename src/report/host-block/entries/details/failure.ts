@@ -2,6 +2,7 @@ import { isErr } from "ts-explicit-errors"
 
 import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { StepRecord } from "#core/recorder/records/step.ts"
+import { getStepCommands } from "#core/recorder/records/step.ts"
 import type { Detail, StillDiffersPhase } from "#report/host-block.ts"
 import { toComparisonValuesDetails } from "#report/host-block/entries/details/comparisons.ts"
 
@@ -39,14 +40,15 @@ const toPhaseStderrDetails = (commandRecords: CommandRecord[], phase: StillDiffe
 
 /** Returns what a failed step found: the values that still differ and their stderr, or the values before the fix. */
 export const toFailedStepDetails = (stepRecord: StepRecord): Detail[] => {
-  const { kind, commands, comparisons } = stepRecord
+  const { kind, comparisons } = stepRecord
   const { before, after } = comparisons
 
   if (after) {
     // Show nothing for a compare that came back in sync, because a failure the script caught is what failed the step.
     if (after.inSync) return []
 
-    const stderrDetails = STILL_DIFFERS_PHASES.flatMap((phase) => toPhaseStderrDetails(commands, phase))
+    const commandRecords = getStepCommands(stepRecord)
+    const stderrDetails = STILL_DIFFERS_PHASES.flatMap((phase) => toPhaseStderrDetails(commandRecords, phase))
     return [...toComparisonValuesDetails(after.values, kind, 0), ...stderrDetails]
   }
 

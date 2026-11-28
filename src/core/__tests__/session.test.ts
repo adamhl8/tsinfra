@@ -11,6 +11,7 @@ import {
   createSession,
   dirOrMessage,
   ensureOrMessage,
+  getCommandsOf,
   getFailureMessage,
   getStepRecords,
   linkOrMessage,
@@ -19,7 +20,7 @@ import {
 } from "#core/__tests__/session.ts"
 import type { HostRecord } from "#core/recorder/records.ts"
 import type { FinishedStepRecord, StepRecord } from "#core/recorder/records/step.ts"
-import { getFinishedStepRecords } from "#core/recorder/records/step.ts"
+import { getFinishedStepRecords, getStepCommands } from "#core/recorder/records/step.ts"
 import type { Host } from "#core/session.ts"
 
 const DUPLICATE_ENSURE_NAME = "an earlier ensure step has the same name, and step names must be unique in a host script"
@@ -38,7 +39,7 @@ const toPlainRecords = (hostRecord: HostRecord) =>
     name: stepRecord.name,
     kind: stepRecord.kind,
     status: toPlainStatus(hostRecord, stepRecord),
-    commands: stepRecord.commands.map(({ cmd }) => cmd),
+    commands: getStepCommands(stepRecord).map(({ cmd }) => cmd),
   }))
 
 describe("createHostSession", () => {
@@ -377,7 +378,8 @@ describe("step records", () => {
     expect(toPlainRecords(hostSession.hostRecord)).toStrictEqual([
       { name: cmd, kind: "read", status: "observed", commands: [cmd] },
     ])
-    expect(toPlainResult(getFinishedStepRecords(hostSession.hostRecord)[0]?.commands[0]?.output)).toStrictEqual({
+    const [stepRecord] = getFinishedStepRecords(hostSession.hostRecord)
+    expect(toPlainResult(getCommandsOf(stepRecord)?.[0]?.output)).toStrictEqual({
       stdout: "out\n",
       stderr: "err\n",
       exitCode: 0,
@@ -414,7 +416,8 @@ describe("step records", () => {
         commands: ["false", "echo nope >&2; exit 2"],
       },
     ])
-    expect(toPlainResult(getStepRecords(hostSession.hostRecord)[0]?.commands[1]?.output)).toStrictEqual({
+    const [stepRecord] = getStepRecords(hostSession.hostRecord)
+    expect(toPlainResult(getCommandsOf(stepRecord)?.[1]?.output)).toStrictEqual({
       stdout: "",
       stderr: "nope\n",
       exitCode: 2,
@@ -479,7 +482,7 @@ describe("step records", () => {
       verify: false,
     })
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.commands).toMatchObject([
+    expect(getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])).toMatchObject([
       { cmd: "sleep 0.1", phase: "before" },
       { cmd: "echo old", phase: "before" },
       { cmd: "true", phase: "fix" },
@@ -514,7 +517,8 @@ describe("step records", () => {
 const toConvergeRecord = (hostSession: Awaited<ReturnType<typeof createSession>>) => {
   const { hostRecord } = hostSession
   const [stepRecord] = getStepRecords(hostRecord)
-  const { commands, comparisons } = stepRecord ?? {}
+  const { comparisons } = stepRecord ?? {}
+  const commands = getCommandsOf(stepRecord)
   return {
     status: toPlainStatus(hostRecord, stepRecord),
     before: comparisons?.before?.inSync,
@@ -628,7 +632,7 @@ describe("what a converging step records", () => {
       status: "waiting",
       waitingOn: ["Install brew packages"],
       comparisons: {},
-      commands: [],
+      entries: [],
     })
   })
 
@@ -642,6 +646,6 @@ describe("what a converging step records", () => {
 
     const [stepRecord] = getFinishedStepRecords(hostSession.hostRecord)
     expect(stepRecord?.comparisons).toStrictEqual({ before: undefined, after: undefined })
-    expect(stepRecord?.commands.map(({ phase }) => phase)).toStrictEqual([undefined])
+    expect(getCommandsOf(stepRecord)?.map(({ phase }) => phase)).toStrictEqual([undefined])
   })
 })

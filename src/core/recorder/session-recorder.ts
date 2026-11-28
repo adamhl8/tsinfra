@@ -13,6 +13,7 @@ import type { StepMessageRecord } from "#core/recorder/records/message.ts"
 import type { StepOptionsRecord, StepOptionsToRecord } from "#core/recorder/records/options.ts"
 import { RECORDED_OPTION_DEFAULTS, RECORDED_STAND_INS } from "#core/recorder/records/options.ts"
 import type { StepRecord, StepWarningRecord } from "#core/recorder/records/step.ts"
+import { getStepCommands } from "#core/recorder/records/step.ts"
 import type { MessageKind } from "#core/session/handlers/log.ts"
 import type { ValidStepShellOptions } from "#core/session/handlers/options/step.ts"
 import type { ComparePhase, Comparison, ConvergePhase } from "#core/session/handlers/shared/converge.ts"
@@ -114,8 +115,8 @@ export interface StepRecorder {
 /** Records the messages the script logs with `h.log`. */
 export interface MessageRecorder {
   /**
-   * Records a message the script logged, masked. Records it on the running step, with its phase and its place among the
-   * step's commands, or as an entry of its own when no step is running.
+   * Records a message the script logged, masked. Records it as an entry of the running step, with its phase, or as an
+   * entry of the host when no step is running.
    */
   recordMessage: (messageKind: MessageKind, text: string) => void
 }
@@ -144,6 +145,7 @@ export const createSessionRecorder = (
     recordCommand: (shellCommand) => {
       const cmd = mask(shellCommand.cmd)
       const commandRecord: CommandRecord = {
+        kind: "command",
         ...shellCommand,
         cmd,
         toolCall: toolCallRecord,
@@ -151,7 +153,7 @@ export const createSessionRecorder = (
         phase: currentPhase,
         output: undefined,
       }
-      hostRecord.runningStep?.commands.push(commandRecord)
+      hostRecord.runningStep?.entries.push(commandRecord)
 
       const recordOutput: RecordOutput = (output, maskOutput) => {
         // Add the trimmed stdout, because that's what the `read` tool returns to the script.
@@ -238,10 +240,9 @@ export const createSessionRecorder = (
       name: stepName,
       kind,
       options: {},
-      commands: [],
+      entries: [],
       comparisons: { before: undefined, after: undefined },
       waitingOn: [],
-      messages: [],
       warnings: [],
     }
   }
@@ -257,7 +258,7 @@ export const createSessionRecorder = (
   // Work out the hints when the step is done, from all of its commands.
   const recordStepFailure = (stepRecord: StepRecord, _error: Error) => {
     const error = mask(_error)
-    const hints = getFailureHints(hostRecord.target, hostOptions, stepRecord.commands)
+    const hints = getFailureHints(hostRecord.target, hostOptions, getStepCommands(stepRecord))
     hostRecord.failure = { kind: "step", stepRecord, error: keepError(error), hints }
   }
 
@@ -285,9 +286,8 @@ export const createSessionRecorder = (
       return
     }
 
-    const commandCount = runningStep.commands.length
-    const stepMessageRecord: StepMessageRecord = { messageKind, text, phase: currentPhase, commandCount }
-    runningStep.messages.push(stepMessageRecord)
+    const stepMessageRecord: StepMessageRecord = { kind: "stepMessage", messageKind, text, phase: currentPhase }
+    runningStep.entries.push(stepMessageRecord)
   }
 
   const startPhase = (phase: ConvergePhase) => {

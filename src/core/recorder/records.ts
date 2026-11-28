@@ -26,7 +26,7 @@ export interface HostRecord {
    * Every step that finished, and every host message, in the order the script made them. The step that failed is the
    * failure's.
    */
-  entries: EntryRecord[]
+  entries: HostEntryRecord[]
   /** What tsinfra found about the whole host that worked but needs a look, from its preparation. */
   warnings: HostWarningRecord[]
   /** The host's one failure, if it failed, and where it came from. */
@@ -34,7 +34,7 @@ export interface HostRecord {
 }
 
 /** One entry of a host's record: a step that finished, or a host message. */
-export type EntryRecord = FinishedStepRecord | HostMessageRecord
+export type HostEntryRecord = FinishedStepRecord | HostMessageRecord
 
 /** A warning about the whole host, recorded as its kind, so the report picks the words. */
 export interface HostWarningRecord {

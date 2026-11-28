@@ -5,7 +5,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 <!-- toc -->
 
 - [Next](#next)
-  - [Step entries](#step-entries)
   - [Naming the report's asides](#naming-the-reports-asides)
   - [More integrations](#more-integrations)
 - [Planned](#planned)
@@ -41,19 +40,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 ## Next
 
 In the order they'll be built.
-
-### Step entries
-
-A step record keeps its commands and its step messages in two lists, and each message holds `commandCount`, the number of commands recorded before it, so the formatter can place it among them. Give a step `entries` instead, like a host's:
-
-| Level | Entries hold | Messages logged at that level |
-| ----- | ------------ | ----------------------------- |
-| Host  | steps        | host messages                 |
-| Step  | commands     | step messages                 |
-
-- **`StepRecord.entries`** replaces `commands` and `messages`, as `CommandRecord | StepMessageRecord`. `CommandRecord` gets `kind: "command"`, and `StepMessageRecord` gets `kind: "stepMessage"` and loses `commandCount`. `EntryRecord` becomes `HostEntryRecord`, to pair with `StepEntryRecord`.
-- **`getStepCommands`,** beside `getFinishedStepRecords`, serves the code that wants only the commands, like the failure hints and the commands detail.
-- **The builder works out each message's place** from its position among the entries, so the host block, the filter, and the formatter don't change.
 
 ### Naming the report's asides
 

@@ -8,10 +8,11 @@ import { isErr, messageChain } from "ts-explicit-errors"
 
 import {
   createSessionOn,
+  getCommandsOf,
   getStepRecords,
+  loadHostDefinition,
   prepareAndRunHost,
   readOrMessage,
-  loadHostDefinition,
 } from "#core/__tests__/session.ts"
 import { SSHD_TARGET, startSshd, stopSshd } from "#core/__tests__/sshd.ts"
 import { host } from "#core/hosts/host.ts"
@@ -146,7 +147,7 @@ describe("the ssh transport against a real sshd", () => {
     expect(await readOrMessage(hostSession.host, "echo hi")).toBe(`failed to read 'echo hi' -> ${sshError}`)
 
     expect(
-      getStepRecords(hostSession.hostRecord)[0]?.commands.map(({ cmd, output }) => ({
+      getCommandsOf(getStepRecords(hostSession.hostRecord)[0])?.map(({ cmd, output }) => ({
         cmd,
         output: toMessage(output),
       })),

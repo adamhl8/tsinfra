@@ -11,7 +11,16 @@ import {
   getStepRecords,
   readOrMessage,
 } from "#core/__tests__/session.ts"
+import type { StepRecord } from "#core/recorder/records/step.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/step.ts"
+
+/** Returns a step's entries in order, each command as `$ cmd` and each message as its record. */
+const toEntryOrder = (stepRecord: StepRecord | undefined) =>
+  stepRecord?.entries.map((entry) => (entry.kind === "command" ? `$ ${entry.cmd}` : entry))
+
+/** Returns the messages a step logged, without its commands. */
+const getStepMessages = (stepRecord: StepRecord | undefined) =>
+  stepRecord?.entries.filter((entry) => entry.kind === "stepMessage")
 
 describe("h.log", () => {
   it("should record a message logged outside a step as an entry between the steps around it", async () => {
@@ -31,7 +40,7 @@ describe("h.log", () => {
     ])
   })
 
-  it("should record a message a check logs on its step, with its phase and the commands before it", async () => {
+  it("should record a message a check logs among its step's commands, with its phase", async () => {
     const hostSession = await createSession("plan")
     const { host: h } = hostSession
 
@@ -47,8 +56,10 @@ describe("h.log", () => {
     })
 
     expect(hostSession.hostRecord.entries).toHaveLength(1)
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.messages).toStrictEqual([
-      { messageKind: "info", text: "between", phase: "before", commandCount: 1 },
+    expect(toEntryOrder(getFinishedStepRecords(hostSession.hostRecord)[0])).toStrictEqual([
+      "$ echo a",
+      { kind: "stepMessage", messageKind: "info", text: "between", phase: "before" },
+      "$ echo b",
     ])
   })
 
@@ -70,10 +81,13 @@ describe("h.log", () => {
       },
     })
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.messages).toStrictEqual([
-      { messageKind: "info", text: "exists: false", phase: "before", commandCount: 1 },
-      { messageKind: "warn", text: "making it", phase: "fix", commandCount: 1 },
-      { messageKind: "info", text: "exists: true", phase: "after", commandCount: 3 },
+    expect(toEntryOrder(getFinishedStepRecords(hostSession.hostRecord)[0])).toStrictEqual([
+      `$ test -e '${marker}'`,
+      { kind: "stepMessage", messageKind: "info", text: "exists: false", phase: "before" },
+      { kind: "stepMessage", messageKind: "warn", text: "making it", phase: "fix" },
+      `$ touch '${marker}'`,
+      `$ test -e '${marker}'`,
+      { kind: "stepMessage", messageKind: "info", text: "exists: true", phase: "after" },
     ])
   })
 
@@ -90,8 +104,9 @@ describe("h.log", () => {
       { after: "always" },
     )
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.messages).toStrictEqual([
-      { messageKind: "info", text: "ran", phase: undefined, commandCount: 1 },
+    expect(toEntryOrder(getFinishedStepRecords(hostSession.hostRecord)[0])).toStrictEqual([
+      "$ true",
+      { kind: "stepMessage", messageKind: "info", text: "ran", phase: undefined },
     ])
   })
 
@@ -109,7 +124,7 @@ describe("h.log", () => {
     })
 
     expect(hostSession.hostRecord.failure?.kind).toBe("step")
-    expect(getStepRecords(hostSession.hostRecord)[0]?.messages).toMatchObject([{ text: "about to fail" }])
+    expect(getStepMessages(getStepRecords(hostSession.hostRecord)[0])).toMatchObject([{ text: "about to fail" }])
   })
 
   it("should mask a secret in a message, in a step and after it", async () => {
@@ -128,7 +143,7 @@ describe("h.log", () => {
     h.log.info("still s3cret")
 
     const { entries } = hostSession.hostRecord
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.messages).toMatchObject([
+    expect(getStepMessages(getFinishedStepRecords(hostSession.hostRecord)[0])).toMatchObject([
       { text: "the token is [MASKED]" },
     ])
     expect(entries.at(-1)).toStrictEqual({ kind: "hostMessage", messageKind: "info", text: "still [MASKED]" })

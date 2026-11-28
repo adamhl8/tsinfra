@@ -16,9 +16,12 @@ export const MESSAGE_LEVELS: Record<MessageKind, Verbosity> = {
   warn: 0,
 }
 
-/** Returns a step message with its kind's level, and its place among the step's commands from the commands' level. */
-const toStepMessage = (stepMessageRecord: StepMessageRecord): StepMessage => {
-  const { messageKind, text, phase, commandCount } = stepMessageRecord
+/**
+ * Returns a step message with its kind's level, and its place among the step's commands from the commands' level.
+ * `commandCount` is how many commands came before it in the step's entries.
+ */
+const toStepMessage = (stepMessageRecord: StepMessageRecord, commandCount: number): StepMessage => {
+  const { messageKind, text, phase } = stepMessageRecord
   return {
     messageKind,
     text,
@@ -34,7 +37,13 @@ const toStepMessage = (stepMessageRecord: StepMessageRecord): StepMessage => {
  * lowest level any of its messages shows from.
  */
 export const toStepMessagesDetails = (stepRecord: StepRecord): Detail[] => {
-  const stepMessages = stepRecord.messages.map((stepMessageRecord) => toStepMessage(stepMessageRecord))
+  const stepMessages: StepMessage[] = []
+  let commandCount = 0
+  for (const entry of stepRecord.entries) {
+    if (entry.kind === "command") commandCount += 1
+    else stepMessages.push(toStepMessage(entry, commandCount))
+  }
+
   const lowestLevelMessage = firstBy(stepMessages, ({ from }) => from)
   if (lowestLevelMessage === undefined) return []
 

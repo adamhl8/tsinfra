@@ -6,6 +6,7 @@ import type { ToolName, ToolOptions } from "#core/session/handlers/tools.ts"
 import type { CommandOutput } from "#core/transport.ts"
 
 export interface CommandRecord {
+  kind: "command"
   cmd: string
   /** A short name for a command tsinfra wrote itself. Unset for a script's command. */
   label: string | undefined

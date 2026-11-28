@@ -19,6 +19,7 @@ const createLocalShell = (variables: Record<string, string> = {}) => {
     commandRecorder: {
       recordCommand: (shellCommand) => {
         const commandRecord: CommandRecord = {
+          kind: "command",
           ...shellCommand,
           toolCall: undefined,
           phase: undefined,
@@ -109,6 +110,7 @@ describe("createShell with input", () => {
 
     expect(commandRecords).toStrictEqual([
       {
+        kind: "command",
         cmd: "cat",
         label: undefined,
         toolCall: undefined,

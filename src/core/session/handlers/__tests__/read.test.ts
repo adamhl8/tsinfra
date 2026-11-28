@@ -9,6 +9,7 @@ import { CONTENT_LIMIT_BYTES } from "#core/__tests__/content.ts"
 import {
   castInvalid,
   createSession,
+  getCommandsOf,
   getFailureMessage,
   getStepRecords,
   readOrMessage,
@@ -65,7 +66,7 @@ describe("h.read with input", () => {
 
     expect(await readOrMessage(hostSession.host, "cat", { input: "a".repeat(CONTENT_LIMIT_BYTES + 1) })).toBe(message)
     expect(getFailureMessage(hostSession)).toBe(message)
-    expect(getStepRecords(hostSession.hostRecord)[0]?.commands).toStrictEqual([])
+    expect(getCommandsOf(getStepRecords(hostSession.hostRecord)[0])).toStrictEqual([])
   })
 
   // Use a sparse file, so the test never writes 10 MB to disk.

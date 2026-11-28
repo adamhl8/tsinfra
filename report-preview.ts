@@ -462,8 +462,16 @@ const createScenarios = (dir: string, verbosity: Verbosity): Scenario[] => {
 const createHintsRecord = (): HostRecord => ({
   ...createHostRecord("hints", "web.lan"),
   preparationCommands: [
-    { cmd: "ssh -G -T -- web.lan", label: "ssh config", toolCall: undefined, phase: undefined, output: undefined },
     {
+      kind: "command",
+      cmd: "ssh -G -T -- web.lan",
+      label: "ssh config",
+      toolCall: undefined,
+      phase: undefined,
+      output: undefined,
+    },
+    {
+      kind: "command",
       cmd: String.raw`printf '%s\n' "$HOME"`,
       label: "home directory",
       toolCall: undefined,
@@ -500,7 +508,7 @@ const createSavedStateFailureRecord = (): HostRecord => ({
  */
 const createResumeRecord = (): HostRecord => {
   const comparisons = { before: undefined, after: undefined }
-  const stepRecord = { options: {}, commands: [], comparisons, waitingOn: [], messages: [], warnings: [] }
+  const stepRecord = { options: {}, entries: [], comparisons, waitingOn: [], warnings: [] }
   return {
     ...createHostRecord("resume", "web.lan"),
     entries: [
