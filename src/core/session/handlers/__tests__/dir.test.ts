@@ -13,10 +13,10 @@ import {
   createSession,
   dirOrMessage,
   fileOrMessage,
-  getCommandsOf,
+  getStepCommandsOf,
   getStepRecords,
 } from "#core/__tests__/session.ts"
-import { getFinishedStepRecords } from "#core/recorder/records/step.ts"
+import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import { GROUP_DIRECTORY_MODE } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
 
 const COMPARE_ERROR = "failed to compare the host with what the step wants"
@@ -55,7 +55,7 @@ const createSymlink = async (hasTarget: boolean) => {
 }
 
 const getLabels = (hostSession: Awaited<ReturnType<typeof createSession>>) =>
-  getCommandsOf(getStepRecords(hostSession.hostRecord)[0])?.map(({ label }) => label)
+  getStepCommandsOf(getStepRecords(hostSession.hostRecord)[0])?.map(({ label }) => label)
 
 describe("h.dir in plan", () => {
   it("should report a missing directory as an exists row without making it", async () => {

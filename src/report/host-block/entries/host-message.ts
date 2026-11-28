@@ -1,4 +1,4 @@
-import type { HostMessageRecord } from "#core/recorder/records/message.ts"
+import type { HostMessageRecord } from "#core/recorder/records/host.ts"
 import type { HostMessageEntry } from "#report/host-block.ts"
 import { MESSAGE_LEVELS } from "#report/host-block/entries/details/step-messages.ts"
 

@@ -2,7 +2,7 @@
 import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
 
-import type { FailureRecorder } from "#core/recorder/session-recorder.ts"
+import type { HostFailureRecorder } from "#core/recorder/session-recorder.ts"
 
 /** Runs `callback`, and returns its value, or records its error as the host's failure and throws it. */
 export type CallOrFail = <T>(callback: () => Promise<Result<T>>) => Promise<T>
@@ -19,8 +19,8 @@ export interface ScriptBoundary {
  * `core/` that throws, because throwing is the contract with the script. Every function the script can call, on `h` or
  * as a tool, goes through it.
  */
-export const createScriptBoundary = (failureRecorder: FailureRecorder): ScriptBoundary => {
-  const { getFailure, recordFailure } = failureRecorder
+export const createScriptBoundary = (hostFailureRecorder: HostFailureRecorder): ScriptBoundary => {
+  const { getFailure, recordFailure } = hostFailureRecorder
 
   // Throw the failure on every later call, so a script that catches it still can't use the host.
   const throwIfFailed = () => {

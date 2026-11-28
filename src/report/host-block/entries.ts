@@ -1,12 +1,12 @@
-import type { HostEntryRecord, HostRecord } from "#core/recorder/records.ts"
+import type { HostEntryRecord, HostRecord } from "#core/recorder/records/host.ts"
 import type { Mode } from "#mode.ts"
 import type { HostBlockEntry } from "#report/host-block.ts"
-import { toFailureEntry } from "#report/host-block/entries/failure.ts"
+import { toHostFailureEntry } from "#report/host-block/entries/host-failure.ts"
 import { toHostMessageEntry } from "#report/host-block/entries/host-message.ts"
-import { toStepEntry } from "#report/host-block/entries/step.ts"
+import { toFinishedStepEntry } from "#report/host-block/entries/step.ts"
 
 const toEntry = (entryRecord: HostEntryRecord, mode: Mode): HostBlockEntry =>
-  entryRecord.kind === "hostMessage" ? toHostMessageEntry(entryRecord) : toStepEntry(entryRecord, mode)
+  entryRecord.kind === "hostMessage" ? toHostMessageEntry(entryRecord) : toFinishedStepEntry(entryRecord, mode)
 
 /**
  * Returns a host block's entries, at every level: one per entry of the host's record, then the host's failure, if it
@@ -18,6 +18,6 @@ export const toHostBlockEntries = (hostRecord: HostRecord, mode: Mode): HostBloc
 
   // Show the failure after the other entries, even a step's, because nothing runs once the host has failed.
   // That makes the step that failed the last one.
-  const failureEntries = failure ? [toFailureEntry(failure, hostRecord)] : []
+  const failureEntries = failure ? [toHostFailureEntry(failure, hostRecord)] : []
   return [...recordedEntries, ...failureEntries]
 }

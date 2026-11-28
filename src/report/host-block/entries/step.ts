@@ -1,7 +1,7 @@
 import type { FinishedStepRecord, StepRecord } from "#core/recorder/records/step.ts"
 import type { StepKind, StepStatus } from "#core/session/step.ts"
 import type { Mode } from "#mode.ts"
-import type { EntryName, FinishedStepEntry, NameKind } from "#report/host-block.ts"
+import type { EntryName, EntryNameKind, FinishedStepEntry } from "#report/host-block.ts"
 import { toStepDetails } from "#report/host-block/entries/details.ts"
 import { toStepNote } from "#report/host-block/note.ts"
 import type { Verbosity } from "#report/verbosity.ts"
@@ -22,7 +22,7 @@ const ENTRY_LEVELS: Record<StepStatus, Verbosity> = {
 
 // Treat a read's or an inspect's name as a value, because it's the command itself, and a file's, a link's, or a
 // directory's, because it's a path.
-const STEP_NAME_KINDS: Record<StepKind, NameKind> = {
+const STEP_NAME_KINDS: Record<StepKind, EntryNameKind> = {
   read: "value",
   inspect: "value",
   file: "value",
@@ -43,7 +43,7 @@ const getEntryLevel = (status: StepStatus, mode: Mode): Verbosity =>
 export const toStepName = ({ name, kind }: StepRecord): EntryName => ({ text: name, kind: STEP_NAME_KINDS[kind] })
 
 /** Returns the entry of a step that finished. */
-export const toStepEntry = (stepRecord: FinishedStepRecord, mode: Mode): FinishedStepEntry => {
+export const toFinishedStepEntry = (stepRecord: FinishedStepRecord, mode: Mode): FinishedStepEntry => {
   const { status, kind } = stepRecord
 
   const name = toStepName(stepRecord)

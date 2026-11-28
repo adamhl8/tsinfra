@@ -1,7 +1,7 @@
-import type { HostRecord } from "#core/recorder/records.ts"
 import type { CommandRecord } from "#core/recorder/records/command.ts"
-import type { RecordedFailure, RecordedUnownedFailure } from "#core/recorder/records/failure.ts"
-import type { Detail, EntryName, FailureEntry } from "#report/host-block.ts"
+import type { HostRecord } from "#core/recorder/records/host.ts"
+import type { HostFailureRecord, UnownedFailureRecord } from "#core/recorder/records/host/failure.ts"
+import type { Detail, EntryName, HostFailureEntry } from "#report/host-block.ts"
 import {
   toHintDetails,
   toHostFunctionFailureDetails,
@@ -12,14 +12,14 @@ import {
 import { toStepName } from "#report/host-block/entries/step.ts"
 
 /** Returns what a failure no step owns shows under its error, before any hints, for its kind. */
-const toUnownedFailureDetails = (failure: RecordedUnownedFailure, preparationCommands: CommandRecord[]): Detail[] => {
+const toUnownedFailureDetails = (failure: UnownedFailureRecord, preparationCommands: CommandRecord[]): Detail[] => {
   if (failure.kind === "preparation") return toPreparationFailureDetails(preparationCommands)
   if (failure.kind === "host fn") return toHostFunctionFailureDetails()
   return toSavedStateFailureDetails()
 }
 
 /** Returns the entry of the host's failure: a step's, or one no step owns. */
-export const toFailureEntry = (failure: RecordedFailure, hostRecord: HostRecord): FailureEntry => {
+export const toHostFailureEntry = (failure: HostFailureRecord, hostRecord: HostRecord): HostFailureEntry => {
   const { target, preparationCommands } = hostRecord
   // Show the hints last under every kind of failure, because they say how to fix it.
   const hintDetails = toHintDetails(failure.hints)

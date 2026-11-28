@@ -8,11 +8,11 @@ import { formatFileValues } from "#report/format/details/file.ts"
 import { formatFailureHint } from "#report/format/details/hint.ts"
 import { formatLinkValues } from "#report/format/details/link.ts"
 import { formatDetailNote } from "#report/format/details/note.ts"
-import { formatOptions } from "#report/format/details/options.ts"
 import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatStderr } from "#report/format/details/stderr.ts"
 import { formatStepMessageRows } from "#report/format/details/step-messages.ts"
-import { formatWarning } from "#report/format/details/warning.ts"
+import { formatStepOptions } from "#report/format/details/step-options.ts"
+import { formatStepWarning } from "#report/format/details/step-warning.ts"
 import type { Detail, StepMessage } from "#report/host-block.ts"
 
 /**
@@ -31,7 +31,7 @@ export interface DetailContext {
 /** Formats a detail as the rows it prints as, aligned or not. Checks each kind in the order the details show. */
 export const formatDetail = (ctx: DetailContext, detail: Detail): DetailRows => {
   const { diffLimits, stepMessagesAmongCommands } = ctx
-  if (detail.kind === "options") return { kind: "unaligned", rows: formatOptions(detail.options) }
+  if (detail.kind === "stepOptions") return { kind: "unaligned", rows: formatStepOptions(detail.stepOptions) }
   if (detail.kind === "diff") return { kind: "unaligned", rows: formatFileDiff(detail.got, detail.want, diffLimits) }
   if (detail.kind === "fileComparisonValues") return { kind: "aligned", rows: formatFileValues(detail.values) }
   if (detail.kind === "linkComparisonValues") return { kind: "aligned", rows: formatLinkValues(detail.values) }
@@ -39,7 +39,7 @@ export const formatDetail = (ctx: DetailContext, detail: Detail): DetailRows => 
   if (detail.kind === "dirComparisonValues") return { kind: "aligned", rows: formatDirValues(detail.values) }
   if (detail.kind === "stderr") return { kind: "aligned", rows: formatStderr(detail.command, detail.stderr) }
   if (detail.kind === "note") return { kind: "unaligned", rows: [formatDetailNote(detail.note)] }
-  if (detail.kind === "warning") return { kind: "unaligned", rows: [formatWarning(detail.warning)] }
+  if (detail.kind === "stepWarning") return { kind: "unaligned", rows: [formatStepWarning(detail.stepWarning)] }
   if (detail.kind === "stepMessages") return { kind: "unaligned", rows: formatStepMessageRows(detail.stepMessages) }
   if (detail.kind === "commands") {
     const hasPhaseHeadings = detail.phaseHeadings !== undefined

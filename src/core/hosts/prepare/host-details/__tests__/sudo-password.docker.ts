@@ -15,11 +15,11 @@ import {
   createSession,
   createSessionOn,
   fileOrMessage,
-  getCommandsOf,
+  getStepCommandsOf,
   readOrMessage,
 } from "#core/__tests__/session.ts"
 import { SSHD_TARGET, startSshd, stopSshd } from "#core/__tests__/sshd.ts"
-import { getFinishedStepRecords } from "#core/recorder/records/step.ts"
+import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import type { Host } from "#core/session.ts"
 import type { SessionSetup } from "#core/session/context.ts"
 import { closeConnections } from "#core/transport.ts"
@@ -73,7 +73,7 @@ describe("a user whose sudo needs a password", () => {
     // Print the password through `env`, which masks nothing, so only the masking from the start can hide it.
     expect(await readOrMessage(h, 'printf "%s" "$PASSWORD"', { env: { PASSWORD } })).toBe(PASSWORD)
     expect(JSON.stringify(hostRecord)).not.toContain(PASSWORD)
-    expect(getCommandsOf(getFinishedStepRecords(hostRecord)[0])?.[0]?.output).toMatchObject({ stdout: "[MASKED]" })
+    expect(getStepCommandsOf(getFinishedStepRecords(hostRecord)[0])?.[0]?.output).toMatchObject({ stdout: "[MASKED]" })
   })
 
   it("should leave the sudo password out of h.meta when it's logged, spread, or stringified", async () => {

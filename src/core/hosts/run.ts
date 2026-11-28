@@ -1,7 +1,7 @@
 import { attempt, isErr } from "ts-explicit-errors"
 
 import type { HostEntry } from "#core/hosts/prepare.ts"
-import type { HostRecord } from "#core/recorder/records.ts"
+import type { HostRecord } from "#core/recorder/records/host.ts"
 import { createHostSession } from "#core/session.ts"
 import type { Mode } from "#mode.ts"
 

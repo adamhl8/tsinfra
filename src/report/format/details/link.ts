@@ -1,4 +1,4 @@
-import type { LinkComparisonValues, LinkChange } from "#core/session/handlers/link/comparison.ts"
+import type { LinkChange, LinkComparisonValues } from "#core/session/handlers/link/comparison.ts"
 import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatAlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatAttributeChange } from "#report/format/details/shared/attributes.ts"

@@ -12,12 +12,12 @@ import {
   createFakeSudoSession,
   createSession,
   dirOrMessage,
-  getCommandsOf,
+  getStepCommandsOf,
   getStepRecords,
   linkOrMessage,
   runOrMessage,
 } from "#core/__tests__/session.ts"
-import { getFinishedStepRecords } from "#core/recorder/records/step.ts"
+import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import { PRIVATE_FILE_MODE, toModeBits } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
 
 const COMPARE_ERROR = "failed to compare the host with what the step wants"
@@ -29,7 +29,7 @@ const createPaths = async () => {
 }
 
 const getLabels = (hostSession: Awaited<ReturnType<typeof createSession>>) =>
-  getCommandsOf(getStepRecords(hostSession.hostRecord)[0])?.map(({ label }) => label)
+  getStepCommandsOf(getStepRecords(hostSession.hostRecord)[0])?.map(({ label }) => label)
 
 const getMode = async (filePath: string) => (await stat(filePath)).mode % 0o1_0000
 
@@ -171,7 +171,7 @@ describe("h.link in apply", () => {
 
     await linkOrMessage(hostSession.host, linkPath, target)
 
-    const commands = getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])
+    const commands = getStepCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])
     expect(commands?.map(({ label, phase }) => [label, phase])).toStrictEqual([
       ["link details script", "before"],
       ["link write script", "fix"],
@@ -365,7 +365,7 @@ describe("h.link with other steps", () => {
       changed: true,
     })
     expect(getFinishedStepRecords(hostSession.hostRecord)[1]?.status).toBe("waiting")
-    expect(getCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[1])).toStrictEqual([])
+    expect(getStepCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[1])).toStrictEqual([])
   })
 
   it("should be a step that another step can need, and a run can follow", async () => {

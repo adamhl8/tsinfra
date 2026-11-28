@@ -11,8 +11,8 @@ import {
   getStepRecords,
   readOrMessage,
 } from "#core/__tests__/session.ts"
+import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import type { StepRecord } from "#core/recorder/records/step.ts"
-import { getFinishedStepRecords } from "#core/recorder/records/step.ts"
 
 /** Returns a step's entries in order, each command as `$ cmd` and each message as its record. */
 const toEntryOrder = (stepRecord: StepRecord | undefined) =>

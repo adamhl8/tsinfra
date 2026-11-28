@@ -17,7 +17,7 @@ import type { HostFunction } from "#core/hosts/host.ts"
 import { host } from "#core/hosts/host.ts"
 import type { HostMeta } from "#core/hosts/prepare/host-meta.ts"
 import { toSavedStatePath } from "#core/hosts/prepare/tsinfra-directory.ts"
-import type { HostRecord } from "#core/recorder/records.ts"
+import type { HostRecord } from "#core/recorder/records/host.ts"
 import type { Host } from "#core/session.ts"
 
 const throwBoom = () => {

@@ -4,7 +4,7 @@ import path from "node:path"
 
 import { makeTempDir } from "@adamhl8/configs/test"
 
-import { createSession, fileOrMessage, prepareAndRunHost, loadHostDefinition } from "#core/__tests__/session.ts"
+import { createSession, fileOrMessage, loadHostDefinition, prepareAndRunHost } from "#core/__tests__/session.ts"
 import { host } from "#core/hosts/host.ts"
 import { renderHostBlock, toShownHostBlock } from "#report.ts"
 import { toHostBlock } from "#report/host-block.ts"

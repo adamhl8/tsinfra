@@ -1,4 +1,4 @@
-import { RECORDED_STAND_INS } from "#core/recorder/records/options.ts"
+import { RECORDED_STAND_INS } from "#core/recorder/records/step/options.ts"
 import type { RecordValue } from "#core/session/handlers/ensure/comparison/record.ts"
 import { isNestedList, isNestedSet } from "#core/session/handlers/ensure/comparison/record/nested-kinds.ts"
 import type { Style } from "#styles.ts"

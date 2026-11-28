@@ -9,18 +9,18 @@ import { attempt, err } from "ts-explicit-errors"
 
 import { CONTENT_LIMIT_BYTES } from "#core/__tests__/content.ts"
 import {
-  UNREACHABLE_TARGET,
   castInvalid,
   createFakeSudoSession,
   createSession,
   createWrappedSession,
+  loadHostDefinition,
   prepareAndRunHost,
   throwBoom,
-  loadHostDefinition,
+  UNREACHABLE_TARGET,
 } from "#core/__tests__/session.ts"
 import type { HostFunction } from "#core/hosts/host.ts"
 import { host } from "#core/hosts/host.ts"
-import type { HostRecord } from "#core/recorder/records.ts"
+import type { HostRecord } from "#core/recorder/records/host.ts"
 import type { Host } from "#core/session.ts"
 import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
 import type { Want, WantOf } from "#core/session/handlers/ensure/want.ts"
@@ -29,7 +29,7 @@ import type { Mode } from "#mode.ts"
 import { renderHostBlock, toShownHostBlock } from "#report.ts"
 import { getExitCode } from "#report/exit-code.ts"
 import { toHostBlock } from "#report/host-block.ts"
-import { renderSummary, hasDrift } from "#report/summary.ts"
+import { hasDrift, renderSummary } from "#report/summary.ts"
 import type { Verbosity } from "#report/verbosity.ts"
 
 const runNamedHost = async (name: string, fn: HostFunction, mode: Mode) =>

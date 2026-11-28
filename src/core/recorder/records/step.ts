@@ -1,13 +1,19 @@
-import type { HostRecord } from "#core/recorder/records.ts"
 import type { CommandRecord } from "#core/recorder/records/command.ts"
-import type { StepMessageRecord } from "#core/recorder/records/message.ts"
-import type { StepOptionsRecord } from "#core/recorder/records/options.ts"
-import type { Comparison } from "#core/session/handlers/shared/converge.ts"
+import type { MessageRecord } from "#core/recorder/records/message.ts"
+import type { StepOptionsRecord } from "#core/recorder/records/step/options.ts"
+import type { Comparison, ConvergePhase } from "#core/session/handlers/shared/converge.ts"
 import type { StepKind, StepStatus } from "#core/session/step.ts"
 
-/** Returns the records of the steps a host finished, in order, without the host messages between them. */
-export const getFinishedStepRecords = (hostRecord: HostRecord): FinishedStepRecord[] =>
-  hostRecord.entries.filter((entry) => entry.kind !== "hostMessage")
+/** Returns a new, empty record for the step `name` of `kind`, which the session records on while it runs. */
+export const createStepRecord = (name: string, kind: StepKind): StepRecord => ({
+  name,
+  kind,
+  options: {},
+  entries: [],
+  comparisons: { before: undefined, after: undefined },
+  waitingOn: [],
+  warnings: [],
+})
 
 /** Returns the commands a step ran, in order, without the step messages between them. */
 export const getStepCommands = (stepRecord: StepRecord): CommandRecord[] =>
@@ -39,6 +45,13 @@ export interface StepRecord {
 
 /** One entry of a step's record: a command it ran, or a message its functions logged. */
 type StepEntryRecord = CommandRecord | StepMessageRecord
+
+/** A step message: one a step's function logged, an entry of its step, which places it among the step's commands. */
+export interface StepMessageRecord extends MessageRecord {
+  kind: "stepMessage"
+  /** The part of `converge` that was running. Unset for a step that doesn't converge. */
+  phase: ConvergePhase | undefined
+}
 
 /** A warning about a step, recorded as its kind, so the report picks the words. */
 export interface StepWarningRecord {

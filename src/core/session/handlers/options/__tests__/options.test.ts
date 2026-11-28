@@ -5,7 +5,8 @@ import { makeTempDir } from "@adamhl8/configs/test"
 import { attempt, isErr, messageChain } from "ts-explicit-errors"
 
 import { castInvalid, createSession, getFailureMessage } from "#core/__tests__/session.ts"
-import { getFinishedStepRecords, getStepCommands } from "#core/recorder/records/step.ts"
+import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
+import { getStepCommands } from "#core/recorder/records/step.ts"
 import type { Host } from "#core/session.ts"
 import type { ReadOptions } from "#core/session/handlers/read.ts"
 

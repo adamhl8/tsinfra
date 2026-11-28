@@ -3,7 +3,7 @@ import readline from "node:readline"
 
 import { sliceAnsi } from "bun"
 
-import type { HostRecord } from "#core/recorder/records.ts"
+import type { HostRecord } from "#core/recorder/records/host.ts"
 import type { StepRecord } from "#core/recorder/records/step.ts"
 import type { Mode } from "#mode.ts"
 import { entryNameElement, kindElement } from "#report/format/elements/entry.ts"

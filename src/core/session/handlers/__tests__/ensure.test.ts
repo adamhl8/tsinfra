@@ -8,7 +8,7 @@ import bun from "bun"
 import { attempt } from "ts-explicit-errors"
 
 import { castInvalid, createSession, ensureOrMessage, getFailureMessage, throwBoom } from "#core/__tests__/session.ts"
-import { getFinishedStepRecords } from "#core/recorder/records/step.ts"
+import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import type { Want } from "#core/session/handlers/ensure/want.ts"
 import type { ChangeTools } from "#core/session/handlers/tools.ts"
 import { getOwnValue } from "#utils.ts"

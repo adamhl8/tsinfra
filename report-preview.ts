@@ -19,8 +19,9 @@ import { err, isErr } from "ts-explicit-errors"
 import type { HostFunction, HostSudo } from "#core/hosts/host.ts"
 import { finishHosts, initializeHosts } from "#core/hosts/prepare.ts"
 import { runHost } from "#core/hosts/run.ts"
-import type { HostRecord } from "#core/recorder/records.ts"
-import { createHostRecord } from "#core/recorder/records.ts"
+import type { HostRecord } from "#core/recorder/records/host.ts"
+import { createHostRecord } from "#core/recorder/records/host.ts"
+import { createStepRecord } from "#core/recorder/records/step.ts"
 import type { RecordWant } from "#core/session/handlers/ensure/comparison/record.ts"
 import {
   GROUP_DIRECTORY_MODE,
@@ -506,17 +507,13 @@ const createSavedStateFailureRecord = (): HostRecord => ({
  * one host, and the second one's saved state would stay in the real home. It shows the host's note, `^ resume`, and a
  * run only open changes triggered, with its note.
  */
-const createResumeRecord = (): HostRecord => {
-  const comparisons = { before: undefined, after: undefined }
-  const stepRecord = { options: {}, entries: [], comparisons, waitingOn: [], warnings: [] }
-  return {
-    ...createHostRecord("resume", "web.lan"),
-    entries: [
-      { ...stepRecord, name: "/etc/caddy/Caddyfile", kind: "file", status: "resume" },
-      { ...stepRecord, name: "Restart caddy", kind: "run", status: "ranFromOpenChanges" },
-    ],
-  }
-}
+const createResumeRecord = (): HostRecord => ({
+  ...createHostRecord("resume", "web.lan"),
+  entries: [
+    { ...createStepRecord("/etc/caddy/Caddyfile", "file"), status: "resume" },
+    { ...createStepRecord("Restart caddy", "run"), status: "ranFromOpenChanges" },
+  ],
+})
 
 const PASS_MODES: Record<PreviewPass, Mode> = {
   plan: "plan",

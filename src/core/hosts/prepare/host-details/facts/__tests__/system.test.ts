@@ -7,7 +7,7 @@ import { castInvalid, loadTestHost, writeFakeTool } from "#core/__tests__/sessio
 import type { Arch, Platform } from "#core/hosts/prepare/host-details/facts.ts"
 import { readArch, readPlatform } from "#core/hosts/prepare/host-details/facts/system.ts"
 import { createPreparationRecorder } from "#core/recorder/preparation-recorder.ts"
-import { createHostRecord } from "#core/recorder/records.ts"
+import { createHostRecord } from "#core/recorder/records/host.ts"
 import { LOCAL_TARGET, getLocalTransport } from "#core/transport.ts"
 import { createShell } from "#core/transport/shell.ts"
 

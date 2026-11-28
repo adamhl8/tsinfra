@@ -17,11 +17,11 @@ import type { HomeDirectory } from "#core/hosts/prepare/host-details/facts/home.
 import { toSavedStatePath } from "#core/hosts/prepare/tsinfra-directory.ts"
 import { runHost } from "#core/hosts/run.ts"
 import { createPreparationRecorder } from "#core/recorder/preparation-recorder.ts"
-import type { HostRecord } from "#core/recorder/records.ts"
-import { createHostRecord } from "#core/recorder/records.ts"
 import type { CommandRecord } from "#core/recorder/records/command.ts"
+import type { HostRecord } from "#core/recorder/records/host.ts"
+import { createHostRecord, getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import type { FinishedStepRecord, StepRecord } from "#core/recorder/records/step.ts"
-import { getFinishedStepRecords, getStepCommands } from "#core/recorder/records/step.ts"
+import { getStepCommands } from "#core/recorder/records/step.ts"
 import { createSessionRecorder } from "#core/recorder/session-recorder.ts"
 import { savedStateFileSchema } from "#core/saved-state/schema.ts"
 import type { Host } from "#core/session.ts"
@@ -47,7 +47,7 @@ export const getStepRecords = (hostRecord: HostRecord): (FinishedStepRecord | St
 }
 
 /** Returns the commands `stepRecord` ran, or nothing when there's no step, like an index past the last one. */
-export const getCommandsOf = (stepRecord: StepRecord | undefined): CommandRecord[] | undefined =>
+export const getStepCommandsOf = (stepRecord: StepRecord | undefined): CommandRecord[] | undefined =>
   stepRecord && getStepCommands(stepRecord)
 
 /** A target that can't be prepared, because ssh rejects the space in it before it reads any config or connects. */

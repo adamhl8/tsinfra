@@ -6,14 +6,13 @@ import type { ValidHostOptions } from "#core/hosts/host.ts"
 import type { HostMeta } from "#core/hosts/prepare/host-meta.ts"
 import { getFailureHints } from "#core/recorder/failure-hints.ts"
 import { addSecret, maskSecrets } from "#core/recorder/masking.ts"
-import type { HostRecord } from "#core/recorder/records.ts"
 import type { CommandRecord, ToolCallRecord } from "#core/recorder/records/command.ts"
-import type { SessionFailureKind } from "#core/recorder/records/failure.ts"
-import type { StepMessageRecord } from "#core/recorder/records/message.ts"
-import type { StepOptionsRecord, StepOptionsToRecord } from "#core/recorder/records/options.ts"
-import { RECORDED_OPTION_DEFAULTS, RECORDED_STAND_INS } from "#core/recorder/records/options.ts"
-import type { StepRecord, StepWarningRecord } from "#core/recorder/records/step.ts"
-import { getStepCommands } from "#core/recorder/records/step.ts"
+import type { HostRecord } from "#core/recorder/records/host.ts"
+import type { SessionFailureKind } from "#core/recorder/records/host/failure.ts"
+import type { StepMessageRecord, StepRecord, StepWarningRecord } from "#core/recorder/records/step.ts"
+import { createStepRecord, getStepCommands } from "#core/recorder/records/step.ts"
+import type { StepOptionsRecord, StepOptionsToRecord } from "#core/recorder/records/step/options.ts"
+import { RECORDED_OPTION_DEFAULTS, RECORDED_STAND_INS } from "#core/recorder/records/step/options.ts"
 import type { MessageKind } from "#core/session/handlers/log.ts"
 import type { ValidStepShellOptions } from "#core/session/handlers/options/step.ts"
 import type { ComparePhase, Comparison, ConvergePhase } from "#core/session/handlers/shared/converge.ts"
@@ -68,7 +67,7 @@ const toRecordedOptions = (options: StepOptionsToRecord): StepOptionsRecord => {
 }
 
 /** Records the session's part of a host's run, once preparation has finished: each step, and the host's failure. */
-export interface SessionRecorder extends FailureRecorder, MessageRecorder, StepRecorder {
+export interface SessionRecorder extends HostFailureRecorder, MessageRecorder, StepRecorder {
   /**
    * Records the shell options the running step set, and returns its shells, built once for the step. Recording and
    * building in one call keeps the record and the commands from disagreeing.
@@ -86,7 +85,7 @@ export interface SessionRecorder extends FailureRecorder, MessageRecorder, StepR
 }
 
 /** Reads and records the host's one failure, which the script boundary checks on every call. */
-export interface FailureRecorder {
+export interface HostFailureRecorder {
   /** Returns the error the host failed with, or nothing while it hasn't failed. */
   getFailure: () => Error | undefined
   /**
@@ -94,6 +93,15 @@ export interface FailureRecorder {
    * a step that was running makes it its own when it finishes.
    */
   recordFailure: (error: Error, kind: SessionFailureKind) => Error
+}
+
+/** Records the messages the script logs with `h.log`. */
+export interface MessageRecorder {
+  /**
+   * Records a message the script logged, masked. Records it as an entry of the running step, with its phase, or as an
+   * entry of the host when no step is running.
+   */
+  recordMessage: (messageKind: MessageKind, text: string) => void
 }
 
 /** The part of the session recorder a step's code records through, where it finds something. */
@@ -110,15 +118,6 @@ export interface StepRecorder {
    */
   recordWarning: (warning: StepWarningRecord) => void
   convergeRecorder: ConvergeRecorder
-}
-
-/** Records the messages the script logs with `h.log`. */
-export interface MessageRecorder {
-  /**
-   * Records a message the script logged, masked. Records it as an entry of the running step, with its phase, or as an
-   * entry of the host when no step is running.
-   */
-  recordMessage: (messageKind: MessageKind, text: string) => void
 }
 
 /**
@@ -236,15 +235,7 @@ export const createSessionRecorder = (
       return err(`'${kind}' can't run while ${runningKind} step '${name}' is running`, undefined)
     }
 
-    hostRecord.runningStep = {
-      name: stepName,
-      kind,
-      options: {},
-      entries: [],
-      comparisons: { before: undefined, after: undefined },
-      waitingOn: [],
-      warnings: [],
-    }
+    hostRecord.runningStep = createStepRecord(stepName, kind)
   }
 
   /** Marks no step as running, and returns the record of the step that was. */

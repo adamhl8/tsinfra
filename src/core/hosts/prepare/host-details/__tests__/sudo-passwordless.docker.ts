@@ -3,7 +3,7 @@ import { existsSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-import { createSession, prepareAndRunHost, readOrMessage, loadHostDefinition } from "#core/__tests__/session.ts"
+import { createSession, loadHostDefinition, prepareAndRunHost, readOrMessage } from "#core/__tests__/session.ts"
 import { host } from "#core/hosts/host.ts"
 
 // Find the helper in the real home, because preparation writes it before the test preload swaps the session's `home`.

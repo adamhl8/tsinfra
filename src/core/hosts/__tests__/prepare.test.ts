@@ -15,7 +15,8 @@ import { host } from "#core/hosts/host.ts"
 import type { LoadedHost } from "#core/hosts/load.ts"
 import { finishHosts, initializeHosts } from "#core/hosts/prepare.ts"
 import { toSavedStatePath } from "#core/hosts/prepare/tsinfra-directory.ts"
-import { getFinishedStepRecords, getStepCommands } from "#core/recorder/records/step.ts"
+import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
+import { getStepCommands } from "#core/recorder/records/step.ts"
 import type { Host } from "#core/session.ts"
 
 const doNothing = async () => {

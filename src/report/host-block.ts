@@ -1,6 +1,6 @@
 import type { FailureHint } from "#core/recorder/failure-hints.ts"
-import type { HostRecord, HostWarningRecord } from "#core/recorder/records.ts"
-import type { RecordedUnownedFailure } from "#core/recorder/records/failure.ts"
+import type { HostRecord, HostWarningRecord } from "#core/recorder/records/host.ts"
+import type { UnownedFailureRecord } from "#core/recorder/records/host/failure.ts"
 import type { StepWarningRecord } from "#core/recorder/records/step.ts"
 import type { EnsureComparisonValues } from "#core/session/handlers/ensure/comparison.ts"
 import type { RecordComparisonValues } from "#core/session/handlers/ensure/comparison/record.ts"
@@ -48,7 +48,7 @@ export type HostBlockEntry = StatusLineEntry | HostMessageEntry
  * An entry shown as a status line, with its details under it: a step, or the one failure no step owns. Its levels are
  * where its own line shows, and it also shows when a note part or a detail inside it shows.
  */
-export type StatusLineEntry = FinishedStepEntry | FailureEntry
+export type StatusLineEntry = FinishedStepEntry | HostFailureEntry
 
 interface BaseStatusLineEntry extends PieceLevels {
   /** The note's parts, which show after the name, joined with `, `. Empty when the entry has no note. */
@@ -65,7 +65,7 @@ export interface FinishedStepEntry extends BaseStatusLineEntry {
 }
 
 /** The entry of the host's failure: a step's, or one no step owns. */
-export interface FailureEntry extends BaseStatusLineEntry {
+export interface HostFailureEntry extends BaseStatusLineEntry {
   status: "failed"
   kind: EntryKind
   /** Unset for a host function failure, which the block's header already names the host of. */
@@ -80,7 +80,7 @@ export type EntryStatus = StepStatus | "failed"
 export type EntryKind = StepKind | UnownedFailureKind
 
 /** Where a failure no step owns happened: in preparation, or in the host function, for `host fn`. */
-export type UnownedFailureKind = RecordedUnownedFailure["kind"]
+export type UnownedFailureKind = UnownedFailureRecord["kind"]
 
 /** A host message, logged outside a step, shown as its kind's label and its text. Its levels are where it shows. */
 export interface HostMessageEntry extends PieceLevels {
@@ -92,10 +92,10 @@ export interface HostMessageEntry extends PieceLevels {
 /** A host block entry's name, and what kind of name it is, which decides how it's styled. */
 export interface EntryName {
   text: string
-  kind: NameKind
+  kind: EntryNameKind
 }
 
-export type NameKind =
+export type EntryNameKind =
   // A name the script gave the step.
   | "step"
   // A name that's a value: a read's or an inspect's command, a file's or a link's path, or a target.
@@ -114,7 +114,7 @@ export type NotePart = PieceLevels
 export type Detail = PieceLevels
   // The options the script set that change how the step's commands ran, like `sudo`.
   & (
-    | { kind: "options"; options: StepOption[] }
+    | { kind: "stepOptions"; stepOptions: StepOption[] }
     | { kind: "diff"; got: string; want: string }
     // Holds everything about a file but a text diff, which is a detail of its own.
     | { kind: "fileComparisonValues"; values: FileComparisonValues }
@@ -127,12 +127,12 @@ export type Detail = PieceLevels
     // tsinfra's own aside about the details around it.
     | { kind: "note"; note: DetailNote }
     // Something that worked, but needs a look, like a link to a path where nothing exists.
-    | { kind: "warning"; warning: StepWarningRecord }
+    | { kind: "stepWarning"; stepWarning: StepWarningRecord }
     // Every step message the step's functions logged, in the order they were logged.
     | { kind: "stepMessages"; stepMessages: StepMessage[] }
     // The commands the step ran, in the order they ran. Its phase headings are a piece of their own, which the filter
     // leaves out below its level, so the commands then show as one list.
-    | { kind: "commands"; commands: StepCommand[]; phaseHeadings: PieceLevels | undefined }
+    | { kind: "commands"; commands: Command[]; phaseHeadings: PieceLevels | undefined }
     // What a read or inspect step's one command printed, because the step lists no commands to show it under.
     | { kind: "commandOutput"; output: CommandOutputDetail }
     // How to fix a failure, like setting the host's `sudo` option.
@@ -141,16 +141,17 @@ export type Detail = PieceLevels
 
 /**
  * One option the script set on a step, like `sudo`, or one entry of an option, like a variable of `env`. Its name
- * always shows with the options detail. Its value is a piece of its own, which the filter leaves out below its level.
+ * always shows with the step options detail. Its value is a piece of its own, which the filter leaves out below its
+ * level.
  */
 export interface StepOption {
   name: string
-  value: OptionValue | undefined
+  value: StepOptionValue | undefined
   entries: StepOption[]
 }
 
 /** An option's value, with the levels it shows at. A secret value is masked. */
-export interface OptionValue extends PieceLevels {
+export interface StepOptionValue extends PieceLevels {
   value: string | boolean
 }
 
@@ -185,10 +186,10 @@ export interface StepMessage extends PieceLevels {
 }
 
 /**
- * A command a step ran, and its label when tsinfra wrote it, with any secret in its text masked. Its options' values
- * and what it printed are pieces of their own, which the filter leaves out below their level.
+ * A command a step or preparation ran, and its label when tsinfra wrote it, with any secret in its text masked. Its
+ * options' values and what it printed are pieces of their own, which the filter leaves out below their level.
  */
-export interface StepCommand {
+export interface Command {
   cmd: string
   label: string | undefined
   /** The tool whose call ran the command. Unset for a step's own command and for tsinfra's. */

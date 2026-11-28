@@ -1,11 +1,11 @@
 import { formatHostBlock } from "#report/format.ts"
 import { toDiffLimits } from "#report/format/details/diff/limits.ts"
 import type {
+  Command,
   Detail,
   HostBlock,
   HostBlockEntry,
   PieceLevels,
-  StepCommand,
   StepMessage,
   StepOption,
 } from "#report/host-block.ts"
@@ -25,15 +25,15 @@ const keepShown = <T extends PieceLevels>(piece: T | undefined, verbosity: Verbo
   piece && isShownAt(piece, verbosity) ? piece : undefined
 
 /** Returns `option` with each value in it, its own and its entries', only when the value shows at `verbosity`. */
-const keepShownOptionValues = (option: StepOption, verbosity: Verbosity): StepOption => {
+const keepShownStepOptionValues = (option: StepOption, verbosity: Verbosity): StepOption => {
   const value = keepShown(option.value, verbosity)
-  const entries = option.entries.map((entry) => keepShownOptionValues(entry, verbosity))
+  const entries = option.entries.map((entry) => keepShownStepOptionValues(entry, verbosity))
   return { ...option, value, entries }
 }
 
 /** Returns `command` with its options' values and what it printed only when each shows at `verbosity`. */
-const keepShownCommandPieces = (command: StepCommand, verbosity: Verbosity): StepCommand => {
-  const options = command.options.map((option) => keepShownOptionValues(option, verbosity))
+const keepShownCommandPieces = (command: Command, verbosity: Verbosity): Command => {
+  const options = command.options.map((option) => keepShownStepOptionValues(option, verbosity))
   const output = keepShown(command.output, verbosity)
   return { ...command, options, output }
 }
@@ -49,9 +49,9 @@ const keepShownStepMessagePieces = (stepMessage: StepMessage, verbosity: Verbosi
  * where each shows, a commands detail's phase headings, and what a command printed.
  */
 const keepShownInDetail = (detail: Detail, verbosity: Verbosity): Detail => {
-  if (detail.kind === "options") {
-    const options = detail.options.map((option) => keepShownOptionValues(option, verbosity))
-    return { ...detail, options }
+  if (detail.kind === "stepOptions") {
+    const stepOptions = detail.stepOptions.map((stepOption) => keepShownStepOptionValues(stepOption, verbosity))
+    return { ...detail, stepOptions }
   }
 
   if (detail.kind === "stepMessages") {

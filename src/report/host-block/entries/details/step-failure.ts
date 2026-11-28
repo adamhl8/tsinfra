@@ -39,7 +39,7 @@ const toPhaseStderrDetails = (commandRecords: CommandRecord[], phase: StillDiffe
 }
 
 /** Returns what a failed step found: the values that still differ and their stderr, or the values before the fix. */
-export const toFailedStepDetails = (stepRecord: StepRecord): Detail[] => {
+export const toStepFailureValuesDetails = (stepRecord: StepRecord): Detail[] => {
   const { kind, comparisons } = stepRecord
   const { before, after } = comparisons
 

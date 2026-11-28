@@ -77,6 +77,7 @@ export const compareLink = async (
   options: ValidLinkOptions,
 ): Promise<Result<Comparison>> => {
   const { shell } = ctx.step
+  const { recordWarning } = ctx.session.recorder
   const { kind: linkDetailsKind, path, targetAttributes } = hostLinkDetails
   const { force, targetAttributes: targetAttributeOptions } = options
 
@@ -93,7 +94,7 @@ export const compareLink = async (
   const comparison: Comparison = { inSync, values: { kind: "link", ...linkChanges } }
 
   // Warn about a missing target without failing, because a later step might create it.
-  if (targetAttributes === undefined) ctx.session.recorder.recordWarning({ kind: "missingTarget", target })
+  if (targetAttributes === undefined) recordWarning({ kind: "missingTarget", target })
 
   // Check only what the write touches, because it leaves the link or the target alone when that part is in sync.
   if (!isLinkInSync) {

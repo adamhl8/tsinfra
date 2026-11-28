@@ -4,8 +4,8 @@ import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { StepRecord } from "#core/recorder/records/step.ts"
 import { getStepCommands } from "#core/recorder/records/step.ts"
 import type { StepKind } from "#core/session/step.ts"
-import type { CommandOutputDetail, Detail, StepCommand } from "#report/host-block.ts"
-import { toStepOptions } from "#report/host-block/entries/details/options.ts"
+import type { Command, CommandOutputDetail, Detail } from "#report/host-block.ts"
+import { toStepOptions } from "#report/host-block/entries/details/step-options.ts"
 import type { Verbosity } from "#report/verbosity.ts"
 
 // List the commands and the step messages among them from level 2, because they say how the work was done, which
@@ -38,7 +38,7 @@ const toCommandOutputDetail = (output: NonNullable<CommandRecord["output"]>): Co
  * Returns a command with the tool whose call ran it and the options that call set, and what it printed as a piece of
  * its own, from level 3, when each was recorded.
  */
-const toStepCommand = (commandRecord: CommandRecord): StepCommand => {
+const toCommand = (commandRecord: CommandRecord): Command => {
   const { cmd, label, toolCall, phase, output } = commandRecord
   const options = toolCall === undefined ? [] : toStepOptions(toolCall.options)
   const outputPiece = output && { ...toCommandOutputDetail(output), from: OUTPUT_LEVEL }
@@ -47,7 +47,7 @@ const toStepCommand = (commandRecord: CommandRecord): StepCommand => {
 
 /** Returns `commandRecords` as one commands detail, in the order they ran, with phase headings from level 3. */
 export const toCommandsDetail = (commandRecords: CommandRecord[]): Detail => {
-  const commands = commandRecords.map((commandRecord) => toStepCommand(commandRecord))
+  const commands = commandRecords.map((commandRecord) => toCommand(commandRecord))
   return { kind: "commands", commands, phaseHeadings: { from: OUTPUT_LEVEL }, from: COMMANDS_LEVEL }
 }
 
@@ -55,15 +55,15 @@ export const toCommandsDetail = (commandRecords: CommandRecord[]): Detail => {
  * Returns the commands a step ran as one detail. A read or inspect step lists none, so it gets what its one command
  * printed instead, from level 3.
  */
-export const toCommandsDetails = (stepRecord: StepRecord): Detail[] => {
+export const toStepCommandsDetails = (stepRecord: StepRecord): Detail[] => {
   const { kind, entries } = stepRecord
-  const commands = getStepCommands(stepRecord)
+  const commandRecords = getStepCommands(stepRecord)
   if (LISTS_COMMANDS[kind]) {
     // Give a step that only logged the detail too, because its step messages show among its commands.
     const isListed = entries.length > 0
-    return isListed ? [toCommandsDetail(commands)] : []
+    return isListed ? [toCommandsDetail(commandRecords)] : []
   }
 
-  const outputs = commands.flatMap(({ output }) => (output === undefined ? [] : [output]))
+  const outputs = commandRecords.flatMap(({ output }) => (output === undefined ? [] : [output]))
   return outputs.map((output) => ({ kind: "commandOutput", output: toCommandOutputDetail(output), from: OUTPUT_LEVEL }))
 }

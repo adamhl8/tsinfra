@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
 import { createPreparationRecorder } from "#core/recorder/preparation-recorder.ts"
-import { createHostRecord } from "#core/recorder/records.ts"
+import { createHostRecord } from "#core/recorder/records/host.ts"
 
 describe("PreparationRecorder.recordWarning", () => {
   it("should keep a host warning recorded twice once", () => {

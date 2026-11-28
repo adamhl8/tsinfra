@@ -7,8 +7,8 @@ import bun, { $ } from "bun"
 import { getPreparedHome, loadHostThatStopsBeforeRun, prepareAndRunHost } from "#core/__tests__/session.ts"
 import { SSHD_TARGET, startSshd, stopSshd } from "#core/__tests__/sshd.ts"
 import { toSavedStatePath } from "#core/hosts/prepare/tsinfra-directory.ts"
-import type { HostRecord } from "#core/recorder/records.ts"
-import { getFinishedStepRecords } from "#core/recorder/records/step.ts"
+import type { HostRecord } from "#core/recorder/records/host.ts"
+import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import { closeConnections } from "#core/transport.ts"
 
 const toStatuses = (hostRecord: HostRecord) =>

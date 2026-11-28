@@ -42,10 +42,10 @@ export const hasFailed = (hostBlock: HostBlock): boolean => hasStatus(hostBlock,
 export const hasDrift = (hostBlock: HostBlock): boolean => hasStatus(hostBlock, ["changed", "ranFromOpenChanges"])
 
 /**
- * Returns how many distinct warning messages a step's shown details hold, so one it logged before and after the fix
+ * Returns how many distinct `warn` step messages a step's shown details hold, so one it logged before and after the fix
  * counts once, wherever it shows.
  */
-const countStepWarningMessages = (statusLineEntry: StatusLineEntry): number => {
+const countWarnStepMessages = (statusLineEntry: StatusLineEntry): number => {
   const stepMessages = statusLineEntry.details.flatMap((detail) =>
     detail.kind === "stepMessages" ? detail.stepMessages : [],
   )
@@ -62,9 +62,9 @@ const countWarnings = (hostBlock: HostBlock): number => {
     (hostBlockEntry) => hostBlockEntry.kind === "hostMessage" && hostBlockEntry.messageKind === "warn",
   )
   const statusLineEntries = getStatusLineEntries(hostBlock)
-  const stepWarnings = statusLineEntries.flatMap(({ details }) => details.filter(({ kind }) => kind === "warning"))
-  const stepWarningMessageCount = sumBy(statusLineEntries, countStepWarningMessages)
-  return hostBlock.warnings.length + hostMessageWarnings.length + stepWarnings.length + stepWarningMessageCount
+  const stepWarnings = statusLineEntries.flatMap(({ details }) => details.filter(({ kind }) => kind === "stepWarning"))
+  const warnStepMessageCount = sumBy(statusLineEntries, countWarnStepMessages)
+  return hostBlock.warnings.length + hostMessageWarnings.length + stepWarnings.length + warnStepMessageCount
 }
 
 const formatHostStatus = (hostBlock: HostBlock): string => {

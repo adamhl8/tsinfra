@@ -49,7 +49,7 @@ const formatOptionRows = (options: StepOption[]): AlignedRow[] =>
  * Formats the options as their rows: a block with each value when the values show, or one line naming the options when
  * they don't.
  */
-export const formatOptions = (options: StepOption[]): string[] =>
+export const formatStepOptions = (options: StepOption[]): string[] =>
   hasValues(options)
     ? layoutRowsInOwnColumn([formatHeadingRow("options", formatOptionRows(options))])
     : [formatOptionsLine(options)]
