@@ -22,19 +22,9 @@ const SHOWS_CHANGE_DETAILS: Record<ComparisonValues["kind"], boolean> = {
   link: true,
 }
 
-/**
- * Returns what a finished step warns about, from its latest comparison, so `apply` warns about the state it left. It
- * takes only a finished step, because a failed step's error is what needs fixing first.
- */
-const toWarningDetails = (stepRecord: FinishedStepRecord): Detail[] => {
-  const { comparisons } = stepRecord
-  const values = (comparisons.after ?? comparisons.before)?.values
-
-  if (values?.kind === "link" && !values.targetExists)
-    return [{ kind: "warning", warning: { kind: "missingTarget", target: values.target }, from: 0 }]
-
-  return []
-}
+/** Returns a finished step's warnings. It takes only a finished step, because a failed step's error comes first. */
+const toWarningDetails = (stepRecord: FinishedStepRecord): Detail[] =>
+  stepRecord.warnings.map((warning) => ({ kind: "warning", warning, from: 0 }))
 
 /** Returns a failure's hints, which show last under its error. */
 export const toHintDetails = (hints: FailureHint[]): Detail[] => hints.map((hint) => ({ kind: "hint", hint, from: 0 }))

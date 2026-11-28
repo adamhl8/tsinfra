@@ -144,6 +144,7 @@ describe("SessionRecorder steps", () => {
       comparisons: { before: undefined, after: undefined },
       waitingOn: [],
       messages: [],
+      warnings: [],
     }
     expect([hostRecord.runningStep, hostRecord.entries, hostRecord.failure]).toStrictEqual([
       undefined,
@@ -230,6 +231,21 @@ describe("SessionRecorder masking", () => {
       chain: "failed to run the host -> failed to run the step -> exited with code 1: [MASKED]",
       hasSecretInStack: false,
     })
+  })
+
+  it("should mask a warning, and keep one warning for two that mask the same", () => {
+    const { hostRecord, sessionRecorder } = startStepWithShells({
+      ...NO_SHELL_OPTIONS,
+      secretEnv: { TOKEN: SECRET, OTHER_TOKEN: "other-secret" },
+    })
+    sessionRecorder.recordWarning({ kind: "missingTarget", target: `/srv/${SECRET}` })
+    sessionRecorder.recordWarning({ kind: "missingTarget", target: "/srv/other-secret" })
+    sessionRecorder.recordWarning({ kind: "missingTarget", target: "/srv/plain" })
+
+    expect(hostRecord.runningStep?.warnings).toStrictEqual([
+      { kind: "missingTarget", target: "/srv/[MASKED]" },
+      { kind: "missingTarget", target: "/srv/plain" },
+    ])
   })
 
   it("should mask a secret in a recorded comparison, and leave the comparison converge holds as it is", () => {

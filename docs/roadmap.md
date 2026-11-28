@@ -5,7 +5,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 <!-- toc -->
 
 - [Next](#next)
-  - [Recorded step warnings](#recorded-step-warnings)
   - [Step entries](#step-entries)
   - [Naming the report's asides](#naming-the-reports-asides)
   - [More integrations](#more-integrations)
@@ -42,17 +41,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 ## Next
 
 In the order they'll be built.
-
-### Recorded step warnings
-
-A step warning, like a link to a missing target, is worked out by the report today, in `report/host-block/entries/details.ts`, from the link's comparison values. Record it in core instead, so the rule lives with the step, and a step record mirrors a host record:
-
-- **`StepRecord` gets `warnings`,** beside `HostRecord.warnings`. The warning's type moves from the report into core.
-- **`converge` records them from the final comparison,** which is `after` when it ran and `before` otherwise, so a step that compares twice warns once, about the state it left. `ConvergeSpec` gets an optional `getWarnings(comparison)`, and `converge` records what it returns through its recorder. A step that fails records none.
-- **The link step's `getWarnings`** reads `targetExists` from its comparison values.
-- **The report maps `stepRecord.warnings`** into warning details, for a finished step only, because a failed step's error comes first.
-
-This sets the rule for every aside: core records warnings and hints where it finds them, because they're about the host, and the builder derives notes, because they're about the run or the report. Warnings and hints stay separate. A warning is about a host or a step that worked, and shows under it. A hint is about a failure, shows under the failure, and stays on `RecordedFailure`, so a hint without a failure can't be recorded. Add the rule to AGENTS.md.
 
 ### Step entries
 

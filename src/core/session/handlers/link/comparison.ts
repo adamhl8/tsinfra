@@ -20,12 +20,9 @@ export type LinkChange =
   | { kind: "replacesEmptyDirectory"; want: string }
   | { kind: "changed"; got: string; want: string }
 
-/** How a link on the host differs from what the script wants, and whether its target exists. */
+/** How a link on the host differs from what the script wants. */
 export interface LinkComparisonValues extends LinkChanges {
   kind: "link"
-  /** The target the script wants, so the report can name it even when the link is already right. */
-  target: string
-  targetExists: boolean
 }
 
 /** What differs about the link itself, and about the file at the end of its target. */
@@ -93,8 +90,10 @@ export const compareLink = async (
   const isTargetInSync = linkChanges.targetAttributeChanges.length === 0
 
   const inSync = isLinkInSync && isTargetInSync
-  const targetExists = targetAttributes !== undefined
-  const comparison: Comparison = { inSync, values: { kind: "link", ...linkChanges, target, targetExists } }
+  const comparison: Comparison = { inSync, values: { kind: "link", ...linkChanges } }
+
+  // Warn about a missing target without failing, because a later step might create it.
+  if (targetAttributes === undefined) ctx.session.recorder.recordWarning({ kind: "missingTarget", target })
 
   // Check only what the write touches, because it leaves the link or the target alone when that part is in sync.
   if (!isLinkInSync) {

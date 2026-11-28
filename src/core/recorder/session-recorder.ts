@@ -12,7 +12,7 @@ import type { SessionFailureKind } from "#core/recorder/records/failure.ts"
 import type { StepMessageRecord } from "#core/recorder/records/message.ts"
 import type { StepOptionsRecord, StepOptionsToRecord } from "#core/recorder/records/options.ts"
 import { RECORDED_OPTION_DEFAULTS, RECORDED_STAND_INS } from "#core/recorder/records/options.ts"
-import type { StepRecord } from "#core/recorder/records/step.ts"
+import type { StepRecord, StepWarningRecord } from "#core/recorder/records/step.ts"
 import type { MessageKind } from "#core/session/handlers/log.ts"
 import type { ValidStepShellOptions } from "#core/session/handlers/options/step.ts"
 import type { ComparePhase, Comparison, ConvergePhase } from "#core/session/handlers/shared/converge.ts"
@@ -21,8 +21,9 @@ import type { StepKind, StepStatus } from "#core/session/step.ts"
 import type { Transport } from "#core/transport.ts"
 import type { CommandRecorder, RecordOutput, Shell } from "#core/transport/shell.ts"
 import { createShell } from "#core/transport/shell.ts"
+import { pushDistinct } from "#core/utils.ts"
 
-/** What `converge` uses to record what it does, so a step's handler never records anything itself. */
+/** What `converge` uses to record its phases, its comparisons, and what it waited on. */
 interface ConvergeRecorder {
   /** Marks the part of `converge` that commands run under from now on. */
   startPhase: (phase: ConvergePhase) => void
@@ -102,6 +103,11 @@ export interface StepRecorder {
    * failure can't lose them.
    */
   recordOptions: (options: StepOptionsToRecord) => void
+  /**
+   * Records `warning` on the running step, masked, unless the step already has it. Code records a warning each time it
+   * finds one, like a comparison that runs before and after the fix.
+   */
+  recordWarning: (warning: StepWarningRecord) => void
   convergeRecorder: ConvergeRecorder
 }
 
@@ -159,6 +165,12 @@ export const createSessionRecorder = (
   const recordOptions = (_options: StepOptionsToRecord) => {
     const options = mask(toRecordedOptions(_options))
     if (hostRecord.runningStep) hostRecord.runningStep.options = { ...hostRecord.runningStep.options, ...options }
+  }
+
+  // Compare the masked warning, because that's what the report shows.
+  const recordWarning = (_warning: StepWarningRecord) => {
+    const warning = mask(_warning)
+    if (hostRecord.runningStep) pushDistinct(hostRecord.runningStep.warnings, warning)
   }
 
   const getStepShells = (shellOptions: ValidStepShellOptions): StepShells => {
@@ -230,6 +242,7 @@ export const createSessionRecorder = (
       comparisons: { before: undefined, after: undefined },
       waitingOn: [],
       messages: [],
+      warnings: [],
     }
   }
 
@@ -300,6 +313,7 @@ export const createSessionRecorder = (
     recordFailure,
     recordMessage,
     recordOptions,
+    recordWarning,
     convergeRecorder,
     getStepShells,
     startStep,

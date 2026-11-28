@@ -500,7 +500,7 @@ const createSavedStateFailureRecord = (): HostRecord => ({
  */
 const createResumeRecord = (): HostRecord => {
   const comparisons = { before: undefined, after: undefined }
-  const stepRecord = { options: {}, commands: [], comparisons, waitingOn: [], messages: [] }
+  const stepRecord = { options: {}, commands: [], comparisons, waitingOn: [], messages: [], warnings: [] }
   return {
     ...createHostRecord("resume", "web.lan"),
     entries: [

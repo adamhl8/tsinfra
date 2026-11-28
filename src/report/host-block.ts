@@ -1,6 +1,7 @@
 import type { FailureHint } from "#core/recorder/failure-hints.ts"
 import type { HostRecord, HostWarningRecord } from "#core/recorder/records.ts"
 import type { RecordedUnownedFailure } from "#core/recorder/records/failure.ts"
+import type { StepWarningRecord } from "#core/recorder/records/step.ts"
 import type { EnsureComparisonValues } from "#core/session/handlers/ensure/comparison.ts"
 import type { RecordComparisonValues } from "#core/session/handlers/ensure/comparison/record.ts"
 import type { FileComparisonValues } from "#core/session/handlers/file/comparison.ts"
@@ -126,7 +127,7 @@ export type Detail = PieceLevels
     // tsinfra's own aside about the details around it.
     | { kind: "note"; note: DetailNote }
     // Something that worked, but needs a look, like a link to a path where nothing exists.
-    | { kind: "warning"; warning: StepWarning }
+    | { kind: "warning"; warning: StepWarningRecord }
     // Every step message the step's functions logged, in the order they were logged.
     | { kind: "stepMessages"; stepMessages: StepMessage[] }
     // The commands the step ran, in the order they ran. Its phase headings are a piece of their own, which the filter
@@ -167,12 +168,6 @@ export type DetailNote =
 
 /** The phases of a step whose commands can explain why its state still differs after the fix. */
 export type StillDiffersPhase = Extract<ConvergePhase, "fix" | "after">
-
-/** Something that worked but needs a look, as its kind, so the report picks the words. */
-export interface StepWarning {
-  kind: "missingTarget"
-  target: string
-}
 
 /**
  * A step message: one a step's functions logged with `h.log`, as its kind, which picks its label, and its text. Its

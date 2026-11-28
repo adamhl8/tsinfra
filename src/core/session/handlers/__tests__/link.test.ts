@@ -51,14 +51,14 @@ describe("h.link in plan", () => {
     const result = await linkOrMessage(hostSession.host, linkPath, target)
 
     expect(result).toStrictEqual({ name: linkPath, kind: "link", changed: true })
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values).toStrictEqual({
+    const [stepRecord] = getFinishedStepRecords(hostSession.hostRecord)
+    expect(stepRecord?.comparisons.before?.values).toStrictEqual({
       kind: "link",
       linkChange: { kind: "new", want: target },
       ownerChanges: [],
       targetAttributeChanges: [],
-      target,
-      targetExists: true,
     })
+    expect(stepRecord?.warnings).toStrictEqual([])
     expect(await readdir(path.dirname(linkPath))).toStrictEqual(["target"])
   })
 
@@ -83,15 +83,15 @@ describe("h.link in plan", () => {
     expect(await readlink(linkPath)).toBe("/old")
   })
 
-  it("should say when the target doesn't exist", async () => {
+  it("should warn when the target doesn't exist", async () => {
     const { linkPath, target } = await createPaths()
     const hostSession = await createSession("plan")
 
     await linkOrMessage(hostSession.host, linkPath, target)
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values).toMatchObject({
-      targetExists: false,
-    })
+    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.warnings).toStrictEqual([
+      { kind: "missingTarget", target },
+    ])
   })
 
   it("should report an owner that differs on a link that points at the target", async () => {
@@ -119,13 +119,16 @@ describe("h.link in apply", () => {
     expect(await readlink(linkPath)).toBe(target)
   })
 
-  it("should make a link to a target that doesn't exist yet", async () => {
+  it("should make a link to a target that doesn't exist yet, and warn once", async () => {
     const { linkPath, target } = await createPaths()
-    const { host: h } = await createSession("apply")
+    const hostSession = await createSession("apply")
 
-    await linkOrMessage(h, linkPath, target)
+    await linkOrMessage(hostSession.host, linkPath, target)
 
     expect(await readlink(linkPath)).toBe(target)
+    const [stepRecord] = getFinishedStepRecords(hostSession.hostRecord)
+    expect(stepRecord?.comparisons.after).toBeDefined()
+    expect(stepRecord?.warnings).toStrictEqual([{ kind: "missingTarget", target }])
   })
 
   it("should update a link that points elsewhere", async () => {
@@ -409,10 +412,9 @@ describe("h.link targetAttributes in plan", () => {
     expect(
       await linkOrMessage(hostSession.host, linkPath, target, { targetAttributes: { mode: "600" } }),
     ).toMatchObject({ changed: false })
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values).toMatchObject({
-      targetAttributeChanges: [],
-      targetExists: false,
-    })
+    const [stepRecord] = getFinishedStepRecords(hostSession.hostRecord)
+    expect(stepRecord?.comparisons.before?.values).toMatchObject({ targetAttributeChanges: [] })
+    expect(stepRecord?.warnings).toStrictEqual([{ kind: "missingTarget", target }])
   })
 })
 

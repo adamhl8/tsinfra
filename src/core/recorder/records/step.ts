@@ -30,6 +30,14 @@ export interface StepRecord {
   waitingOn: string[]
   /** The messages the step's functions logged, in the order they logged them. */
   messages: StepMessageRecord[]
+  /** What the step found that worked but needs a look, each distinct one once, in the order it was found. */
+  warnings: StepWarningRecord[]
+}
+
+/** A warning about a step, recorded as its kind, so the report picks the words. */
+export interface StepWarningRecord {
+  kind: "missingTarget"
+  target: string
 }
 
 interface StepComparisons {
