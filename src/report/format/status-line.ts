@@ -1,5 +1,5 @@
-import { entryNameElement, entryNoteElement, kindElement, statusElement } from "#report/format/elements/entry.ts"
-import type { EntryStatus, NotePart, StatusLineEntry } from "#report/host-block.ts"
+import { entryNameElement, kindElement, statusElement, statusReasonElement } from "#report/format/elements/entry.ts"
+import type { EntryStatus, StatusLineEntry, StatusReason } from "#report/host-block.ts"
 import { quoteNames } from "#utils.ts"
 
 /** An entry's status line, with each field formatted, before layout puts them on one line. */
@@ -8,8 +8,8 @@ export interface StatusLine {
   kind: string
   /** Unset when the entry has no name. */
   name: string | undefined
-  /** Unset when the entry has no note. */
-  note: string | undefined
+  /** Unset when the entry has no status reason. */
+  reason: string | undefined
 }
 
 // Give each status its word. The words have no tense, because a line reads the same in `plan`, where nothing has
@@ -26,26 +26,26 @@ const STATUS_WORDS: Record<EntryStatus, string> = {
   resume: "resume",
 }
 
-const TRIGGERED_BY_OPEN_CHANGE_NOTE = "triggered because it didn't complete in an earlier unfinished apply"
+const TRIGGERED_BY_OPEN_CHANGE_REASON = "triggered because it didn't complete in an earlier unfinished apply"
 
-/** Returns the words of a part of an entry's note, like `needs 'A', 'B'`. */
-const getNotePartWords = (notePart: NotePart): string => {
-  if (notePart.kind === "needs") return `needs ${quoteNames(notePart.needs)}`
-  return TRIGGERED_BY_OPEN_CHANGE_NOTE
+/** Returns the words of a step's status reason, like `needs 'A', 'B'`. */
+const getStatusReasonWords = (statusReason: StatusReason): string => {
+  if (statusReason.kind === "needs") return `needs ${quoteNames(statusReason.needs)}`
+  return TRIGGERED_BY_OPEN_CHANGE_REASON
 }
 
-/** Formats the fields an entry's status line shows, and joins its note's parts into their text. */
+/** Formats the fields an entry's status line shows, with a finished step's status reason. */
 export const formatStatusLine = (statusLineEntry: StatusLineEntry): StatusLine => {
   const { status, kind } = statusLineEntry
   const name = statusLineEntry.name && entryNameElement(statusLineEntry.name)
-  const noteWords = statusLineEntry.note.map((notePart) => getNotePartWords(notePart))
-  const note = noteWords.length > 0 ? entryNoteElement(noteWords.join(", ")) : undefined
+  const statusReason = statusLineEntry.status === "failed" ? undefined : statusLineEntry.reason
+  const reason = statusReason && statusReasonElement(getStatusReasonWords(statusReason))
 
   return {
     // Leave the colon unstyled, so it reads as punctuation between the status and the kind.
     status: `${statusElement(status, STATUS_WORDS[status])}:`,
     kind: kindElement(kind),
     name,
-    note,
+    reason,
   }
 }

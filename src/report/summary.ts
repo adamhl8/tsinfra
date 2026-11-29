@@ -60,9 +60,11 @@ const countWarnings = (hostBlock: HostBlock): number => {
     (hostBlockEntry) => hostBlockEntry.kind === "hostLog" && hostBlockEntry.logKind === "warn",
   )
   const statusLineEntries = getStatusLineEntries(hostBlock)
-  const stepWarnings = statusLineEntries.flatMap(({ details }) => details.filter(({ kind }) => kind === "stepWarning"))
+  const stepWarningDetails = statusLineEntries.flatMap(({ details }) =>
+    details.filter(({ kind }) => kind === "stepWarning"),
+  )
   const warnStepLogCount = sumBy(statusLineEntries, countWarnStepLogs)
-  return hostBlock.warnings.length + warnHostLogs.length + stepWarnings.length + warnStepLogCount
+  return hostBlock.warnings.length + warnHostLogs.length + stepWarningDetails.length + warnStepLogCount
 }
 
 const formatHostStatus = (hostBlock: HostBlock): string => {

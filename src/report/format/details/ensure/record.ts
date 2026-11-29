@@ -16,18 +16,14 @@ import {
 } from "#core/session/handlers/ensure/comparison/record/nested-kinds.ts"
 import type { DetailRows } from "#report/format/details.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
-import { LINE_LIMIT_FLAG, isPastLineLimit } from "#report/format/details/diff/limits.ts"
+import { isPastLineLimit } from "#report/format/details/diff/limits.ts"
 import { formatNestedListDiff } from "#report/format/details/diff/list.ts"
 import { formatSetRows } from "#report/format/details/ensure/set.ts"
 import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { countRowLines, formatKeyHeadingRow, formatKeyRow } from "#report/format/details/shared/aligned-row.ts"
-import { noteElement } from "#report/format/elements/asides.ts"
+import { formatLimitNote } from "#report/format/details/shared/limit-note.ts"
 import { changeElement } from "#report/format/elements/values.ts"
-import { countOf, getOwnValue } from "#utils.ts"
-
-/** Formats the note in place of `keyCount` differing keys of a record, which are too many to show. */
-const formatManyKeysNote = (keyCount: number): string =>
-  noteElement(`${countOf(keyCount, "key differs", "keys differ")}, run with ${LINE_LIMIT_FLAG} to see them`)
+import { getOwnValue } from "#utils.ts"
 
 /** Checks whether a side of a key holds a record or lacks the key, so its rows can nest under the key. */
 const isRecordOrAbsent = (value: RecordValue | undefined): value is RecordWant | undefined =>
@@ -155,7 +151,7 @@ export const formatRecordValues = (values: RecordComparisonValues, diffLimits: D
   const rows = formatRecordRows(values, 0, diffLimits)
 
   if (isPastLineLimit(countRowLines(rows), diffLimits))
-    return { kind: "unaligned", rows: [formatManyKeysNote(rows.length)] }
+    return { kind: "unaligned", rows: [formatLimitNote({ kind: "manyKeys", count: rows.length })] }
 
   return { kind: "aligned", rows }
 }

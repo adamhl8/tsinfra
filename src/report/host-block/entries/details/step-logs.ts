@@ -1,19 +1,9 @@
 import { firstBy } from "remeda"
 
 import type { StepLogRecord, StepRecord } from "#core/recorder/records/step.ts"
-import type { LogKind } from "#core/session/handlers/log.ts"
 import type { Detail, StepLog } from "#report/host-block.ts"
 import { COMMANDS_LEVEL } from "#report/host-block/entries/details/commands.ts"
-import type { Verbosity } from "#report/verbosity.ts"
-
-/**
- * The level each kind of log shows from, a host log or a step log: a warning from 0, like a step's warning, and an info
- * from 1, with the steps that were already right.
- */
-export const LOG_KIND_LEVELS: Record<LogKind, Verbosity> = {
-  info: 1,
-  warn: 0,
-}
+import { LOG_KIND_LEVELS } from "#report/host-block/entries/log.ts"
 
 /**
  * Returns a step log with its kind's level, and its place among the step's commands from the commands' level.

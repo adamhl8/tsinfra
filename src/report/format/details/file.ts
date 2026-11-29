@@ -6,8 +6,7 @@ import type { ContentComparison, SizeComparison } from "#core/session/handlers/f
 import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatAlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatAttributeChange } from "#report/format/details/shared/attributes.ts"
-import { changeDescriptionElement } from "#report/format/elements/asides.ts"
-import { changeElement, wantValueElement } from "#report/format/elements/values.ts"
+import { changeDescriptionElement, changeElement, wantValueElement } from "#report/format/elements/values.ts"
 
 // Spell out a size in bytes, because a lone `B` reads like "billion".
 const BYTE_UNIT = / B$/v
@@ -23,11 +22,14 @@ const SIZE_COMPARISON_WORDS: Record<SizeComparison["kind"], string> = {
   large: "too large to diff",
 }
 
-/** Reports whether a file's content compared only by size, which shows as a note in place of a diff. */
+/** Reports whether a file's content compared only by size, which shows as a `content:` row in place of a diff. */
 const isSizeComparison = (content: ContentComparison): content is SizeComparison =>
   content.kind !== "same" && content.kind !== "text"
 
-/** Formats a note in place of a diff, like `binary, 12 kB -> 14 kB`, or `new file, 2 kB` when there's no file yet. */
+/**
+ * Formats a `content:` row's value in place of a diff, like `binary, 12 kB -> 14 kB`, or `new file, 2 kB` when there's
+ * no file yet.
+ */
 const formatSizeComparison = (sizeComparison: SizeComparison): string => {
   const wantText = formatSize(sizeComparison.wantSize)
   // Show the sizes as a change, because they're what changed, like an attribute's values.
@@ -38,10 +40,13 @@ const formatSizeComparison = (sizeComparison: SizeComparison): string => {
   return `${changeDescriptionElement(SIZE_COMPARISON_WORDS[sizeComparison.kind])}, ${sizes}`
 }
 
-/** Formats how a file differs as its rows: a note for content the output can't diff, then each attribute that changes. */
+/**
+ * Formats how a file differs as its rows: a `content:` row for content the output can't diff, then each attribute that
+ * changes.
+ */
 export const formatFileValues = (values: FileComparisonValues): AlignedRow[] => {
   const { content, attributeChanges } = values
-  // Show a note for content the output can't diff, because a text diff prints as its own detail.
+  // Show a `content:` row only for content the output can't diff, because a text diff prints as its own detail.
   const contentRows = isSizeComparison(content) ? [formatAlignedRow("content", [formatSizeComparison(content)])] : []
   const attributeRows = attributeChanges.map((attributeChange) => formatAttributeChange(attributeChange))
   return [...contentRows, ...attributeRows]

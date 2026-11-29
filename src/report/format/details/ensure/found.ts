@@ -1,20 +1,15 @@
 import type { RecordWant } from "#core/session/handlers/ensure/comparison/record.ts"
 import type { DetailRows } from "#report/format/details.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
-import { LINE_LIMIT_FLAG, isPastLineLimit } from "#report/format/details/diff/limits.ts"
+import { isPastLineLimit } from "#report/format/details/diff/limits.ts"
 import {
   countRowLines,
   formatAlignedRow,
   formatKeyRow,
   formatLabelHeadingRow,
 } from "#report/format/details/shared/aligned-row.ts"
-import { noteElement } from "#report/format/elements/asides.ts"
+import { formatLimitNote } from "#report/format/details/shared/limit-note.ts"
 import { foundValueElement } from "#report/format/elements/values.ts"
-import { countOf } from "#utils.ts"
-
-/** Formats the note in place of `count` found items or keys, which are too many to show. */
-const formatManyFoundNote = (count: number, singular: string, plural: string): string =>
-  noteElement(`${countOf(count, `${singular} found`, `${plural} found`)}, run with ${LINE_LIMIT_FLAG} to see them`)
 
 /**
  * Formats what a check found against an empty list or set `want`, as a `found:` row with an item per line. Shows no `-`
@@ -23,7 +18,7 @@ const formatManyFoundNote = (count: number, singular: string, plural: string): s
  */
 export const formatFoundItems = (items: string[], diffLimits: DiffLimits): DetailRows => {
   if (isPastLineLimit(items.length, diffLimits))
-    return { kind: "unaligned", rows: [formatManyFoundNote(items.length, "item", "items")] }
+    return { kind: "unaligned", rows: [formatLimitNote({ kind: "manyFoundItems", count: items.length })] }
 
   const itemLines = items.map((item) => foundValueElement(item))
   return { kind: "aligned", rows: itemLines.length > 0 ? [formatAlignedRow("found", itemLines)] : [] }
@@ -39,7 +34,7 @@ export const formatFoundRecord = (record: RecordWant, diffLimits: DiffLimits): D
 
   const rows = [formatLabelHeadingRow("found", keyRows)]
   if (isPastLineLimit(countRowLines(rows), diffLimits))
-    return { kind: "unaligned", rows: [formatManyFoundNote(keyRows.length, "key", "keys")] }
+    return { kind: "unaligned", rows: [formatLimitNote({ kind: "manyFoundKeys", count: keyRows.length })] }
 
   return { kind: "aligned", rows }
 }

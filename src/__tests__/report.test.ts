@@ -7,6 +7,18 @@ import { makeTempDir } from "@adamhl8/configs/test"
 import bun from "bun"
 import { attempt, err } from "ts-explicit-errors"
 
+import {
+  changeOnce,
+  createBrokenLink,
+  createMarker,
+  failRead,
+  planBlock,
+  resumeAfterFailedApply,
+  resumeAfterRunCompleted,
+  runAfterApply,
+  runNamedHost,
+  runOnce,
+} from "#__tests__/host-runs.ts"
 import { CONTENT_LIMIT_BYTES } from "#core/__tests__/content.ts"
 import {
   castInvalid,
@@ -21,19 +33,17 @@ import {
 import type { HostFunction } from "#core/hosts/host.ts"
 import { host } from "#core/hosts/host.ts"
 import type { HostRecord } from "#core/recorder/records/host.ts"
+import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import type { Host } from "#core/session.ts"
 import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
 import type { Want, WantOf } from "#core/session/handlers/ensure/want.ts"
 import type { Exec, ReadTools } from "#core/session/handlers/tools.ts"
 import type { Mode } from "#mode.ts"
-import { renderHostBlock, toShownHostBlock } from "#report.ts"
-import { getExitCode } from "#report/exit-code.ts"
+import { renderHostBlock, renderStepKindAndName } from "#report.ts"
+import { toShownHostBlock } from "#report/filter.ts"
 import { toHostBlock } from "#report/host-block.ts"
 import { hasDrift, renderSummary } from "#report/summary.ts"
 import type { Verbosity } from "#report/verbosity.ts"
-
-const runNamedHost = async (name: string, fn: HostFunction, mode: Mode) =>
-  prepareAndRunHost(loadHostDefinition(host({ name, target: "@local" }, fn)), mode)
 
 const isRoot = process.getuid?.() === 0
 
@@ -58,10 +68,6 @@ const changeAndRun = async (h: Host) => {
   await h.run("Prune", "true", { after: "always" })
 }
 
-const runOnce = async (h: Host) => {
-  await h.run("Prune", "true", { after: "always" })
-}
-
 const stayRight = async (h: Host) => {
   const caddy = await h.ensure("Install Caddy", { want: true, check: "true", fix: "true" })
   await h.read("true")
@@ -81,10 +87,6 @@ const waitTwiceOnBrew = async (h: Host) => {
   const brew = await h.ensure("Install brew packages", { want: true, check: "false", fix: "true" })
   await h.ensure("Install fish", { needs: [brew], want: true, check: "true", fix: "true" })
   await h.ensure("Install fish plugins", { needs: [brew], want: true, check: "true", fix: "true" })
-}
-
-const failRead = async (h: Host) => {
-  await h.read("exit 1")
 }
 
 const changeThenThrow = async (h: Host) => {
@@ -117,10 +119,6 @@ const catchFailedExec = async (h: Host) => {
       await attempt(async () => exec("exit 1"))
     },
   })
-}
-
-const changeOnce = async (h: Host) => {
-  await h.ensure("Pending", { want: true, check: "false", fix: "true" })
 }
 
 const failFix = async (h: Host) => {
@@ -206,7 +204,7 @@ describe("renderHostBlock", () => {
     )
   })
 
-  it("should put each waiting step's note after its own name, not in a column", async () => {
+  it("should put each waiting step's status reason after its own name, not in a column", async () => {
     expect(await formatBlock(waitTwiceOnBrew, "plan")).toBe(
       [
         "a",
@@ -1230,7 +1228,7 @@ describe("renderHostBlock for a file step", () => {
     )
   })
 
-  it("should show a link's new target, with no note when the target exists", async () => {
+  it("should show a link's new target, with no warning when the target exists", async () => {
     const directory = await makeTempDir()
     const linkPath = path.join(directory, "link")
     await symlink("/old", linkPath)
@@ -1342,7 +1340,7 @@ describe("renderHostBlock for a file step", () => {
     expect(hostBlock?.split("\n").slice(2)).toStrictEqual([`      target user: ${uid} -> ${uid + 1}`])
   })
 
-  it("should show a note for a new file", async () => {
+  it("should describe a new file's content as new, with its size", async () => {
     const filePath = path.join(await makeTempDir(), "app.conf")
     const hostBlock = await formatBlock(async (h) => {
       await h.file(filePath, "a".repeat(2048))
@@ -1667,15 +1665,6 @@ describe("renderHostBlock for a step that failed before it could compare again",
     ])
   })
 })
-
-/** Makes a link to a path that doesn't exist, in a new temp directory. */
-const createBrokenLink = async () => {
-  const directory = await makeTempDir()
-  const linkPath = path.join(directory, "link")
-  const target = path.join(directory, "missing")
-  await symlink(target, linkPath)
-  return { directory, linkPath, target }
-}
 
 // Print sudo's own line for a missing password, because the hint only reads the command's stderr.
 const NEEDS_PASSWORD_CMD = "echo 'sudo: a password is required' >&2; exit 1"
@@ -2143,45 +2132,6 @@ describe("renderHostBlock and renderSummary for a step's logs among its commands
   })
 })
 
-/**
- * Runs a host in `apply`, then runs the same loaded host again in `mode`, and returns the second run's record. `fn`
- * gets whether it's the first apply, so it can fail there and leave its changes open.
- */
-const runAfterApply = async (fn: (h: Host, isFirstApply: boolean) => Promise<void>, mode: Mode) => {
-  let isFirstApply = true
-  const loadedHost = loadHostDefinition(host({ name: "a", target: "@local" }, async (h) => fn(h, isFirstApply)))
-
-  await prepareAndRunHost(loadedHost, "apply")
-  isFirstApply = false
-  return prepareAndRunHost(loadedHost, mode)
-}
-
-/** Returns an `ensure` that makes a marker file, so it changes the first time it runs on a host. */
-const createMarker = async (): Promise<EnsureOptions<boolean>> => {
-  const markerPath = path.join(await makeTempDir(), "made")
-  return { want: true, check: `test -f '${markerPath}'`, fix: `touch '${markerPath}'` }
-}
-
-/** Runs a host whose first apply changes `Make marker` and fails before the run after it, then runs it again in `mode`. */
-const resumeAfterFailedApply = async (mode: Mode, restartCommand = "true") => {
-  const marker = await createMarker()
-  return runAfterApply(async (h, isFirstApply) => {
-    const madeMarker = await h.ensure("Make marker", marker)
-    if (isFirstApply) throwBoom()
-    await h.run("Restart", restartCommand, { after: [madeMarker] })
-  }, mode)
-}
-
-/** Runs a host whose first apply changes `Make marker` and runs the run after it, then fails, then runs it in `mode`. */
-const resumeAfterRunCompleted = async (mode: Mode) => {
-  const marker = await createMarker()
-  return runAfterApply(async (h, isFirstApply) => {
-    const madeMarker = await h.ensure("Make marker", marker)
-    await h.run("Restart", "true", { after: [madeMarker] })
-    if (isFirstApply) throwBoom()
-  }, mode)
-}
-
 describe("renderHostBlock for a step still open from an earlier apply", () => {
   it.each(["apply", "plan"] as const)(
     "should show it as resume, and the run it triggers, at level 0 in %s",
@@ -2219,7 +2169,7 @@ describe("renderHostBlock for a step still open from an earlier apply", () => {
     },
   )
 
-  it("should leave the note off a run it triggers that fails, which shows its error", async () => {
+  it("should leave the status reason off a run it triggers that fails, which shows its error", async () => {
     expect(renderRecord(await resumeAfterFailedApply("apply", "exit 1"), "apply")).toBe(
       [
         "a",
@@ -2233,6 +2183,22 @@ describe("renderHostBlock for a step still open from an earlier apply", () => {
 
   it("should leave it out of the summary's count, which counts only the run", async () => {
     expect(renderRecordsSummary([await resumeAfterFailedApply("apply")], "apply")).toBe("a   1 change")
+  })
+})
+
+describe("renderStepKindAndName", () => {
+  it("should show a step's kind and only the first line of its name", async () => {
+    const hostRecord = await runNamedHost(
+      "a",
+      async (h) => {
+        await h.read("echo a\necho b")
+      },
+      "plan",
+    )
+
+    expect(getFinishedStepRecords(hostRecord).map((stepRecord) => renderStepKindAndName(stepRecord))).toStrictEqual([
+      "(read) echo a",
+    ])
   })
 })
 
@@ -2288,9 +2254,6 @@ describe("renderSummary", () => {
   })
 })
 
-/** Plans a host with `fn` and returns its block, as the CLI builds it. */
-const planBlock = async (fn: HostFunction, name = "a") => toHostBlock(await runNamedHost(name, fn, "plan"), "plan")
-
 describe("hasDrift", () => {
   it("should be true when a step's check did not pass", async () => {
     expect(hasDrift(await planBlock(changeOnce))).toBe(true)
@@ -2314,59 +2277,6 @@ describe("hasDrift", () => {
     const hostBlock = toHostBlock(await resumeAfterRunCompleted("plan"), "plan")
 
     expect(hasDrift(hostBlock)).toBe(false)
-  })
-})
-
-// Match a status line for a change or a triggered run, like `  ~ change: (ensure) Pending`.
-const CHANGE_STATUS_LINE = /^ {2}[>~] /mv
-
-describe("getExitCode", () => {
-  it("should be 0 from plan when the only change is a run", async () => {
-    expect(getExitCode([await planBlock(runOnce)], "plan")).toBe(0)
-  })
-
-  it("should be 2 from plan when a host has drift", async () => {
-    expect(getExitCode([await planBlock(changeOnce)], "plan")).toBe(2)
-  })
-
-  it("should be 2 from plan when only an open change triggered a run", async () => {
-    const hostBlock = toHostBlock(await resumeAfterFailedApply("plan"), "plan")
-
-    expect(getExitCode([hostBlock], "plan")).toBe(2)
-  })
-
-  it("should be 0 from apply when a host has drift", async () => {
-    expect(getExitCode([await planBlock(changeOnce)], "apply")).toBe(0)
-  })
-
-  it("should be 0 from plan when the only finding is a warning", async () => {
-    const { linkPath, target } = await createBrokenLink()
-    const hostBlock = await planBlock(async (h) => {
-      await h.link(linkPath, target)
-    })
-
-    expect(getExitCode([hostBlock], "plan")).toBe(0)
-  })
-
-  it("should be 1 when a host fails, even with drift on another", async () => {
-    const hostBlocks = [await planBlock(changeOnce, "a"), await planBlock(failRead, "b")]
-
-    expect(getExitCode(hostBlocks, "plan")).toBe(1)
-  })
-
-  // Cover each status `hasDrift` counts, so a drift entry can't be hidden at the default level.
-  it.each([
-    { description: "a step that would change", runHostRecord: async () => runNamedHost("a", changeOnce, "plan") },
-    { description: "a run only an open change triggered", runHostRecord: async () => resumeAfterFailedApply("plan") },
-  ])("should show a line and the reminder when plan exits 2 for $description", async ({ runHostRecord }) => {
-    const hostBlock = toHostBlock(await runHostRecord(), "plan")
-    const shownHostBlock = toShownHostBlock(hostBlock, 0)
-
-    expect(getExitCode([hostBlock], "plan")).toBe(2)
-    expect(renderHostBlock(shownHostBlock, { verbosity: 0 })).toMatch(CHANGE_STATUS_LINE)
-    expect(renderSummary([shownHostBlock], "plan")).toStartWith(
-      "Steps after a change were checked without that change, so apply may differ.",
-    )
   })
 })
 

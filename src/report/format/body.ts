@@ -3,7 +3,7 @@ import { messageChain } from "ts-explicit-errors"
 import type { DetailContext, DetailRows } from "#report/format/details.ts"
 import { formatDetail } from "#report/format/details.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
-import { errorLineElement } from "#report/format/elements/asides.ts"
+import { errorLineElement } from "#report/format/elements/entry.ts"
 import type { StatusLineEntry } from "#report/host-block.ts"
 import { splitNonEmptyLines } from "#utils.ts"
 

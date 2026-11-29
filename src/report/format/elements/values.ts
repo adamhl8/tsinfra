@@ -94,6 +94,9 @@ export const listDiffItemElement = (itemChange: ListItemChange, item: Value): st
   return ` ${unchangedValueElement(item)}`
 }
 
+/** Formats words that describe a change, like `new file`, in italics, because they don't show a value. */
+export const changeDescriptionElement = (words: string): string => styleItalic(words)
+
 /**
  * Formats a value that changes, like `alice -> bob`, with `(none)` for a side that has no value. Styles `(none)` muted
  * and italic, like a note, because it's tsinfra saying nothing is there.

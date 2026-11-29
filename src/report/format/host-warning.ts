@@ -1,9 +1,14 @@
 import type { NamedFact } from "#core/hosts/prepare/host-details/facts.ts"
 import packageJson from "#package.json" with { type: "json" }
-import type { FormattedHostWarning } from "#report/format.ts"
 import { hintElement, warningLabelElement } from "#report/format/elements/asides.ts"
 import { warningValueElement } from "#report/format/elements/values.ts"
 import type { HostWarning } from "#report/host-block.ts"
+
+/** A host warning's line, and the hint under it. */
+export interface FormattedHostWarning {
+  line: string
+  hint: string
+}
 
 // Point each warning's words at the value it's about, which follows them.
 const UNKNOWN_FACT_WORDS: Record<NamedFact, string> = {

@@ -12,7 +12,7 @@ import type { ToolName } from "#core/session/handlers/tools.ts"
 import type { StepKind, StepStatus } from "#core/session/step.ts"
 import type { Mode } from "#mode.ts"
 import { toHostBlockEntries } from "#report/host-block/entries.ts"
-import { toHostNote } from "#report/host-block/note.ts"
+import { toHostNote } from "#report/host-block/host-note.ts"
 import type { Verbosity } from "#report/verbosity.ts"
 
 /** The levels a piece of a block shows at: from `from`, up to `until` when it has one. The builder decides both. */
@@ -30,7 +30,7 @@ export interface HostBlock {
 }
 
 /** A warning about the whole host, which shows before its note and entries, as its kind, so the report picks the words. */
-export type HostWarning = PieceLevels & HostWarningRecord
+export type HostWarning = HostWarningRecord & PieceLevels
 
 /** A note about the whole host, which shows once, before its entries, as its kind, so the report picks the words. */
 export type HostNote = PieceLevels
@@ -46,22 +46,17 @@ export type HostBlockEntry = StatusLineEntry | HostLogEntry
 
 /**
  * An entry shown as a status line, with its details under it: a step, or the one failure no step owns. Its levels are
- * where its own line shows, and it also shows when a note part or a detail inside it shows.
+ * where its own line shows, and it also shows when a status reason or a detail inside it shows.
  */
 export type StatusLineEntry = FinishedStepEntry | HostFailureEntry
-
-interface BaseStatusLineEntry extends PieceLevels {
-  /** The note's parts, which show after the name, joined with `, `. Empty when the entry has no note. */
-  note: NotePart[]
-  /** How a value would change, or for a failure, what the step last found on the host. */
-  details: Detail[]
-}
 
 /** The entry of a step that finished. */
 export interface FinishedStepEntry extends BaseStatusLineEntry {
   status: StepStatus
   kind: StepKind
   name: EntryName
+  /** Why the step has its status, which shows after the name. Unset when the status needs no reason. */
+  reason: StatusReason | undefined
 }
 
 /** The entry of the host's failure: a step's, or one no step owns. */
@@ -72,6 +67,11 @@ export interface HostFailureEntry extends BaseStatusLineEntry {
   name: EntryName | undefined
   /** Why the entry failed. */
   error: Error
+}
+
+interface BaseStatusLineEntry extends PieceLevels {
+  /** How a value would change, or for a failure, what the step last found on the host. */
+  details: Detail[]
 }
 
 export type EntryStatus = StepStatus | "failed"
@@ -101,8 +101,8 @@ export type EntryNameKind =
   // A name that's a value: a read's or an inspect's command, a file's or a link's path, or a target.
   | "value"
 
-/** One part of an entry's note, like `needs 'A', 'B'`, which shows after the entry's name. */
-export type NotePart = PieceLevels
+/** Why a step has its status, like `needs 'A', 'B'` for a waiting step, which shows after the step's name. */
+export type StatusReason = PieceLevels
   // The names of the steps a waiting step needs.
   & (
     | { kind: "needs"; needs: string[] }
@@ -198,7 +198,7 @@ export interface Command {
   options: StepOption[]
   /** The part of a step that compares the host's state that ran the command. Unset for a step that doesn't compare. */
   phase: ConvergePhase | undefined
-  output: (PieceLevels & CommandOutputDetail) | undefined
+  output: (CommandOutputDetail & PieceLevels) | undefined
 }
 
 /** What a command printed: its exit code and both streams, or the error it failed with when it couldn't run at all. */

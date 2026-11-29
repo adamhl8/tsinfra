@@ -1,13 +1,13 @@
-import type { LogKind } from "#core/session/handlers/log.ts"
-import type { FormattedHostLogEntry } from "#report/format.ts"
+import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { hostLogLabelElement, logTextElement } from "#report/format/elements/logs.ts"
+import { LOG_KIND_WORDS } from "#report/format/log.ts"
 import type { HostLogEntry } from "#report/host-block.ts"
 import { splitLines } from "#report/utils.ts"
 
-/** The word each kind of log is labeled with, a host log or a step log. */
-export const LOG_KIND_WORDS: Record<LogKind, string> = {
-  info: "info",
-  warn: "warning",
+/** A host log entry formatted as one aligned row: its label, then its text. */
+export interface FormattedHostLogEntry {
+  kind: "hostLog"
+  row: AlignedRow
 }
 
 /**

@@ -4,7 +4,7 @@ import process from "node:process"
 import { formatMessage } from "@optique/core/message"
 import { err } from "ts-explicit-errors"
 
-import { getErrorColors, printTsinfraError, toErrorMessage } from "#report/errors.ts"
+import { getErrorColors, printTsinfraError, toErrorMessage } from "#cli/errors.ts"
 
 describe("toErrorMessage", () => {
   it("should keep each line of the error's message chain", () => {

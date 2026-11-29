@@ -6,8 +6,7 @@ import { sliceAnsi } from "bun"
 import type { HostRecord } from "#core/recorder/records/host.ts"
 import type { StepRecord } from "#core/recorder/records/step.ts"
 import type { Mode } from "#mode.ts"
-import { entryNameElement, kindElement } from "#report/format/elements/entry.ts"
-import { toStepName } from "#report/host-block/entries/step.ts"
+import { renderStepKindAndName } from "#report.ts"
 import { styleMuted, styleValue } from "#styles.ts"
 import { countOf } from "#utils.ts"
 
@@ -26,9 +25,7 @@ const formatHostProgress = (name: string, mode: Mode, runningStep: StepRecord | 
   const hostProgress = `${styleMuted(`${MODE_VERBS[mode]} host '`)}${styleValue(name)}${styleMuted("'")}`
   if (!runningStep) return `${hostProgress}${styleMuted("...")}`
 
-  const stepName = toStepName(runningStep)
-  const firstLine = stepName.text.split("\n", 1)[0] ?? ""
-  const stepProgress = `${kindElement(runningStep.kind)} ${entryNameElement({ ...stepName, text: firstLine })}`
+  const stepProgress = renderStepKindAndName(runningStep)
   return `${hostProgress} ${styleMuted("·")} ${stepProgress}${styleMuted("...")}`
 }
 

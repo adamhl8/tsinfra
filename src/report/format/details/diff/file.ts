@@ -1,13 +1,10 @@
 import type { StructuredPatchHunk } from "diff"
 import { structuredPatch } from "diff"
 
+import { formatFramedDiff } from "#report/format/details/diff/frame.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
-import {
-  DIFF_CONTEXT_LINES,
-  FULL_DIFF_TIMEOUT_MS,
-  formatFramedDiff,
-  formatSlowDiffNote,
-} from "#report/format/details/diff/limits.ts"
+import { DIFF_CONTEXT_LINES, FULL_DIFF_TIMEOUT_MS } from "#report/format/details/diff/limits.ts"
+import { formatLimitNote } from "#report/format/details/shared/limit-note.ts"
 import { diffGutterElement, diffLineElement } from "#report/format/elements/diff.ts"
 import { endWithNewline } from "#report/utils.ts"
 
@@ -38,7 +35,8 @@ export const formatFileDiff = (got: string, want: string, diffLimits: DiffLimits
     timeout,
   })
 
-  if (patch === undefined) return [formatSlowDiffNote(diffLimits.timeoutMs !== undefined)]
+  const hasTimeLimit = diffLimits.timeoutMs !== undefined
+  if (patch === undefined) return [formatLimitNote({ kind: "slowDiff", hasTimeLimit })]
 
   // Pad every gutter to the widest line number, so the diff lines start in one column.
   const lastLineNumbers = patch.hunks.map(({ newStart, newLines }) => newStart + newLines - 1)

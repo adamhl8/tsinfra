@@ -1,4 +1,4 @@
-import type { FormattedEntry, FormattedHostBlock } from "#report/format.ts"
+import type { FormattedHostBlock, FormattedHostBlockEntry } from "#report/format.ts"
 import type { Body } from "#report/format/body.ts"
 import type { DetailRows } from "#report/format/details.ts"
 import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
@@ -11,13 +11,13 @@ export const COLUMN_GAP = "   "
 
 /**
  * Lays out an entry's status line on its own, with no padding to match the other entries, so each entry stands alone.
- * Puts a gap before the note, so it reads apart from the name.
+ * Puts a gap before the status reason, so it reads apart from the name.
  */
 const layoutStatusLine = (statusLine: StatusLine): string => {
-  const { status, kind, name, note } = statusLine
+  const { status, kind, name, reason } = statusLine
   const lineParts = [status, kind, name].filter((part) => part !== undefined)
   const line = `${INDENT}${lineParts.join(" ")}`
-  return note === undefined ? line : `${line}${COLUMN_GAP}${note}`
+  return reason === undefined ? line : `${line}${COLUMN_GAP}${reason}`
 }
 
 /** Returns the column the values of `alignedRows` line up in, from the labels of the rows that have a value. */
@@ -74,12 +74,12 @@ const layoutBody = (body: Body): string[] => {
   return [...errorLines, ...indentedDetailLines]
 }
 
-const layoutEntry = (formattedEntry: FormattedEntry): string[] => {
+const layoutHostBlockEntry = (formattedHostBlockEntry: FormattedHostBlockEntry): string[] => {
   // Lay out a log's row in a column of its own, so its text's later lines line up under its first.
-  if (formattedEntry.kind === "hostLog")
-    return layoutRowsInOwnColumn([formattedEntry.row]).map((logLine) => `${INDENT}${logLine}`)
+  if (formattedHostBlockEntry.kind === "hostLog")
+    return layoutRowsInOwnColumn([formattedHostBlockEntry.row]).map((logLine) => `${INDENT}${logLine}`)
 
-  const { statusLine, body } = formattedEntry
+  const { statusLine, body } = formattedHostBlockEntry
   const bodyLines = layoutBody(body).map((bodyLine) => `${DETAIL_INDENT}${bodyLine}`)
   return [layoutStatusLine(statusLine), ...bodyLines]
 }
@@ -92,7 +92,7 @@ export const layoutHostBlock = (formattedHostBlock: FormattedHostBlock): string 
   const { name, warnings, note, entries } = formattedHostBlock
   const warningLines = warnings.flatMap(({ line, hint }) => [`${INDENT}${line}`, `${INDENT.repeat(2)}${hint}`])
   const noteLines = note === undefined ? [] : [`${INDENT}${note}`]
-  const entryLines = entries.flatMap((formattedEntry) => layoutEntry(formattedEntry))
+  const entryLines = entries.flatMap((formattedHostBlockEntry) => layoutHostBlockEntry(formattedHostBlockEntry))
 
   return [name, ...warningLines, ...noteLines, ...entryLines].join("\n")
 }

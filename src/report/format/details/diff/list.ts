@@ -3,14 +3,10 @@ import { diffArrays } from "diff"
 import { isDeepEqual } from "remeda"
 
 import type { RecordValue } from "#core/session/handlers/ensure/comparison/record.ts"
+import { formatFramedDiff, formatUnframedDiff } from "#report/format/details/diff/frame.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
-import {
-  DIFF_CONTEXT_LINES,
-  FULL_DIFF_TIMEOUT_MS,
-  formatFramedDiff,
-  formatSlowDiffNote,
-  formatUnframedDiff,
-} from "#report/format/details/diff/limits.ts"
+import { DIFF_CONTEXT_LINES, FULL_DIFF_TIMEOUT_MS } from "#report/format/details/diff/limits.ts"
+import { formatLimitNote } from "#report/format/details/shared/limit-note.ts"
 import type { ListItemChange } from "#report/format/elements/values.ts"
 import { listDiffItemElement } from "#report/format/elements/values.ts"
 
@@ -78,7 +74,8 @@ const formatListDiffHunks = (
  */
 export const formatListDiff = (got: string[], want: string[], diffLimits: DiffLimits): string[] => {
   const hunkLines = formatListDiffHunks(got, want, diffLimits)
-  if (hunkLines === undefined) return [formatSlowDiffNote(diffLimits.timeoutMs !== undefined)]
+  const hasTimeLimit = diffLimits.timeoutMs !== undefined
+  if (hunkLines === undefined) return [formatLimitNote({ kind: "slowDiff", hasTimeLimit })]
   return formatFramedDiff(hunkLines, diffLimits)
 }
 
@@ -93,6 +90,7 @@ export const formatNestedListDiff = (
   diffLimits: DiffLimits,
 ): string[] => {
   const hunkLines = formatListDiffHunks(got, want, diffLimits)
-  if (hunkLines === undefined) return [formatSlowDiffNote(diffLimits.timeoutMs !== undefined)]
+  const hasTimeLimit = diffLimits.timeoutMs !== undefined
+  if (hunkLines === undefined) return [formatLimitNote({ kind: "slowDiff", hasTimeLimit })]
   return formatUnframedDiff(hunkLines)
 }

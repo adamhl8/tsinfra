@@ -4,10 +4,10 @@ import process from "node:process"
 import type { Result } from "ts-explicit-errors"
 import { err, isErr } from "ts-explicit-errors"
 
+import { printTsinfraError } from "#cli/errors.ts"
 import { isVersionRequest, parseCommandLine } from "#cli/program.ts"
 import { findProjectCopy, readPackageVersion } from "#cli/project-copy.ts"
 import packageJson from "#package.json" with { type: "json" }
-import { printTsinfraError } from "#report/errors.ts"
 
 const NOT_INSTALLED_MESSAGE =
   'tsinfra isn\'t installed in this project\nAdd it with `bun add --dev tsinfra`, because host scripts import "tsinfra".'

@@ -2,8 +2,8 @@ import { uniqueWith } from "remeda"
 
 import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { logTextElement, stepLogLabelElement } from "#report/format/elements/logs.ts"
-import { LOG_KIND_WORDS } from "#report/format/host-log.ts"
 import { layoutRowsInOwnColumn } from "#report/format/layout.ts"
+import { LOG_KIND_WORDS } from "#report/format/log.ts"
 import type { StepLog } from "#report/host-block.ts"
 import { splitLines } from "#report/utils.ts"
 

@@ -6,10 +6,10 @@ import type { InferValue } from "@optique/core/parser"
 import { defineProgram } from "@optique/core/program"
 import { path, run } from "@optique/run"
 
+import { ERROR_THEME } from "#cli/errors.ts"
 import type { Mode } from "#mode.ts"
 import { MODES } from "#mode.ts"
 import packageJson from "#package.json" with { type: "json" }
-import { ERROR_THEME } from "#report/errors.ts"
 import { toVerbosity } from "#report/verbosity.ts"
 
 const DEFAULT_HOSTS_DIR = "hosts"

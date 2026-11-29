@@ -6,7 +6,8 @@ import { makeTempDir } from "@adamhl8/configs/test"
 
 import { createSession, fileOrMessage, loadHostDefinition, prepareAndRunHost } from "#core/__tests__/session.ts"
 import { host } from "#core/hosts/host.ts"
-import { renderHostBlock, toShownHostBlock } from "#report.ts"
+import { renderHostBlock } from "#report.ts"
+import { toShownHostBlock } from "#report/filter.ts"
 import { toHostBlock } from "#report/host-block.ts"
 
 describe("a user with no sudo rule", () => {

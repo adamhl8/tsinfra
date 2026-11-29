@@ -2,28 +2,12 @@ import { diffArrays } from "diff"
 
 import type { DetailRows } from "#report/format/details.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
-import {
-  FULL_DIFF_TIMEOUT_MS,
-  LINE_LIMIT_FLAG,
-  TIME_LIMIT_FLAG,
-  isPastLineLimit,
-} from "#report/format/details/diff/limits.ts"
+import { FULL_DIFF_TIMEOUT_MS, isPastLineLimit } from "#report/format/details/diff/limits.ts"
 import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatAlignedRow } from "#report/format/details/shared/aligned-row.ts"
-import { noteElement } from "#report/format/elements/asides.ts"
+import { formatLimitNote } from "#report/format/details/shared/limit-note.ts"
 import { gotValueElement, wantValueElement } from "#report/format/elements/values.ts"
 import { splitLines } from "#report/utils.ts"
-
-/**
- * Formats the note in place of values that took too long to compare, naming the flag that shows them only when one
- * does.
- */
-const formatSlowCompareNote = (hasTimeLimit: boolean): string =>
-  noteElement(`values took too long to compare${hasTimeLimit ? `, run with ${TIME_LIMIT_FLAG} to see them` : ""}`)
-
-/** Formats the note in place of `lineCount` differing lines, which are too many to show. */
-const formatManyLinesNote = (lineCount: number): string =>
-  noteElement(`${lineCount} lines differ, run with ${LINE_LIMIT_FLAG} to see them`)
 
 /**
  * Returns a side's row: a marker for an empty value, its differing lines, or nothing when every line it has is also in
@@ -53,13 +37,15 @@ export const formatStringValues = (got: string, want: string, diffLimits: DiffLi
   const timeout = diffLimits.timeoutMs ?? FULL_DIFF_TIMEOUT_MS
   const changes = diffArrays(splitLines(got), splitLines(want), { timeout })
 
+  const hasTimeLimit = diffLimits.timeoutMs !== undefined
   if (changes === undefined)
-    return { kind: "unaligned", rows: [formatSlowCompareNote(diffLimits.timeoutMs !== undefined)] }
+    return { kind: "unaligned", rows: [formatLimitNote({ kind: "slowCompare", hasTimeLimit })] }
 
   const gotLines = changes.filter((change) => change.removed).flatMap((change) => change.value)
   const wantLines = changes.filter((change) => change.added).flatMap((change) => change.value)
   const lineCount = gotLines.length + wantLines.length
-  if (isPastLineLimit(lineCount, diffLimits)) return { kind: "unaligned", rows: [formatManyLinesNote(lineCount)] }
+  if (isPastLineLimit(lineCount, diffLimits))
+    return { kind: "unaligned", rows: [formatLimitNote({ kind: "manyLines", count: lineCount })] }
 
   const rows = [
     ...toSideRows("got", got, gotLines, gotValueElement),

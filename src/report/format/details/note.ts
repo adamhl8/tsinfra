@@ -8,7 +8,7 @@ const PHASE_DESCRIPTIONS: Record<StillDiffersPhase, string> = {
 }
 
 /** Returns the words of an aside under an entry, for its kind. */
-const getNoteWords = (note: DetailNote): string => {
+const getDetailNoteWords = (note: DetailNote): string => {
   if (note.kind === "valuesBeforeFix") return "values before the fix"
   if (note.kind === "hostFunctionFailure") return "thrown in the host function, outside any step"
   if (note.kind === "savedStateFailure")
@@ -17,4 +17,4 @@ const getNoteWords = (note: DetailNote): string => {
 }
 
 /** Formats an aside under an entry, in the words for its kind. */
-export const formatDetailNote = (note: DetailNote): string => noteElement(getNoteWords(note))
+export const formatDetailNote = (note: DetailNote): string => noteElement(getDetailNoteWords(note))
