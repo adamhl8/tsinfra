@@ -1,3 +1,43 @@
+## [0.18.0](https://github.com/adamhl8/tsinfra/compare/v0.17.0..v0.18.0) - 2026-11-30
+
+### 🚀 Features
+
+- _(report)_ tag every log with (log) ([2211db6](https://github.com/adamhl8/tsinfra/commit/2211db683878f7ea6fc57ca6b7a3868952e2b12a) by @adamhl8)
+
+- add h.facts ([69cf2df](https://github.com/adamhl8/tsinfra/commit/69cf2df9057f792c57d11213a376880c7d018676) by @adamhl8)
+
+- _(integrations)_ add macos/file-handlers ([d249530](https://github.com/adamhl8/tsinfra/commit/d2495306c5bf3b06176fdcf75b1e7dffaef5649d) by @adamhl8)
+
+### 🚜 Refactor
+
+- reword the unknown-fact warning, and show a failed step's warnings ([2e50187](https://github.com/adamhl8/tsinfra/commit/2e5018711439f29347457d3db3e0745aeee5dcb4) by @adamhl8)
+
+- clean up report ([f8b5bb2](https://github.com/adamhl8/tsinfra/commit/f8b5bb2da4b3c0b2142739c23c079cf7b9eedd37) by @adamhl8)
+
+- name what h.log records a log ([8cb67fa](https://github.com/adamhl8/tsinfra/commit/8cb67facc6648f8dd2cf15a4636795165e99c587) by @adamhl8)
+
+- name the remaining host and step types consistently ([f3ade0a](https://github.com/adamhl8/tsinfra/commit/f3ade0aa513eeefc655ca27ef459ea689b6f2633) by @adamhl8)
+
+- keep a step's commands and messages as one list of entries ([31f6e32](https://github.com/adamhl8/tsinfra/commit/31f6e32555b9a368a3237d492c0bdeab472b48ba) by @adamhl8)
+
+- record step warnings where they're found ([6e66bce](https://github.com/adamhl8/tsinfra/commit/6e66bce1d960eaa764b2b0277a8255cd759271b5) by @adamhl8)
+
+- record fact warnings where they're found ([e4e4969](https://github.com/adamhl8/tsinfra/commit/e4e4969e7ec185498f685da11b2e3333278cf24d) by @adamhl8)
+
+- group the step context into step and session ([d30706b](https://github.com/adamhl8/tsinfra/commit/d30706bbdc2f9696983785c57a7029a35385d503) by @adamhl8)
+
+- split up session.ts, and move modules to where they're used ([8d058b7](https://github.com/adamhl8/tsinfra/commit/8d058b74ae547156dddcfed8b4f908edca7dbc73) by @adamhl8)
+
+- move failure hint rules beside their transports ([cbd88b5](https://github.com/adamhl8/tsinfra/commit/cbd88b5d8c52e3e8fca0e6d34422eb0644bf703e) by @adamhl8)
+
+- use remeda ([a8d3c01](https://github.com/adamhl8/tsinfra/commit/a8d3c017e99d3ad029c1c8268afe221f7695f4c5) by @adamhl8)
+
+### ⚙️ Miscellaneous Tasks
+
+- fix test ([7f05395](https://github.com/adamhl8/tsinfra/commit/7f053952c1fd5c82fd2c2cf34b435db72df774aa) by @adamhl8)
+
+- _(deps)_ update dependencies ([7190d99](https://github.com/adamhl8/tsinfra/commit/7190d991fd8c4e10f76e7ab9bfa4df4bcaea0fec) by @adamhl8)
+
 ## [0.17.0](https://github.com/adamhl8/tsinfra/compare/v0.16.0..v0.17.0) - 2026-11-24
 
 ### 🚀 Features
