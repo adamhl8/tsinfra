@@ -19,6 +19,7 @@ tsinfra's design lives in the docs: `docs/README.md` (the design notes), `docs/s
 - A test of a host this machine isn't, like a Linux one for a platform check, uses `createSessionWithFacts`. A fake `uname` from `createFakeToolSession` can't stand in, because preparation reads the facts on the transport before the fake tools go on `PATH`. A CLI test can put a fake `uname` on `PATH`, because tsinfra's subprocess gets the `env` the test runs it with.
 - Bun's `toMatchObject` takes any two `Set`s as matching, whatever they hold. Compare a `Set` with `toStrictEqual`, on its own or inside a value that has no other fields to leave out.
 - A test that presses Ctrl-C during a command waits for the command to show it's running, like the pid file `hosts-interrupt` writes. The progress line names a step before its command starts, and a signal before then ends tsinfra without reaching any command.
+- `bask lint` runs `oxlint --fix-dangerously`, which rewrites `a || b` to `a ?? b` and so stops turning `""` into `b`. Where an empty string should count as missing, write the check out, like `value === "" ? undefined : value`, and look at the diff after a lint.
 - A test that sends content near the 10 MB limit through the local `sh` needs `CONTENT_LIMIT_TIMEOUT_MS`. macOS `/bin/sh` is bash, which reads a script on a pipe one byte at a time, so 10 MB takes about 2.5 seconds of the default 5 second timeout.
 
 ## Docs

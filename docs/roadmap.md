@@ -5,6 +5,8 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 <!-- toc -->
 
 - [Next](#next)
+  - [Waiting for a fix to take effect](#waiting-for-a-fix-to-take-effect)
+  - [Manual steps](#manual-steps)
   - [More integrations](#more-integrations)
 - [Planned](#planned)
   - [Running hosts in parallel](#running-hosts-in-parallel)
@@ -15,8 +17,7 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
   - [The `shell` host option](#the-shell-host-option)
   - [Ordering between hosts](#ordering-between-hosts)
   - [Interactive commands](#interactive-commands)
-  - [Waiting for a fix to take effect](#waiting-for-a-fix-to-take-effect)
-  - [Manual steps](#manual-steps)
+  - [Waiting inside a fix](#waiting-inside-a-fix)
   - [Update warnings](#update-warnings)
 - [Follow-ups](#follow-ups)
 - [Open questions](#open-questions)
@@ -39,6 +40,130 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 ## Next
 
 In the order they'll be built.
+
+### Waiting for a fix to take effect
+
+Some changes show only a moment after the command that makes them returns. `launchctl bootstrap` returns before the job is running, a container's health check starts as `starting`, and a file handler change from `fileHandlers` takes effect only once the user approves macOS's prompt. The check after a fix runs straight away, so it can see the old state and fail the step even though the fix worked. Today the fix waits itself, with a loop at its end (see [Recipes](./recipes.md#waiting-for-a-change-to-take-effect)), and `fileHandlers` polls in JXA with `waitForHandlers` and throws its own timeout error.
+
+`verify` takes a wait, which runs the check again until it matches or the time is up:
+
+```ts
+interface WaitOptions {
+  timeout: number // milliseconds to keep checking
+  interval?: number // milliseconds between checks, default 2 seconds
+}
+
+type EnsureOptions<T extends WantOf<T>> = {
+  // ...the options it takes today
+  verify?: boolean | WaitOptions // default true
+}
+```
+
+```ts
+// `readJobState` and `label` are the ones in the recipe.
+await h.ensure("Start the exporter", {
+  want: "running",
+  check: async ({ inspect }) => readJobState(inspect),
+  fix: `launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/${label}.plist"`,
+  verify: { timeout: 30_000 },
+})
+```
+
+- **How it waits.** After the fix, the check runs straight away, as it does today. While it doesn't match, the step waits `interval` and checks again, until it matches or `timeout` passes. `verify: true` still checks once, and `verify: false` still skips the check.
+- **`timeout` is required,** because nothing else ends a wait no one is watching.
+- **Time running out fails the step the normal way,** with "the host's state still differs after the fix" and the last check's `got:` and `want:`. That says more than a timeout error.
+- **`plan` never waits,** because it never runs a fix. It runs the check once, as it does today.
+- **The record keeps only the last check's commands,** with how many times the step checked and for how long. A 90-second wait at the default interval checks about 45 times, and 45 copies of the check's commands would bury the fix's. The report shows the count and the time as a detail note under the step, like `checked 45 times over 1m30s`. Whether an earlier check's step logs go with its commands is open, because a step log otherwise keeps every copy (see [Logs](./steps.md#logs)).
+- **A wait shows no prompt and takes no Enter,** because no one has been told to do anything. A step whose wait needs a person takes [`manual`](#manual-steps).
+- **It lives on the step, not in a helper the fix calls,** so the comparison after the fix stays the one the step reports. A fix that waits on its own repeats the check and words its own timeout error. A helper still has a place between a fix's own commands (see [Waiting inside a fix](#waiting-inside-a-fix)).
+
+### Manual steps
+
+For work no command can do: pressing a pairing button, a login URL from `tailscale up`, an App Store sign-in for `mas`, a macOS permission like Full Disk Access, approving a macOS prompt, a setting only a GUI can change, or logging out and back in after a change.
+
+It isn't a new kind of step. `ensure` and `run` already split by what decides whether a step acts, a check or a trigger. A `manual` option on both says a person does some or all of the work, and holds the instructions for it:
+
+|                   | tsinfra does it      | a person does it       | both                              |
+| ----------------- | -------------------- | ---------------------- | --------------------------------- |
+| a check decides   | `ensure` with `fix`  | `ensure` with `manual` | `ensure` with `fix` and `manual`  |
+| a trigger decides | `run` with `command` | `run` with `manual`    | `run` with `command` and `manual` |
+
+```ts
+type EnsureOptions<T extends WantOf<T>> = {
+  // ...the options it takes today, with `fix` optional
+  fix?: string | ((tools: ChangeTools, difference: FixDifference<T>) => Promise<void>) // a fix or `manual`, or both
+  manual?: string // what the person does
+  verify?: boolean | WaitOptions // default true
+}
+
+type RunOptions = EnvOptions & {
+  after: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "run">[] | "always"
+  command?: string | ((tools: ChangeTools) => Promise<void>) // a command or `manual`, or both
+  manual?: string
+}
+```
+
+```ts
+await h.ensure("Grant Full Disk Access to Terminal", {
+  want: true,
+  check: "ls ~/Library/Mail",
+  manual: "In System Settings, open Privacy & Security, then Full Disk Access, and turn on Terminal.",
+  verify: { timeout: 10 * 60_000 },
+})
+
+const shell = await h.ensure("Set the login shell", { ... })
+await h.run("Log out and back in", { after: [shell], manual: "Log out and back in so the new shell takes effect." })
+```
+
+A script that passes neither, a fix or `manual` on an `ensure`, or a command or `manual` on a `run`, gets a type error, and validation refuses it for a script that gets past the types.
+
+**On an `ensure`,** the check decides when to ask:
+
+- **The instructions show only when the check after the fix doesn't match.** The check after the fix runs as it does today, and the step asks when it still differs. A step with no fix asks when the check before it doesn't match, because nothing ran to check after. A step that's right, or whose fix takes effect straight away, never asks.
+- **`verify: true` waits for Enter,** then checks once.
+- **`verify: { timeout, interval }` polls,** and moves on as soon as the check matches, without you going back to the terminal, the way `gh auth login` and `tailscale up` wait for a login in the browser. It suits work done outside the terminal, like a macOS prompt or a System Settings toggle.
+- **Enter ends the wait either way.** It checks once more. A match moves on, and a mismatch fails the step with `got:` and `want:`, so you never sit out the whole `timeout`.
+- **`verify: false` with `manual` is refused,** because the instructions show only when the check after the fix doesn't match, and `verify: false` has no check after the fix.
+- **A fix a person finishes stays one `ensure`,** like `fileHandlers`, where the fix sends the requests and the check matches only once you approve them. Two steps with the same check would show two drifts in `plan` for one change.
+- **When the fix alone makes the check match, the person's part is a follow-up,** a `run` with `manual` after the `ensure`. After `chsh`, a check like `dscl . -read ~ UserShell` matches straight away, so logging out is a run that follows the step.
+- **It stops asking once the work is done,** which an unconditional pause like Ansible's `pause` can't do. An unconditional pause also makes every `apply` stop again.
+
+**On a `run`,** the trigger decides when to ask:
+
+- **The command moves into the options as `command`,** a breaking change to every `h.run` call. A command can't stay positional once it's optional, because an optional argument can't come before the options. An overload would give the second argument two meanings. `command` is what a run takes today, a command or a function given `exec`.
+- **A run with `manual` asks every time it triggers,** after its command if it has one, and Enter means done. It has no check, so it has no `timeout`.
+- **It keeps every run rule.** It opens its change before it asks, so Ctrl-D leaves the change open and the next `apply` asks again (see [When an apply doesn't finish](./steps.md#when-an-apply-doesnt-finish)). `after: "always"` is an unconditional pause, for a script that really wants one. It can't be needed.
+
+**In the report,** `manual` isn't a status:
+
+- **`StepRecord.manual` holds the instructions,** recorded when the step asks a person. In `apply`, that's when the instructions show. In `plan`, it's when the step would change and has `manual`, whether or not it has a fix, because `plan` can't tell whether the fix alone would do it, so every step that might need you shows before `apply`. The step records it before it asks, so a failure or Ctrl-D keeps it.
+- **The report shows `manual`** in place of the status's symbol and label, with the instructions under the step. The status, its reason, drift, and the summary's counts stay as they are, so a run that only open changes triggered still shows why. A step with `manual` that's in sync is still `unchanged`. The symbol is open, because `!` is `failed`'s.
+- **A step that asked is a change.** It returns `changed: true`, and `after` and `needs` treat it like a change. In `plan` it's drift, the same as the status it has.
+
+**The terminal:**
+
+- **It reuses the sudo prompt's pieces:** Ctrl-D to skip the host, Ctrl-C to cancel the run, and failing without a TTY.
+- **Without a TTY, a step that would ask fails straight away,** with the instructions under the failure. A host whose manual parts are already done passes those steps without asking, so a script with them still runs unattended. A wait for Enter needs no `timeout`, because a TTY means someone is there.
+- **A host script can't prompt by itself,** because tsinfra owns the terminal once hosts run in parallel. Hosts run one at a time today, so a step prompts straight away, like the sudo prompt. Once they run in parallel, its prompt goes through the terminal lock in [Interactive commands](#interactive-commands), and the live progress area pauses while it's open.
+
+**`fileHandlers` moves onto it** when it's built. Its fix only sends the requests, and `waitForHandlers`, `pendingExtensionsSchema`, and its timeout error go:
+
+```ts
+await h.ensure("File handlers", {
+  needs,
+  want: extensionApps,
+  check: async ({ read }) => {
+    // ...unchanged
+  },
+  fix: async ({ exec }, { unmet }) => {
+    await exec(OSASCRIPT, { env: { SCRIPT: toJxa(setHandlers, unmet) } })
+  },
+  manual: "Approve the prompts macOS shows for each file handler.",
+  verify: { timeout: 5 * 60_000 },
+})
+```
+
+**Today** an `ensure` whose fix fails with the instructions does the same job with a rerun, because every earlier step is already right (see [Recipes](./recipes.md#a-reboot)).
 
 ### More integrations
 
@@ -220,7 +345,7 @@ A wrong guess either hangs the run or sends what you typed to the wrong place, s
 **An interactive command borrows the terminal.** It's one command, and you answer whatever it asks, as many times as it asks:
 
 - **What takes it.** A `run`'s or a `fix`'s command takes `interactive: true` as a step option. In a function, `exec` takes it as a tool option, so only the command that asks borrows the terminal. `read` and `inspect` don't take it, because they run in `plan`, which never stops for input. It can't go with `input`, because stdin is the person.
-- **A terminal lock in the CLI.** A host waits for the lock before its interactive command starts, and releases it when the command exits. Hosts waiting for it queue in the order they asked. With hosts one at a time, nothing ever waits. With `--parallel`, other hosts keep running until they reach an interactive command of their own, then wait their turn. The sudo password prompts in preparation go through the same lock.
+- **A terminal lock in the CLI.** A host waits for the lock before its interactive command starts, and releases it when the command exits. Hosts waiting for it queue in the order they asked. With hosts one at a time, nothing ever waits. With `--parallel`, other hosts keep running until they reach an interactive command of their own, then wait their turn. The sudo password prompts in preparation, and the prompt of a step with [`manual`](#manual-steps), go through the same lock.
 - **What you see.** The live area pauses, and a header names the host and the step, like `host 'macbook' · Upgrade casks`. The command's output goes straight to the terminal. When it exits, the live area comes back, along with any host blocks that finished while the terminal was borrowed. Ink has no built-in pause, so how the live area steps aside is decided with [Live progress](#live-progress).
 - **The command gets a real terminal.** That's a PTY locally (`Bun.spawn`'s `terminal` option), and `ssh -tt` remotely. A PTY merges stdout and stderr, and would echo a script sent on stdin, so the script travels the normal way to a temp file on the host first, and the terminal runs `sh <file>`. The login shell still only parses a fixed command, so the content needs no quoting for it. `BatchMode` stays, because it covers ssh's own prompts, not the command's.
 - **The record holds no output.** tsinfra doesn't see what goes to the terminal, so the step's record has the command, that it ran interactively, and the exit code. A PTY could copy the output into the record, but it arrives with stdout and stderr merged and full of escape codes, so that waits until it's needed.
@@ -235,25 +360,16 @@ Other approaches, and why they lost:
 - **A PTY that relays each prompt.** tsinfra would run every command under a PTY, spot each prompt, and queue it as a question to answer. Spotting the prompt is the guessing problem above.
 - **Handing a local command the terminal itself** (`stdio: "inherit"`). Ctrl-C would reach tsinfra too, because the terminal sends it to every process in the foreground group. With a PTY, tsinfra passes the keypress on to the command instead.
 
-### Waiting for a fix to take effect
+### Waiting inside a fix
 
-Some changes show only a moment after the command that makes them returns. `launchctl bootstrap` returns before the job is running, and a container's health check starts as `starting`. The check after a fix runs straight away, so it can see the old state and fail the step even though the fix worked. Today the fix waits itself, with a loop at its end (see [Recipes](./recipes.md#waiting-for-a-change-to-take-effect)).
+A fix may need to wait between its own commands. `launchctl bootout` returns before the job is gone, so a fix that reloads a job waits before its `bootstrap`. A [`verify` wait](#waiting-for-a-fix-to-take-effect) runs only after the whole fix, so it can't reach that. Today the fix loops itself (see [Recipes](./recipes.md#waiting-for-a-change-to-take-effect)).
 
-tsinfra needs a way to wait between a fix and the check after it. How is still open:
+A `waitFor` change tool would poll a function until it returns `true` or the time is up, like `await waitFor(async () => (await readJobState(inspect)) === "not loaded", { timeout: 30_000 })`.
 
-- **A wait on `verify`,** like `verify: { timeout: 30_000 }`, which runs the check again until it matches or the time is up. `plan` runs the check once, so it never waits. When time runs out, the step fails with the last check's `got:` and `want:`, like any fix that didn't work.
-- **A helper the fix calls,** like `waitFor`, at the end of the fix.
-
-A fix may also need to wait between its own commands. `launchctl bootout` returns before the job is gone, so a fix that reloads a job waits before its `bootstrap`. A `verify` option can't reach that, and a helper can, so the two may both be needed. [Retries on a fix](#maybe-later) is a different case, a fix that fails now and then.
-
-### Manual steps
-
-For work no command can do: pressing a pairing button, a login URL from `tailscale up`, an App Store sign-in for `mas`, a macOS permission like Full Disk Access, or a setting only a GUI can change. It's shaped like `ensure` with instructions in place of a fix, like `h.manual(name, { want, check, instructions })`.
-
-- **`plan` shows it as `manual`,** with the instructions under its status line, so work you have to do doesn't read like a `~ change` tsinfra will make. It's still drift, so `plan` exits 2. The symbol is open, because `!` is `failed`'s.
-- **`apply` prints the instructions, waits for Enter, then checks again.** A step with a check stops prompting once the work is done, which an unconditional pause like Ansible's `pause` can't do. An unconditional pause also makes a second `apply` stop again, and hangs an unattended run.
-- **It reuses the sudo prompt's pieces:** `readHiddenLine`, Ctrl-D to skip the host, Ctrl-C to cancel the run, and failing the host without a TTY. A host script can't prompt by itself, because tsinfra owns the terminal once hosts run in parallel. Its prompt comes mid-run, not in preparation, so it waits for the terminal lock in [Interactive commands](#interactive-commands), and the live progress area pauses while it's open.
-- **Today** an `ensure` whose fix fails with the instructions does the same job with a rerun, because every earlier step is already right (see [Recipes](./recipes.md#a-reboot)).
+- **It takes the same [`WaitOptions`](#waiting-for-a-fix-to-take-effect) as a `verify` wait,** and runs the same loop, which the `verify` wait builds first.
+- **It's a change tool only,** because a check runs in `plan` too, and a wait there slows every `plan`.
+- **Open:** whether it throws when time runs out or returns `false`, so the check after the fix fails the step with what it found, the way the recipe stops waiting without throwing. Whether its polls collapse in the record like a `verify` wait's.
+- **[Retries on a fix](#maybe-later) is a different case,** a fix that fails now and then.
 
 ### Update warnings
 
