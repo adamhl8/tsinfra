@@ -3,7 +3,8 @@ import os from "node:os"
 import path from "node:path"
 import process from "node:process"
 
-// Prints the report with every element and every kind of line tsinfra writes at least once, to inspect the output by eye.
+// Prints each distinct piece of the report, and the combinations of pieces that matter, to inspect the output by eye.
+// It uses as few hosts and steps as it can, so it shows each piece once, not every wording or error message.
 // It runs `plan` for what only shows in `plan`, then `apply` for the rest.
 // Every pass shows the level its `-v` flags ask for, like the CLI, so `bun report-preview.ts -vv` shows level 2, and
 // each level adds to the same hosts.
@@ -53,43 +54,21 @@ interface Scenario {
   fn: HostFunction
 }
 
-// Print numbered lines with `awk`, because BusyBox's `seq` has no `-f`.
-const printNumberedLines = (prefix: string, count: number) =>
-  `awk 'BEGIN { for (i = 0; i < ${count}; i++) print "${prefix} " i }'`
-
-const numberedLines = (prefix: string, count: number) =>
-  Array.from({ length: count }, (_, index) => `${prefix} ${index}`).join("\n")
-
 // A 12-line config, and the version the script wants, with two changes far enough apart to make two hunks.
 const CONFIG_LINES = Array.from({ length: 12 }, (_, index) => `setting_${index + 1} = default`)
 const WANTED_CONFIG_LINES = CONFIG_LINES.map((line, index) =>
   index === 1 || index === 10 ? line.replace("default", "tuned") : line,
 )
 
-// A 40-line config, and the version the script wants, with enough changes that its diff is too long to show.
-const optionLine = (number: number, value: string) => `option_${String(number).padStart(2, "0")} = ${value}`
-const SITE_CONFIG = Array.from({ length: 40 }, (_, index) => optionLine(index + 1, index % 3 === 0 ? "on" : "off"))
-const WANTED_SITE_CONFIG = SITE_CONFIG.flatMap((line, index) => {
-  const number = index + 1
-  if (number === 3 || number === 4 || number === 38) return [optionLine(number, "tuned")]
-  if (number === 15) return [line, "option_15b = on", "option_15c = on"]
-  if (number === 28) return []
-  return [line]
-})
-
-// Make a value big enough that comparing it takes too long, which only shows below `-vv`, where the time limit applies.
-const BIG_VALUE_LINE_COUNT = 2000
-// Make a file bigger than the 100 kB the report diffs.
-const TOO_LARGE_BYTES = 120_000
-
 // Pick a group the user is in besides their own, so a `group:` row can change in `apply` without root.
 const OTHER_GROUP_ID = process.getgroups?.().find((gid) => gid !== os.userInfo().gid) ?? os.userInfo().gid
 
 /**
  * Returns the example hosts, with markers in `dir` so `apply` can make and see real changes. A host stops at its first
- * failure, so each kind of failure has a host of its own, and every element that needs no failure is on `elements`.
+ * failure, so each failure has a host of its own, and every piece that needs no failure is on `statuses` or
+ * `elements`.
  */
-const createScenarios = (dir: string, verbosity: Verbosity): Scenario[] => {
+const createScenarios = (dir: string): Scenario[] => {
   const marker = (file: string) => path.join(dir, file)
   const touchStep = (file: string) => ({
     want: true,
@@ -112,8 +91,9 @@ const createScenarios = (dir: string, verbosity: Verbosity): Scenario[] => {
 
   return [
     {
-      // `~ change`, `? waiting` with a `needs` note naming two steps, a waiting `sudo: true` file, whose options line
-      // shows from `-v` without calling sudo, the waiting count, and the plan reminder.
+      // `~ change`, `? waiting` with a `needs` reason naming two steps, a waiting `sudo: true` file, whose options line
+      // shows from `-v` without calling sudo, the waiting count, and the plan reminder. An always run next to the change
+      // shows only from `-v`, and stays out of the summary's count.
       name: "plan",
       target: "@local",
       pass: "plan",
@@ -122,6 +102,7 @@ const createScenarios = (dir: string, verbosity: Verbosity): Scenario[] => {
         const fish = await h.ensure("Install fish", { needs: [brew], ...touchStep("fish") })
         await h.ensure("Install editor plugins", { needs: [brew, fish], ...touchStep("editor") })
         await h.file(marker("sudo-conf"), "a\n", { needs: [brew], sudo: true })
+        await h.run("Prune docker", "true", { after: "always" })
       },
     },
     {
@@ -134,73 +115,66 @@ const createScenarios = (dir: string, verbosity: Verbosity): Scenario[] => {
       },
     },
     {
-      // An always run next to a change, which hides only the always run, and leaves it out of the summary's count.
-      name: "always-with-change",
-      target: "@local",
-      pass: "plan",
-      fn: async (h) => {
-        await h.ensure("Install docker", touchStep("docker"))
-        await h.run("Prune docker", "true", { after: "always" })
-      },
-    },
-    {
-      // One bare step for each status `apply` shows, and the summary's count.
+      // One bare step for each status `apply` shows, and the summary's count. Host logs between the steps: a multi-line
+      // warning at every level, its later lines lined up under its first, and an info from level 1. The changed step's
+      // logs: rows under it, each once, then every one among its commands from `-vv`, under its phase at `-vvv`. Its check
+      // logs an info on both passes and a warning only after the fix, and its fix logs an info.
       name: "statuses",
       target: "@local",
       pass: "apply",
       fn: async (h) => {
-        const caddy = await h.ensure("Install Caddy", touchStep("caddy"))
-        await h.run("Reload Caddy", "true", { after: [caddy] })
+        const keyPath = marker("api-key")
+        const apiKey = await h.ensure("Set the API key", {
+          want: true,
+          check: async ({ inspect }) => {
+            h.log.info("checking /etc/sonarr/env")
+            const { exitCode } = await inspect(`test -f '${keyPath}'`)
+            if (exitCode === 0) h.log.warn("/etc/sonarr/env also sets API_KEY, and it wins")
+            return exitCode === 0
+          },
+          fix: async ({ exec }) => {
+            h.log.info("writing the key")
+            await exec(`touch '${keyPath}'`)
+          },
+        })
+        await h.run("Restart sonarr", "true", { after: [apiKey] })
         await h.run("Prune docker", "true", { after: "always" })
+        h.log.info("Debian 11, so the Incus setup is skipped")
+        h.log.warn("the old unit is still there\nremove it by hand")
         await h.ensure("Install git", { want: true, check: "true", fix: "true" })
         await h.read("uname -m")
-        await h.inspect("test -d /etc")
       },
     },
     {
-      // Every element on steps that succeed. `ensure` strings: `got:` and `want:` rows, multi-line rows with a lone side,
-      // `''` for a value and a line, a quoted trailing space, and the notes for too many lines and a slow compare.
-      // `ensure` sets: `missing:` and `extra:` rows. `ensure` lists: a diff for a reorder, and `want: []` with what the
-      // check found under `found:`.
-      // `ensure` records: a row per key that differs, with `(none)` for a key only one side has, and under a key, a
-      // nested record's rows, a nested list's diff, and a nested set's rows, and two kinds of value on one row.
-      // `file`: a diff with two hunks, `mode:` and a numeric `group:`, the note for a long diff and a slow one, and each
-      // content description. `link`: a changed target, both replacements, and a missing target with its warning, on a
-      // step that changes and one that was already right, a `target mode:` row alone, and one under a changed target.
-      // `dir`: a new directory with a `mode:` and a numeric `group:`
-      // row against `(none)`, an existing one whose mode changes, and one that was already right. A triggered multi-line
-      // run and one that didn't trigger.
-      // A read with `env` and `secretEnv`, with a multi-line, an empty, a padded, and a masked value.
-      // A read with `input`, whose value at `-vvv` is a muted stand-in.
-      // Commands at `-vv`, with the tools that ran them and a tool call's options, and their phases, output, labels,
-      // and the tool call's option values at `-vvv`.
+      // Every detail on steps that succeed. `ensure` strings: multi-line `got:` and `want:` rows, a row left out when
+      // its side has nothing the other lacks, `''` for a line and a value, and a quoted trailing space. `ensure` sets:
+      // `missing:` and `extra:` rows. `ensure` lists: a diff for a reorder, and `want: []` with what the check found under
+      // `found:`. An empty record `want` with the keys the check found. `ensure` records: a row per key that differs, with
+      // `(none)` for a key only one side has, and a record too big to show, which becomes a limit note below `-v`. From
+      // `-v`, under its keys, a nested record's rows, a nested list's diff, a nested set's rows, and two kinds of value
+      // on one row.
+      // `file`: a diff with two hunks, `mode:` and a numeric `group:`, and a content description for a new file and a
+      // secret one. `link`: a new link with a missing target and its warning, a link that was already right with the
+      // same warning, and a changed target with a `target mode:` row under it. `dir`: a new directory with `exists:`, and
+      // `mode:` and a numeric `group:` against `(none)`.
+      // A read with `env`, `secretEnv`, and `input`, with a multi-line, an empty, a padded, and a masked value, and the
+      // input as a muted stand-in at `-vvv`.
+      // Commands at `-vv`, with the tools that ran them and a tool call's options, and their phases, output, labels, and
+      // the tool call's option values at `-vvv`.
       name: "elements",
       target: "@local",
       pass: "apply",
       fn: async (h) => {
         await bun.write(marker("app.conf"), `${CONFIG_LINES.join("\n")}\n`)
         await chmod(marker("app.conf"), 0o600)
-        await bun.write(marker("site.conf"), `${SITE_CONFIG.join("\n")}\n`)
         await bun.write(marker("token"), "old-token\n")
-        await bun.write(marker("image.bin"), "old\0image\n")
-        await bun.write(marker("dump.sql"), "a".repeat(TOO_LARGE_BYTES))
-        await bun.write(marker("dotfile"), "set -x EDITOR vim\n")
         await bun.write(marker("old-dotfile"), "set -x EDITOR nano\n")
-        await bun.write(marker("real-file"), "a file where the link goes\n")
-        await mkdir(marker("empty-dir"))
-        await mkdir(marker("open-dir"), { mode: 0o700 })
-        await mkdir(marker("right-dir"))
-        await symlink(marker("old-dotfile"), marker("moved-link"))
         await symlink(marker("missing-dotfile"), marker("broken-link"))
-        await bun.write(marker("ssh_config"), "Host *\n")
-        await chmod(marker("ssh_config"), 0o644)
-        await symlink(marker("ssh_config"), marker("ssh-link"))
         await bun.write(marker("netrc"), "machine example.com\n")
         await chmod(marker("netrc"), 0o644)
         await symlink(marker("old-dotfile"), marker("netrc-link"))
 
-        await h.ensure("Set the hostname (string want)", linesStep("hostname", "true", "web1"))
-        const packages = await h.ensure(
+        await h.ensure(
           "Upgrade packages (string want)",
           linesStep("outdated", String.raw`printf 'fd\n\nripgrep \n'`, ""),
         )
@@ -228,6 +202,14 @@ const createScenarios = (dir: string, verbosity: Verbosity): Scenario[] => {
           want: [],
           check: `cat '${marker("outdated-list")}' 2>/dev/null || printf 'node\\npython\\n'`,
           fix: `: > '${marker("outdated-list")}'`,
+        })
+        await h.ensure("Clear the caches (empty record want)", {
+          want: {},
+          check: async ({ read }) =>
+            (await read(`cat '${marker("caches")}' 2>/dev/null || echo stale`)) === "stale"
+              ? { npm: "1.2 GB", pip: "300 MB" }
+              : {},
+          fix: `: > '${marker("caches")}'`,
         })
         await h.ensure("Sync the versions (record want)", {
           want: { zx: "8.8.1", pnpm: "11.2.0", fd: "10.0.0" },
@@ -278,131 +260,38 @@ const createScenarios = (dir: string, verbosity: Verbosity): Scenario[] => {
             },
           ),
         )
-        await h.ensure(
-          "Write the hosts list (string want)",
-          linesStep("hosts", printNumberedLines("old", 8), numberedLines("new", 8)),
-        )
-        if (verbosity < 2) {
-          await h.ensure(
-            "Write the big list (string want)",
-            linesStep(
-              "big",
-              printNumberedLines("old", BIG_VALUE_LINE_COUNT),
-              numberedLines("new", BIG_VALUE_LINE_COUNT),
-            ),
-          )
-        }
 
         await h.file(marker("app.conf"), `${WANTED_CONFIG_LINES.join("\n")}\n`, {
           mode: PUBLIC_FILE_MODE,
           group: OTHER_GROUP_ID,
         })
-        await h.file(marker("site.conf"), `${WANTED_SITE_CONFIG.join("\n")}\n`)
-        if (verbosity < 2) {
-          await bun.write(marker("big.conf"), `${numberedLines("old", BIG_VALUE_LINE_COUNT)}\n`)
-          await h.file(marker("big.conf"), `${numberedLines("new", BIG_VALUE_LINE_COUNT)}\n`)
-        }
         await h.file(marker("new.conf"), "enabled = true\n")
         await h.file(marker("token"), "new-token\n", { secret: true })
-        await h.file(marker("image.bin"), "new\0image\n")
-        await h.file(marker("dump.sql"), "b".repeat(TOO_LARGE_BYTES))
 
-        await h.link(marker("moved-link"), marker("dotfile"))
-        await h.link(marker("real-file"), marker("dotfile"), { force: true })
-        await h.link(marker("empty-dir"), marker("dotfile"), { force: true })
         await h.link(marker("new-link"), marker("missing-config "))
         await h.link(marker("broken-link"), marker("missing-dotfile"))
-        await h.link(marker("ssh-link"), marker("ssh_config"), { targetAttributes: { mode: PRIVATE_FILE_MODE } })
         await h.link(marker("netrc-link"), marker("netrc"), { targetAttributes: { mode: PRIVATE_FILE_MODE } })
 
         await h.dir(marker("data/sonarr"), { mode: GROUP_DIRECTORY_MODE, group: OTHER_GROUP_ID })
-        await h.dir(marker("open-dir"), { mode: GROUP_DIRECTORY_MODE })
-        await h.dir(marker("right-dir"))
 
-        await h.run("Reload the shell", "echo reloading\necho done", { after: [packages] })
-        const git = await h.ensure("Install git", { want: true, check: "true", fix: "true" })
-        await h.run("Configure git", "true", { after: [git] })
-
-        await h.read(String.raw`printf '%s\n' "$URL" "$NOTES"; echo 'a warning on stderr' >&2`, {
+        await h.read(String.raw`printf '%s\n' "$URL" "$NOTES"; wc -l; echo 'a warning on stderr' >&2`, {
           env: { URL: "https://example.com", NOTES: "first line\nsecond line", EMPTY: "", PADDED: " padded" },
           secretEnv: { TOKEN: "s3cret-token" },
-        })
-        await h.read("wc -l", { input: "first line\nsecond line\n" })
-      },
-    },
-    {
-      // A block with "empty script", which shows at every level, and the summary's `unchanged`.
-      name: "empty-script",
-      target: "@local",
-      pass: "apply",
-      fn: async () => {
-        // A script with no steps and no logs.
-      },
-    },
-    {
-      // Logs between steps: a warning at every level, an info from level 1, and a multi-line warning with its later
-      // lines lined up under its first.
-      name: "logs",
-      target: "@local",
-      pass: "apply",
-      fn: async (h) => {
-        await h.read("uname -s")
-        h.log.info("Debian 11, so the Incus setup is skipped")
-        h.log.warn("the old unit is still there\nremove it by hand")
-        await h.ensure("Install Caddy", { want: true, check: "true", fix: "true" })
-      },
-    },
-    {
-      // A step's logs: rows under it, each once, then every one among its commands from `-vv`, under its phase at
-      // `-vvv`. The check logs an info on both passes and a warning only after the fix, and the fix logs an info.
-      name: "step-logs",
-      target: "@local",
-      pass: "apply",
-      fn: async (h) => {
-        const keyPath = marker("api-key")
-        await h.ensure("Set the API key", {
-          want: true,
-          check: async ({ inspect }) => {
-            h.log.info("checking /etc/sonarr/env")
-            const { exitCode } = await inspect(`test -f '${keyPath}'`)
-            if (exitCode === 0) h.log.warn("/etc/sonarr/env also sets API_KEY, and it wins")
-            return exitCode === 0
-          },
-          fix: async ({ exec }) => {
-            h.log.info("writing the key")
-            await exec(`touch '${keyPath}'`)
-          },
+          input: "first line\nsecond line\n",
         })
       },
     },
     {
-      // A step that still differs after its fix, with italic exit codes, and a `command:` and `stderr:` row for each
-      // phase that ran one command: the fix, and the multi-line check after it, its later lines lined up.
-      name: "stderr",
+      // A step that still differs after its fix, with italic exit codes. Its fix ran several commands, one of which
+      // wrote to stderr, so the fix gets a note. The check after it ran one multi-line command, so it gets a `command:`
+      // and a `stderr:` row, with the command's later lines lined up.
+      name: "still-differs",
       target: "@local",
       pass: "apply",
       fn: async (h) => {
         await h.ensure("Enable the app", {
           want: true,
           check: "echo 'checking the app'\necho 'appctl: the app is disabled' >&2\nexit 1",
-          fix: "echo 'appctl: warning: config is read-only' >&2",
-        })
-      },
-    },
-    {
-      // A step that still differs after its fix, with italic booleans, and the note for each phase that ran several
-      // commands, one during the fix and one after it.
-      name: "stderr-notes",
-      target: "@local",
-      pass: "apply",
-      fn: async (h) => {
-        await h.ensure("App is healthy", {
-          want: true,
-          check: async ({ inspect }) => {
-            await inspect("echo 'curl: (7) Failed to connect' >&2; exit 7")
-            await inspect("true")
-            return false
-          },
           fix: async ({ exec }) => {
             await exec("echo 'appctl: warning: config is read-only' >&2")
             await exec("true")
@@ -411,18 +300,34 @@ const createScenarios = (dir: string, verbosity: Verbosity): Scenario[] => {
       },
     },
     {
-      // A fix that fails, with a `secretEnv` value in its error as `[MASKED]`, and from `-v`, the values from before the
-      // fix under their note.
+      // A fix that fails, with the step log it logged first, a `secretEnv` value in its error as `[MASKED]`, and from
+      // `-v`, the values from before the fix under their note, as italic booleans.
       name: "failed-fix",
       target: "@local",
       pass: "apply",
       fn: async (h) => {
-        await h.ensure("Set the timezone", {
-          want: "UTC",
-          check: "echo America/New_York",
-          fix: 'echo "the token $TOKEN was rejected" >&2; exit 1',
+        await h.ensure("Rotate the token", {
+          want: true,
+          check: async ({ inspect }) => (await inspect("false")).exitCode === 0,
+          fix: async ({ exec }) => {
+            h.log.info("rotating the token")
+            await exec('echo "the token $TOKEN was rejected" >&2; exit 1')
+          },
           secretEnv: { TOKEN: "s3cret-token" },
         })
+      },
+    },
+    {
+      // A link that fails to write, because its directory is read-only, with the warning it found before it failed. As
+      // root, the write works, so it shows as a change with its warning.
+      name: "failed-link",
+      target: "@local",
+      pass: "apply",
+      fn: async (h) => {
+        const readOnlyDir = marker("read-only")
+        await mkdir(readOnlyDir)
+        await chmod(readOnlyDir, 0o555)
+        await h.link(path.join(readOnlyDir, "link"), marker("missing-target"))
       },
     },
     {
@@ -458,8 +363,43 @@ const createScenarios = (dir: string, verbosity: Verbosity): Scenario[] => {
 }
 
 /**
- * Returns a host whose preparation failed with every hint, as a record, because the ssh hints need a real ssh setup. It
- * shows `(preparation)` and the host's target, and from `-vv`, the commands preparation ran, by their labels.
+ * Returns a host with a warning for each fact tsinfra has no name for, as a record, because preparation reads the facts
+ * before the script runs. It shows each warning with its report request, then "empty script", because it has no
+ * entries.
+ */
+const createUnknownFactRecord = (): HostRecord => ({
+  ...createHostRecord("unknown-fact", "pi.lan"),
+  warnings: [
+    { kind: "unknownFact", fact: "platform", value: "freebsd" },
+    { kind: "unknownFact", fact: "arch", value: "armv7l" },
+  ],
+})
+
+/**
+ * Returns a host that picks up after an earlier apply that didn't finish, then can't clear its saved state, as a
+ * record, because it takes two applies on one host, and failing the delete takes a directory where the saved state file
+ * goes. It shows the host's note, `^ resume`, a run only open changes triggered with its reason, and `(saved state)`
+ * with the host's target and its note.
+ */
+const createResumeRecord = (): HostRecord => ({
+  ...createHostRecord("resume", "web.lan"),
+  entries: [
+    { ...createStepRecord("/etc/caddy/Caddyfile", "file"), status: "resume" },
+    { ...createStepRecord("Restart caddy", "run"), status: "ranFromOpenChanges" },
+  ],
+  failure: {
+    kind: "saved state",
+    error: new Error(
+      "failed to delete the saved state in '/home/alice/.tsinfra/state/resume.json' -> exited with code 1: rm: cannot remove '/home/alice/.tsinfra/state/resume.json': Is a directory",
+    ),
+    hints: [],
+  },
+})
+
+/**
+ * Returns a host whose preparation failed with hints, as a record, because the ssh hints need a real ssh setup. It
+ * shows `(preparation)` and the host's target, and from `-vv`, the commands preparation ran, by their labels. At
+ * `-vvv`, the command ssh couldn't run shows its error in place of its output.
  */
 const createHintsRecord = (): HostRecord => ({
   ...createHostRecord("hints", "web.lan"),
@@ -478,42 +418,14 @@ const createHintsRecord = (): HostRecord => ({
       label: "home directory",
       toolCall: undefined,
       phase: undefined,
-      output: undefined,
+      output: err("Host key verification failed.", undefined),
     },
   ],
   failure: {
     kind: "preparation",
     error: new Error("Host key verification failed."),
-    hints: [{ kind: "changedHostKey" }, { kind: "unknownHostKey", target: "web.lan" }, { kind: "sudoOption" }],
+    hints: [{ kind: "unknownHostKey", target: "web.lan" }, { kind: "sudoOption" }],
   },
-})
-
-/**
- * Returns a host whose steps all ran but whose saved state couldn't be cleared, as a record, because failing the delete
- * takes a directory where the saved state file goes. It shows `(saved state)` and the host's target, with its note.
- */
-const createSavedStateFailureRecord = (): HostRecord => ({
-  ...createHostRecord("saved-state", "web.lan"),
-  failure: {
-    kind: "saved state",
-    error: new Error(
-      "failed to delete the saved state in '/home/adam/.tsinfra/state/saved-state.json' -> exited with code 1: rm: cannot remove '/home/adam/.tsinfra/state/saved-state.json': Is a directory",
-    ),
-    hints: [],
-  },
-})
-
-/**
- * Returns a host that picks up after an earlier apply that didn't finish, as a record, because it takes two applies on
- * one host, and the second one's saved state would stay in the real home. It shows the host's note, `^ resume`, and a
- * run only open changes triggered, with its note.
- */
-const createResumeRecord = (): HostRecord => ({
-  ...createHostRecord("resume", "web.lan"),
-  entries: [
-    { ...createStepRecord("/etc/caddy/Caddyfile", "file"), status: "resume" },
-    { ...createStepRecord("Restart caddy", "run"), status: "ranFromOpenChanges" },
-  ],
 })
 
 const PASS_MODES: Record<PreviewPass, Mode> = {
@@ -549,7 +461,7 @@ const printHostBlock = (hostRecord: HostRecord, mode: Mode, verbosity: Verbosity
 
 /**
  * Runs the scenarios of one pass at `verbosity`, and prints each block, the summary, and the exit code the CLI would
- * return. `apply` also prints the resume, hints, and saved state hosts, as records, after the hosts that ran.
+ * return. `apply` also prints the unknown fact, resume, and hints hosts, as records, after the hosts that ran.
  */
 const previewPass = async (pass: PreviewPass, verbosity: Verbosity) => {
   const mode = PASS_MODES[pass]
@@ -560,7 +472,7 @@ const previewPass = async (pass: PreviewPass, verbosity: Verbosity) => {
     console.log(pc.cyan(pc.bold(`==== tsinfra ${mode}${verbosityFlag}${sudoNote} ====`)))
     console.log()
 
-    const scenarios = createScenarios(dir, verbosity).filter((scenario) => scenario.pass === pass)
+    const scenarios = createScenarios(dir).filter((scenario) => scenario.pass === pass)
     const loadedHosts = scenarios.map((scenario) =>
       Object.assign(scenario, { options: { sudo: scenario.sudo ?? false } }),
     )
@@ -573,9 +485,9 @@ const previewPass = async (pass: PreviewPass, verbosity: Verbosity) => {
     }
     if (pass === "apply") {
       printedHostBlocks.push(
+        printHostBlock(createUnknownFactRecord(), mode, verbosity),
         printHostBlock(createResumeRecord(), mode, verbosity),
         printHostBlock(createHintsRecord(), mode, verbosity),
-        printHostBlock(createSavedStateFailureRecord(), mode, verbosity),
       )
     }
 

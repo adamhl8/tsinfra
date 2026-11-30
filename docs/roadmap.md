@@ -5,7 +5,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 <!-- toc -->
 
 - [Next](#next)
-  - [Hints for failures and warnings](#hints-for-failures-and-warnings)
   - [More integrations](#more-integrations)
 - [Planned](#planned)
   - [Running hosts in parallel](#running-hosts-in-parallel)
@@ -40,15 +39,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 ## Next
 
 In the order they'll be built.
-
-### Hints for failures and warnings
-
-A hint is something to act on, attached to what it's about: a failure, or a warning. A failure's hints (`FailureHint` on `HostFailureRecord.hints`) are recorded as kinds, and their words are a table in `format/details/hint.ts`. The line under a host warning that asks you to report an unknown fact is only a string `formatHostWarning` writes in the hint style. Give warnings hints the same way failures have them:
-
-- **One kind of hint for failures and warnings,** recorded as its kind, with every hint's words in one table in the formatter.
-- **A host warning holds its hints,** like a failure, so the report-it line becomes a hint kind on the unknown-fact warning. Decide whether core records it with the warning, the way failure hints are recorded with the failure, or the builder derives it from the warning's kind, because it's the same for every unknown fact.
-- **A step warning holds hints too,** so a later step warning can carry one.
-- **Reword the unknown-fact warning** to the fact's name, then the value, then where the script reads it: `warning: unknown CPU architecture -> armv7l (h.facts.arch)` and `warning: unknown platform -> freebsd (h.facts.platform)`. Update [CLI](./cli.md#output) and [Steps](./steps.md#facts), which quote the old wording.
 
 ### More integrations
 

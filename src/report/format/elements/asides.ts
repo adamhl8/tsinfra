@@ -6,6 +6,12 @@ export const noteElement = (text: string): string => styleItalic(styleMuted(text
 /** Formats how to fix a failure in the warning color, italic because it has no label to set it apart. */
 export const hintElement = (text: string): string => styleItalic(styleWarning(text))
 
+/**
+ * Formats the request to report a value tsinfra has no name for, in the warning color, italic because it has no label.
+ * It looks like a hint by choice, so either can change alone.
+ */
+export const reportRequestElement = (text: string): string => styleItalic(styleWarning(text))
+
 /** Formats the label that starts a warning with its colon, like `warning:`, in the warning color. */
 export const warningLabelElement = (name: string): string => styleWarning(`${name}:`)
 

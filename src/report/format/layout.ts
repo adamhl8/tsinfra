@@ -85,12 +85,15 @@ const layoutHostBlockEntry = (formattedHostBlockEntry: FormattedHostBlockEntry):
 }
 
 /**
- * Lays out a host block: its name, then each warning with its hint indented under it, then its note, if it has one,
- * then each of its formatted entries.
+ * Lays out a host block: its name, then each warning with its report request indented under it, then its note, if it
+ * has one, then each of its formatted entries.
  */
 export const layoutHostBlock = (formattedHostBlock: FormattedHostBlock): string => {
   const { name, warnings, note, entries } = formattedHostBlock
-  const warningLines = warnings.flatMap(({ line, hint }) => [`${INDENT}${line}`, `${INDENT.repeat(2)}${hint}`])
+  const warningLines = warnings.flatMap(({ line, reportRequest }) => [
+    `${INDENT}${line}`,
+    `${INDENT.repeat(2)}${reportRequest}`,
+  ])
   const noteLines = note === undefined ? [] : [`${INDENT}${note}`]
   const entryLines = entries.flatMap((formattedHostBlockEntry) => layoutHostBlockEntry(formattedHostBlockEntry))
 

@@ -260,7 +260,7 @@ describe("tsinfra", () => {
     expect(stdout).toBe(
       [
         "facts",
-        "  warning: tsinfra has no name for this CPU architecture, so h.facts.arch is what the host printed -> armv7l",
+        "  warning: unknown CPU architecture -> armv7l (h.facts.arch)",
         "    please report it at https://github.com/adamhl8/tsinfra/issues, so tsinfra can name it",
         "  · observed: (read) true",
         "  - info: linux armv7l",

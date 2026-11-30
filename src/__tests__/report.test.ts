@@ -190,7 +190,7 @@ describe("renderHostBlock", () => {
     expect([renderRecord(hostRecord, "plan"), renderRecordsSummary([hostRecord], "plan")]).toStrictEqual([
       [
         "a",
-        "  warning: tsinfra has no name for this platform, so h.facts.platform is what the host printed -> FreeBSD",
+        "  warning: unknown platform -> FreeBSD (h.facts.platform)",
         "    please report it at https://github.com/adamhl8/tsinfra/issues, so tsinfra can name it",
         "  empty script",
       ].join("\n"),
@@ -1768,17 +1768,21 @@ describe("renderHostBlock and renderSummary for a warning", () => {
   })
 
   // Skip this as root, because root can write to any directory, so the write wouldn't fail.
-  it.skipIf(isRoot)("should give a step that failed no warning", async () => {
+  it.skipIf(isRoot)("should show a failed step's warning after its error", async () => {
     const directory = await makeTempDir()
     const linkPath = path.join(directory, "link")
     await chmod(directory, 0o555)
 
     try {
+      const target = path.join(directory, "missing")
       const hostBlock = await formatBlock(async (h) => {
-        await h.link(linkPath, path.join(directory, "missing"))
+        await h.link(linkPath, target)
       }, "apply")
-      expect(hostBlock).toContain(`  ! failed: (link) ${linkPath}`)
-      expect(hostBlock).not.toContain("warning:")
+      const lines = hostBlock?.split("\n") ?? []
+
+      // Check the status line and the last line, because the error between them is the platform's `mktemp` message.
+      expect(lines[1]).toBe(`  ! failed: (link) ${linkPath}`)
+      expect(lines.at(-1)).toBe(`        warning: nothing exists at target -> ${target}`)
     } finally {
       await chmod(directory, 0o755)
     }

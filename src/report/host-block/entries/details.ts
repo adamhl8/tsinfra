@@ -22,8 +22,8 @@ const SHOWS_CHANGE_DETAILS: Record<ComparisonValues["kind"], boolean> = {
   link: true,
 }
 
-/** Returns a finished step's warnings. It takes only a finished step, because a failed step's error comes first. */
-const toStepWarningDetails = (stepRecord: FinishedStepRecord): Detail[] =>
+/** Returns a step's warnings, which show after what it found. */
+const toStepWarningDetails = (stepRecord: StepRecord): Detail[] =>
   stepRecord.warnings.map((stepWarning) => ({ kind: "stepWarning", stepWarning, from: 0 }))
 
 /** Returns a failure's hints, which show last under its error. */
@@ -50,15 +50,22 @@ export const toStepDetails = (stepRecord: FinishedStepRecord): Detail[] => {
 }
 
 /**
- * Returns what a failed step shows under its error, before any hints: its options, what it found, its step logs, and
- * its commands. Keeps the step logs, because they're the script's own words and often explain the failure.
+ * Returns what a failed step shows under its error, before any hints: its options, what it found, its warnings, its
+ * step logs, and its commands. Keeps the warnings and the step logs, because the step found them before it failed.
  */
 export const toStepFailureDetails = (stepRecord: StepRecord): Detail[] => {
   const stepOptionsDetails = toStepOptionsDetails(stepRecord)
   const stepFailureValuesDetails = toStepFailureValuesDetails(stepRecord)
+  const stepWarningDetails = toStepWarningDetails(stepRecord)
   const stepLogsDetails = toStepLogsDetails(stepRecord)
   const stepCommandsDetails = toStepCommandsDetails(stepRecord)
-  return [...stepOptionsDetails, ...stepFailureValuesDetails, ...stepLogsDetails, ...stepCommandsDetails]
+  return [
+    ...stepOptionsDetails,
+    ...stepFailureValuesDetails,
+    ...stepWarningDetails,
+    ...stepLogsDetails,
+    ...stepCommandsDetails,
+  ]
 }
 
 /**
