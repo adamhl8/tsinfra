@@ -53,7 +53,7 @@ describe("the export paths", () => {
       [
         "known-extensions",
         `  · observed: (read) osascript -l JavaScript -e "$SCRIPT"`,
-        "  - info: known: pdf",
+        "  (log) info: known: pdf",
         "",
         "known-extensions   unchanged",
       ].join("\n"),

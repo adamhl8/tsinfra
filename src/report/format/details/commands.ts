@@ -53,7 +53,7 @@ const formatPlacedLines = (commands: Command[], stepLogs: StepLog[], toolWidth: 
   const getLogLinesAtCommandCount = (commandCount: number): PlacedLines[] =>
     stepLogs
       .filter((stepLog) => stepLog.commandCount === commandCount)
-      .map((stepLog) => ({ phase: stepLog.phase, lines: formatStepLogLines(stepLog) }))
+      .map((stepLog) => ({ phase: stepLog.phase, lines: formatStepLogLines(stepLog, toolWidth) }))
 
   const commandLines = commands.flatMap((command, index) => [
     { phase: command.phase, lines: formatCommandLines(command, toolWidth) },

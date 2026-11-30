@@ -153,7 +153,7 @@ describe("tsinfra", () => {
     const masked = COLORS.dim("[MASKED]")
     expect(stdout.split(masked).length).toBe(stdout.split("[MASKED]").length)
     expect(stdout).toContain(`${COLORS.cyan("token=")}${masked}`)
-    expect(stdout).toContain(`${COLORS.yellowBright("- warning")}: the token is ${masked}`)
+    expect(stdout).toContain(`${COLORS.dim("(log)")} ${COLORS.yellowBright("warning:")} the token is ${masked}`)
   })
 
   it("should show a key in the value color, and a label, like an option's name or a set's missing, muted", async () => {
@@ -263,7 +263,7 @@ describe("tsinfra", () => {
         "  warning: unknown CPU architecture -> armv7l (h.facts.arch)",
         "    please report it at https://github.com/adamhl8/tsinfra/issues, so tsinfra can name it",
         "  · observed: (read) true",
-        "  - info: linux armv7l",
+        "  (log) info: linux armv7l",
         "",
         "facts   unchanged, 1 warning",
       ].join("\n"),

@@ -1126,8 +1126,8 @@ else await setUpIncus(h)
 
 - **`h.log.info(message)` and `h.log.warn(message)`** are the two kinds of log. A warning shows at the default level, and the summary counts it with the other warnings, like `unchanged, 1 warning`. An info shows from `-v`, with the steps that were already right, so an info added while debugging a script doesn't clutter the default output. A message isn't drift, so it never changes the exit code.
 - **It's synchronous,** because it runs nothing on the host, so it needs no `await`. It records the same thing in `plan` and `apply`.
-- **A log outside a step** shows on its own line, in script order with the steps around it, like `- warning: the old unit is still there`. A remark about the host as a whole goes at the top or the bottom of the host function.
-- **A log from a step's function** belongs to that step, because steps run one at a time, so the step that's running is the one that logged it. A fix logs only in `apply`, because `plan` never runs it, and a waiting step runs no functions. It shows under its step, as `warning: <text>` or `info: <text>`, at the same levels as a log outside a step, so a warning brings up a step that was already right.
+- **A log outside a step** shows on its own line, in script order with the steps around it, like `(log) warning: the old unit is still there`. A remark about the host as a whole goes at the top or the bottom of the host function.
+- **A log from a step's function** belongs to that step, because steps run one at a time, so the step that's running is the one that logged it. A fix logs only in `apply`, because `plan` never runs it, and a waiting step runs no functions. It shows under its step, as `(log) warning: <text>` or `(log) info: <text>`, at the same levels as a log outside a step, so a warning brings up a step that was already right.
 - **Each distinct log shows once under its step.** An `ensure` check runs before and after the fix in `apply`, so a check that logs the same thing both times shows it once, and one that logs something new after the fix shows that too. The summary counts a step's warning once, however many times it was logged.
 - **From `-vv`, every log shows among the step's commands,** where it was logged, duplicates included, so it's clear which pass logged what. At `-vvv`, each one sits under the heading of the phase that logged it (see [CLI](./cli.md#output)).
 - **A failed step keeps its logs.** The script wrote them, and they often explain the failure. The ones it logged before it failed show, and the ones after the failure never ran.
@@ -1147,13 +1147,13 @@ await h.ensure("Set the API key", {
 ```
 sonarr                                                    # default
   = unchanged: (ensure) Set the API key
-      warning: /etc/sonarr/env also sets API_KEY, and it wins
+      (log) warning: /etc/sonarr/env also sets API_KEY, and it wins
 
 sonarr                                                    # -vv
   = unchanged: (ensure) Set the API key
       commands:
         (read) $ grep -c '^API_KEY=' /etc/sonarr/env || true
-        warning: /etc/sonarr/env also sets API_KEY, and it wins
+        (log)  warning: /etc/sonarr/env also sets API_KEY, and it wins
         (read) $ grep -c '<ApiKey>' /var/lib/sonarr/config.xml || true
 ```
 

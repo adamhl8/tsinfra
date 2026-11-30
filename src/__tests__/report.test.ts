@@ -1810,7 +1810,7 @@ describe("renderHostBlock and renderSummary for a log between steps", () => {
     const hostRecord = await runNamedHost("a", logBetweenSteps, "plan")
 
     expect(renderRecord(hostRecord, "plan")).toBe(
-      ["a", "  - warning: the old unit is still there", "  ~ change: (ensure) Install Caddy"].join("\n"),
+      ["a", "  (log) warning: the old unit is still there", "  ~ change: (ensure) Install Caddy"].join("\n"),
     )
   })
 
@@ -1821,8 +1821,8 @@ describe("renderHostBlock and renderSummary for a log between steps", () => {
       [
         "a",
         "  · observed: (read) true",
-        "  - info: Debian 11, so the Incus setup is skipped",
-        "  - warning: the old unit is still there",
+        "  (log) info: Debian 11, so the Incus setup is skipped",
+        "  (log) warning: the old unit is still there",
         "  ~ change: (ensure) Install Caddy",
       ].join("\n"),
     )
@@ -1848,7 +1848,7 @@ describe("renderHostBlock and renderSummary for a log between steps", () => {
 
     expect([renderRecord(hostRecord, "plan"), renderRecord(hostRecord, "plan", 1)]).toStrictEqual([
       undefined,
-      ["a", "  - info: nothing to do here"].join("\n"),
+      ["a", "  (log) info: nothing to do here"].join("\n"),
     ])
   })
 
@@ -1860,7 +1860,7 @@ describe("renderHostBlock and renderSummary for a log between steps", () => {
       "plan",
     )
 
-    expect(hostBlock).toBe(["a", "  - warning: only this"].join("\n"))
+    expect(hostBlock).toBe(["a", "  (log) warning: only this"].join("\n"))
   })
 
   it("should line up a multi-line log's later lines under its first line's text", async () => {
@@ -1871,7 +1871,7 @@ describe("renderHostBlock and renderSummary for a log between steps", () => {
       "plan",
     )
 
-    expect(hostBlock).toBe(["a", "  - warning: the first line", "             the second line"].join("\n"))
+    expect(hostBlock).toBe(["a", "  (log) warning: the first line", "                 the second line"].join("\n"))
   })
 })
 
@@ -1898,7 +1898,7 @@ describe("renderHostBlock and renderSummary for a step's logs", () => {
       })
     }, "plan")
 
-    expect(hostBlock).toBe(["a", "  = unchanged: (ensure) Check it", "      warning: looks off"].join("\n"))
+    expect(hostBlock).toBe(["a", "  = unchanged: (ensure) Check it", "      (log) warning: looks off"].join("\n"))
   })
 
   it("should show a step's info only from level 1", async () => {
@@ -1919,7 +1919,7 @@ describe("renderHostBlock and renderSummary for a step's logs", () => {
 
     expect([renderRecord(hostRecord, "plan"), renderRecord(hostRecord, "plan", 1)]).toStrictEqual([
       undefined,
-      ["a", "  = unchanged: (ensure) Check it", "      info: all good"].join("\n"),
+      ["a", "  = unchanged: (ensure) Check it", "      (log) info: all good"].join("\n"),
     ])
   })
 
@@ -1934,7 +1934,9 @@ describe("renderHostBlock and renderSummary for a step's logs", () => {
     )
 
     expect([renderRecord(hostRecord, "apply", 1), renderRecordsSummary([hostRecord], "apply")]).toStrictEqual([
-      ["a", "  ~ change: (ensure) Make marker", "      info: checked", "      warning: found it"].join("\n"),
+      ["a", "  ~ change: (ensure) Make marker", "      (log) info: checked", "      (log) warning: found it"].join(
+        "\n",
+      ),
       "a   1 change, 1 warning",
     ])
   })
@@ -1957,7 +1959,7 @@ describe("renderHostBlock and renderSummary for a step's logs", () => {
         "  ~ change: (ensure) Start it",
         "      got:  inactive",
         "      want: active",
-        "      warning: it was stopped",
+        "      (log) warning: it was stopped",
       ].join("\n"),
     )
   })
@@ -1979,7 +1981,7 @@ describe("renderHostBlock and renderSummary for a step's logs", () => {
         "a",
         "  ! failed: (ensure) Make it",
         "      failed to run the fix -> exited with code 1",
-        "        warning: about to fail",
+        "        (log) warning: about to fail",
       ].join("\n"),
     )
   })
@@ -1997,8 +1999,8 @@ describe("renderHostBlock and renderSummary for a step's logs", () => {
     }, "plan")
 
     expect(hostBlock?.split("\n").slice(2)).toStrictEqual([
-      "      warning: the first line",
-      "               the second line",
+      "      (log) warning: the first line",
+      "                     the second line",
     ])
   })
 
@@ -2055,13 +2057,13 @@ describe("renderHostBlock and renderSummary for a step's logs among its commands
       "a",
       "  ~ change: (ensure) Make marker",
       "      commands:",
-      "        info: checked",
+      "        (log)     info: checked",
       `        (inspect) $ test -e '${markerPath}'`,
-      "        info: making it",
+      "        (log)     info: making it",
       `        (exec)    $ touch '${markerPath}'`,
-      "        info: checked",
+      "        (log)     info: checked",
       `        (inspect) $ test -e '${markerPath}'`,
-      "        warning: found it",
+      "        (log)     warning: found it",
     ])
   })
 
@@ -2075,15 +2077,15 @@ describe("renderHostBlock and renderSummary for a step's logs among its commands
       "  ~ change: (ensure) Make marker",
       "      commands:",
       "        before:",
-      "          info: checked",
+      "          (log)     info: checked",
       `          (inspect) $ test -e '${markerPath}'`,
       "        fix:",
-      "          info: making it",
+      "          (log)     info: making it",
       `          (exec)    $ touch '${markerPath}'`,
       "        after:",
-      "          info: checked",
+      "          (log)     info: checked",
       `          (inspect) $ test -e '${markerPath}'`,
-      "          warning: found it",
+      "          (log)     warning: found it",
     ])
   })
 
@@ -2108,7 +2110,7 @@ describe("renderHostBlock and renderSummary for a step's logs among its commands
     expect(renderRecord(hostSession.hostRecord, "apply", 2)?.split("\n").slice(2)).toStrictEqual([
       "      commands:",
       "        (exec) $ true",
-      "        info: restarted",
+      "        (log)  info: restarted",
     ])
   })
 
@@ -2130,8 +2132,8 @@ describe("renderHostBlock and renderSummary for a step's logs among its commands
       "a",
       "  > always: (run) Say hi",
       "      commands:",
-      "        warning: the first line",
-      "                 the second line",
+      "        (log) warning: the first line",
+      "                       the second line",
     ])
   })
 })

@@ -9,14 +9,13 @@ const LOG_KIND_STYLES: Record<LogKind, Style> = {
 }
 
 /**
- * Formats a host log's label as `- ` and `word` in its kind's color, then an unstyled colon, like `- warning:`. Uses
- * one symbol for both kinds, because a symbol stands for one kind of line, and the word names the log's kind.
+ * Formats the tag before a log, like `(log)`, muted in parentheses like a command's tool, because it says where the
+ * line came from the way a tool says where a command came from.
  */
-export const hostLogLabelElement = (logKind: LogKind, word: string): string =>
-  `${LOG_KIND_STYLES[logKind](`- ${word}`)}:`
+export const logTagElement = (word: string): string => styleMuted(`(${word})`)
 
-/** Formats a step log's label and its colon in its kind's color, like a step warning's `warning:`. */
-export const stepLogLabelElement = (logKind: LogKind, word: string): string => LOG_KIND_STYLES[logKind](`${word}:`)
+/** Formats a log's label and its colon in its kind's color, like `warning:`. */
+export const logLabelElement = (logKind: LogKind, word: string): string => LOG_KIND_STYLES[logKind](`${word}:`)
 
 /** Formats a line of a log's text in the terminal's own color, because it's the script's own words. */
 export const logTextElement = (line: string): string => stylePlain(line)
