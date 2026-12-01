@@ -39,7 +39,7 @@ export interface StepRecord {
   comparisons: StepComparisons
   /** The names of the needed steps this step waited on. */
   waitingOn: string[]
-  /** What the step found that worked but needs a look, each distinct one once, in the order it was found. */
+  /** What the step found that worked but needs a look, each time it found it, in order. */
   warnings: StepWarningRecord[]
 }
 

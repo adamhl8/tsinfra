@@ -5,7 +5,6 @@ import type { HostRecord, HostWarningRecord } from "#core/recorder/records/host.
 import type { Transport } from "#core/transport.ts"
 import type { CommandRecorder, RecordOutput, Shell } from "#core/transport/shell.ts"
 import { createShell } from "#core/transport/shell.ts"
-import { pushDistinct } from "#core/utils.ts"
 
 /** Records a host's preparation, before its script runs: the commands preparation runs, its warnings, and its failure. */
 export interface PreparationRecorder extends HostWarningRecorder {
@@ -48,7 +47,7 @@ export const createPreparationRecorder = (
   const getShell = (transport: Transport) => createShell(transport, { commandRecorder })
 
   const recordWarning = (warning: HostWarningRecord) => {
-    pushDistinct(hostRecord.warnings, warning)
+    hostRecord.warnings.push(warning)
   }
 
   // Record it as the host's first failure, because nothing else runs on the host before preparation finishes.

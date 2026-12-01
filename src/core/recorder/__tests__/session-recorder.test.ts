@@ -224,13 +224,9 @@ describe("SessionRecorder masking", () => {
     })
   })
 
-  it("should mask a warning, and keep one warning for two that mask the same", () => {
-    const { hostRecord, sessionRecorder } = startStepWithShells({
-      ...NO_SHELL_OPTIONS,
-      secretEnv: { TOKEN: SECRET, OTHER_TOKEN: "other-secret" },
-    })
+  it("should mask a warning", () => {
+    const { hostRecord, sessionRecorder } = startStepWithShells({ ...NO_SHELL_OPTIONS, secretEnv: { TOKEN: SECRET } })
     sessionRecorder.recordWarning({ kind: "missingTarget", target: `/srv/${SECRET}` })
-    sessionRecorder.recordWarning({ kind: "missingTarget", target: "/srv/other-secret" })
     sessionRecorder.recordWarning({ kind: "missingTarget", target: "/srv/plain" })
 
     expect(hostRecord.runningStep?.warnings).toStrictEqual([

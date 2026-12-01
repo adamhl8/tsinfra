@@ -31,7 +31,7 @@ export interface HostRecord {
    * failure's.
    */
   entries: HostEntryRecord[]
-  /** What tsinfra found about the whole host that worked but needs a look, from its preparation. */
+  /** What tsinfra found about the whole host that worked but needs a look, from its preparation, each time it found it. */
   warnings: HostWarningRecord[]
   /** The host's one failure, if it failed, and where it came from. */
   failure: HostFailureRecord | undefined

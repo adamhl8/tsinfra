@@ -120,7 +120,7 @@ describe("h.link in apply", () => {
     expect(await readlink(linkPath)).toBe(target)
   })
 
-  it("should make a link to a target that doesn't exist yet, and warn once", async () => {
+  it("should make a link to a target that doesn't exist yet, and record the warning before and after the fix", async () => {
     const { linkPath, target } = await createPaths()
     const hostSession = await createSession("apply")
 
@@ -129,7 +129,10 @@ describe("h.link in apply", () => {
     expect(await readlink(linkPath)).toBe(target)
     const [stepRecord] = getFinishedStepRecords(hostSession.hostRecord)
     expect(stepRecord?.comparisons.after).toBeDefined()
-    expect(stepRecord?.warnings).toStrictEqual([{ kind: "missingTarget", target }])
+    expect(stepRecord?.warnings).toStrictEqual([
+      { kind: "missingTarget", target },
+      { kind: "missingTarget", target },
+    ])
   })
 
   it("should update a link that points elsewhere", async () => {

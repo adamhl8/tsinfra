@@ -198,6 +198,28 @@ describe("renderHostBlock", () => {
     ])
   })
 
+  it("should show a warning about the host recorded twice once, and count it once", async () => {
+    const hostRecord = await runNamedHost(
+      "a",
+      async () => {
+        /* empty */
+      },
+      "plan",
+    )
+    const warning = { kind: "unknownFact", fact: "platform", value: "FreeBSD" } as const
+    hostRecord.warnings.push(warning, { ...warning })
+
+    expect([renderRecord(hostRecord, "plan"), renderRecordsSummary([hostRecord], "plan")]).toStrictEqual([
+      [
+        "a",
+        "  warning: unknown platform -> FreeBSD (h.facts.platform)",
+        "    please report it at https://github.com/adamhl8/tsinfra/issues, so tsinfra can name it",
+        "  empty script",
+      ].join("\n"),
+      "a   unchanged, 1 warning",
+    ])
+  })
+
   it("should show a failure thrown before any step, not an empty script", async () => {
     expect(await formatBlock(throwBoom, "plan")).toBe(
       "a\n  ! failed: (host fn)\n      boom\n        thrown in the host function, outside any step",
@@ -1226,6 +1248,56 @@ describe("renderHostBlock for a file step", () => {
         `      warning: nothing exists at target -> ${target}`,
       ].join("\n"),
     )
+  })
+
+  it("should show a warning a link found before and after its fix once, and count it once", async () => {
+    const directory = await makeTempDir()
+    const linkPath = path.join(directory, "link")
+    const target = path.join(directory, "target")
+    const hostRecord = await runNamedHost(
+      "a",
+      async (h) => {
+        await h.link(linkPath, target)
+      },
+      "apply",
+    )
+
+    expect([renderRecord(hostRecord, "apply"), renderRecordsSummary([hostRecord], "apply")]).toStrictEqual([
+      [
+        "a",
+        `  ~ change: (link) ${linkPath}`,
+        `      target: new link to ${target}`,
+        `      warning: nothing exists at target -> ${target}`,
+      ].join("\n"),
+      "a   1 change, 1 warning",
+    ])
+  })
+
+  it("should show each distinct step warning once, in the order it was found, and count each once", async () => {
+    const directory = await makeTempDir()
+    const linkPath = path.join(directory, "link")
+    const target = path.join(directory, "target")
+    const otherTarget = path.join(directory, "other")
+    const hostRecord = await runNamedHost(
+      "a",
+      async (h) => {
+        await h.link(linkPath, target)
+      },
+      "plan",
+    )
+    const [stepRecord] = getFinishedStepRecords(hostRecord)
+    stepRecord?.warnings.push({ kind: "missingTarget", target }, { kind: "missingTarget", target: otherTarget })
+
+    expect([renderRecord(hostRecord, "plan"), renderRecordsSummary([hostRecord], "plan")]).toStrictEqual([
+      [
+        "a",
+        `  ~ change: (link) ${linkPath}`,
+        `      target: new link to ${target}`,
+        `      warning: nothing exists at target -> ${target}`,
+        `      warning: nothing exists at target -> ${otherTarget}`,
+      ].join("\n"),
+      "Steps after a change were checked without that change, so apply may differ.\n\na   1 change, 2 warnings",
+    ])
   })
 
   it("should show a link's new target, with no warning when the target exists", async () => {

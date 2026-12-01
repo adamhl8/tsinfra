@@ -1,6 +1,6 @@
 import path from "node:path"
 
-import { isDeepEqual, isPlainObject } from "remeda"
+import { isPlainObject } from "remeda"
 import { err } from "ts-explicit-errors"
 
 import type { CommandOutput } from "#core/transport.ts"
@@ -28,12 +28,6 @@ export const describeType = (value: unknown): string => {
   const isClassInstance = typeof value === "object" && value !== null && !isPlainObject(value)
   if (isClassInstance) return value.constructor.name
   return typeof value
-}
-
-/** Pushes `value` onto `list` unless `list` already holds a deep-equal value. */
-export const pushDistinct = <T>(list: T[], value: T): void => {
-  const isInList = list.some((item) => isDeepEqual(item, value))
-  if (!isInList) list.push(value)
 }
 
 /** Describes a non-zero exit as an error, with the exit code and stderr in its message. */

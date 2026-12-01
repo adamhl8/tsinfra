@@ -21,7 +21,6 @@ import type { StepKind, StepStatus } from "#core/session/step.ts"
 import type { Transport } from "#core/transport.ts"
 import type { CommandRecorder, RecordOutput, Shell } from "#core/transport/shell.ts"
 import { createShell } from "#core/transport/shell.ts"
-import { pushDistinct } from "#core/utils.ts"
 
 /** What `converge` uses to record its phases, its comparisons, and what it waited on. */
 interface ConvergeRecorder {
@@ -168,10 +167,9 @@ export const createSessionRecorder = (
     if (hostRecord.runningStep) hostRecord.runningStep.options = { ...hostRecord.runningStep.options, ...options }
   }
 
-  // Compare the masked warning, because that's what the report shows.
   const recordWarning = (_warning: StepWarningRecord) => {
     const warning = mask(_warning)
-    if (hostRecord.runningStep) pushDistinct(hostRecord.runningStep.warnings, warning)
+    if (hostRecord.runningStep) hostRecord.runningStep.warnings.push(warning)
   }
 
   const getStepShells = (shellOptions: ValidStepShellOptions): StepShells => {

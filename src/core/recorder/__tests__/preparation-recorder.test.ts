@@ -4,12 +4,15 @@ import { createPreparationRecorder } from "#core/recorder/preparation-recorder.t
 import { createHostRecord } from "#core/recorder/records/host.ts"
 
 describe("PreparationRecorder.recordWarning", () => {
-  it("should keep a host warning recorded twice once", () => {
+  it("should record a host warning each time it's found", () => {
     const hostRecord = createHostRecord("a", "@local")
     const preparationRecorder = createPreparationRecorder(hostRecord, { sudo: false })
     preparationRecorder.recordWarning({ kind: "unknownFact", fact: "arch", value: "armv7l" })
     preparationRecorder.recordWarning({ kind: "unknownFact", fact: "arch", value: "armv7l" })
 
-    expect(hostRecord.warnings).toStrictEqual([{ kind: "unknownFact", fact: "arch", value: "armv7l" }])
+    expect(hostRecord.warnings).toStrictEqual([
+      { kind: "unknownFact", fact: "arch", value: "armv7l" },
+      { kind: "unknownFact", fact: "arch", value: "armv7l" },
+    ])
   })
 })

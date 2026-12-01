@@ -73,9 +73,47 @@ await h.ensure("Start the exporter", {
 - **`timeout` is required,** because nothing else ends a wait no one is watching.
 - **Time running out fails the step the normal way,** with "the host's state still differs after the fix" and the last check's `got:` and `want:`. That says more than a timeout error.
 - **`plan` never waits,** because it never runs a fix. It runs the check once, as it does today.
-- **The record keeps only the last check's commands,** with how many times the step checked and for how long. A 90-second wait at the default interval checks about 45 times, and 45 copies of the check's commands would bury the fix's. The report shows the count and the time as a detail note under the step, like `checked 45 times over 1m30s`. Whether an earlier check's step logs go with its commands is open, because a step log otherwise keeps every copy (see [Logs](./steps.md#logs)).
+- **The record keeps every check, and the report collapses repeats** (see [The record](#the-record) below).
 - **A wait shows no prompt and takes no Enter,** because no one has been told to do anything. A step whose wait needs a person takes [`manual`](#manual-steps).
 - **It lives on the step, not in a helper the fix calls,** so the comparison after the fix stays the one the step reports. A fix that waits on its own repeats the check and words its own timeout error. A helper still has a place between a fix's own commands (see [Waiting inside a fix](#waiting-inside-a-fix)).
+
+#### The record
+
+A check after the fix happens many times now, so each one becomes a unit of the record, with its own entries and comparison. The report compares each check with the one before it. That needs a record shaped by what each kind of step does, which comes first, before any polling:
+
+```ts
+interface CheckRecord {
+  entries: StepEntryRecord[] // its commands and step logs, in order
+  comparison: Comparison
+}
+
+// The steps that converge: file, link, dir, ensure.
+interface ConvergeStepRecord extends StepRecordBase {
+  kind: ConvergeStepKind
+  before: CheckRecord | undefined // unset for a step that waited on `needs`
+  fix: StepEntryRecord[] | undefined // unset when it was in sync, and in `plan`
+  after: CheckRecord[] // one per check after the fix, in order
+}
+
+// The steps that don't: run, read, inspect.
+interface EntriesStepRecord extends StepRecordBase {
+  kind: Exclude<StepKind, ConvergeStepKind>
+  entries: StepEntryRecord[]
+}
+
+// `name`, `kind`, `options`, `waitingOn`, and `warnings` stay on `StepRecordBase`.
+type StepRecord = ConvergeStepRecord | EntriesStepRecord
+```
+
+- **The kinds come from the step kind lists in `core/session/step.ts`.** `ConvergeStepKind` is a new list there beside `PATH_STEP_KINDS`. It's the same set as `NEEDABLE_STEP_KINDS` in `handlers/options/step.ts`, for the same reason, because a step can be needed only when it reads the host, so `NeedableStepKind` can derive from it. `run` is a change step that doesn't converge, so `ChangeStepKind` doesn't fit.
+- **`createStepRecord` builds the shape from the step's kind.**
+- **Where an entry sits says its phase,** so `phase` goes from `CommandRecord` and `StepLogRecord`, and `comparisons` goes from the step, because each `CheckRecord` holds its own.
+- **The session recorder opens a slot for each part:** the check before the fix, the fix, and each check after it, in place of `startPhase`. `recordCommand` and `recordLog` push into the open slot, and `recordComparison` sets the open check's comparison.
+- **`getStepCommands` flattens either shape,** so the failure hints and the commands detail barely change. The report's step logs walk the phases in order, the step failure reads the slot it wants in place of filtering by `phase`, and the `-vvv` phase headings come from the structure.
+- **The report collapses a run of matching checks.** The builder compares each check after the fix with the one before it, with `isDeepEqual`, leaving out durations, on the masked record. Commands, their output and exit codes, step logs, and the comparison all count, so a check whose output or log changed is kept whole, and `-vv` shows each change the check went through, like `not loaded`, then `spawn scheduled`, then `running`. A run of matching checks becomes one detail, like `same as the check before, 29 more times`, with the checks on either side of it in full.
+- **The builder derives the note** `checked 45 times over 1m30s` from the checks and their times, like every note.
+- **Every check stays in the record,** so the [diagnostic logs](#diagnostic-logs) can show them all. A check with a large output, polled through a long manual wait, keeps every copy in memory, which is fine at these sizes.
+- **Only the checks after the fix are a list.** Nothing repeats the check before the fix or the fix itself. [Retries on a fix](#maybe-later) would be a helper inside the fix, so it doesn't need a list either.
 
 ### Manual steps
 
@@ -120,9 +158,9 @@ A script that passes neither, a fix or `manual` on an `ensure`, or a command or 
 **On an `ensure`,** the check decides when to ask:
 
 - **The instructions show only when the check after the fix doesn't match.** The check after the fix runs as it does today, and the step asks when it still differs. A step with no fix asks when the check before it doesn't match, because nothing ran to check after. A step that's right, or whose fix takes effect straight away, never asks.
-- **`verify: true` waits for Enter,** then checks once.
+- **`verify: true` checks each time you press Enter.** Each is a check after the fix, which the report collapses the same way as a poll's.
 - **`verify: { timeout, interval }` polls,** and moves on as soon as the check matches, without you going back to the terminal, the way `gh auth login` and `tailscale up` wait for a login in the browser. It suits work done outside the terminal, like a macOS prompt or a System Settings toggle.
-- **Enter ends the wait either way.** It checks once more. A match moves on, and a mismatch fails the step with `got:` and `want:`, so you never sit out the whole `timeout`.
+- **Enter never fails the step,** in either form. It checks right away. A match moves on, and a mismatch shows what the check found and keeps waiting, so pressing Enter before a change lands costs nothing. Ctrl-D gives up on the host, and Ctrl-C cancels the run. Only a polling wait's `timeout` fails the step.
 - **`verify: false` with `manual` is refused,** because the instructions show only when the check after the fix doesn't match, and `verify: false` has no check after the fix.
 - **A fix a person finishes stays one `ensure`,** like `fileHandlers`, where the fix sends the requests and the check matches only once you approve them. Two steps with the same check would show two drifts in `plan` for one change.
 - **When the fix alone makes the check match, the person's part is a follow-up,** a `run` with `manual` after the `ensure`. After `chsh`, a check like `dscl . -read ~ UserShell` matches straight away, so logging out is a run that follows the step.
@@ -132,12 +170,14 @@ A script that passes neither, a fix or `manual` on an `ensure`, or a command or 
 
 - **The command moves into the options as `command`,** a breaking change to every `h.run` call. A command can't stay positional once it's optional, because an optional argument can't come before the options. An overload would give the second argument two meanings. `command` is what a run takes today, a command or a function given `exec`.
 - **A run with `manual` asks every time it triggers,** after its command if it has one, and Enter means done. It has no check, so it has no `timeout`.
-- **It keeps every run rule.** It opens its change before it asks, so Ctrl-D leaves the change open and the next `apply` asks again (see [When an apply doesn't finish](./steps.md#when-an-apply-doesnt-finish)). `after: "always"` is an unconditional pause, for a script that really wants one. It can't be needed.
+- **It keeps every run rule** (see [When an apply doesn't finish](./steps.md#when-an-apply-doesnt-finish)). It's listed on the open changes it follows only once you press Enter, like a run whose command succeeds. So Ctrl-D, Ctrl-C, or a missing TTY leaves it unlisted, and the next `apply` asks again, as `ranFromOpenChanges`, until you confirm. Its own change opens right before its work, the command, or the prompt when it has no command, so a run that follows it still triggers. `after: "always"` is an unconditional pause, for a script that really wants one. It can't be needed.
 
 **In the report,** `manual` isn't a status:
 
 - **`StepRecord.manual` holds the instructions,** recorded when the step asks a person. In `apply`, that's when the instructions show. In `plan`, it's when the step would change and has `manual`, whether or not it has a fix, because `plan` can't tell whether the fix alone would do it, so every step that might need you shows before `apply`. The step records it before it asks, so a failure or Ctrl-D keeps it.
-- **The report shows `manual`** in place of the status's symbol and label, with the instructions under the step. The status, its reason, drift, and the summary's counts stay as they are, so a run that only open changes triggered still shows why. A step with `manual` that's in sync is still `unchanged`. The symbol is open, because `!` is `failed`'s.
+- **The report shows `manual`** in place of the status's symbol and label, with the instructions under the step. The status, its reason, and drift stay as they are, so a run that only open changes triggered still shows why. A step with `manual` that's in sync is still `unchanged`. It shows as `* manual` in magenta, the one color no status has, so a step that needs you stands out from the yellow changes around it. `*` is the usual mark for something a person should look at, and `@` would read like a target, like `@local`. `manual` isn't a status, so it gets its own symbol and style beside `STATUS_SYMBOLS` and `STATUS_COLORS`.
+- **A step that asks shows at the default level,** whatever its status. A `ranAlways` step otherwise shows only from `-v`, but one that stops for you is always news. Showing it doesn't make it drift.
+- **The summary counts it among the changes, and beside them,** like `3 changes (1 manual)`, so a run that needs you is clear without reading every line.
 - **A step that asked is a change.** It returns `changed: true`, and `after` and `needs` treat it like a change. In `plan` it's drift, the same as the status it has.
 
 **The terminal:**
@@ -368,7 +408,7 @@ A `waitFor` change tool would poll a function until it returns `true` or the tim
 
 - **It takes the same [`WaitOptions`](#waiting-for-a-fix-to-take-effect) as a `verify` wait,** and runs the same loop, which the `verify` wait builds first.
 - **It's a change tool only,** because a check runs in `plan` too, and a wait there slows every `plan`.
-- **Open:** whether it throws when time runs out or returns `false`, so the check after the fix fails the step with what it found, the way the recipe stops waiting without throwing. Whether its polls collapse in the record like a `verify` wait's.
+- **Open:** whether it throws when time runs out or returns `false`, so the check after the fix fails the step with what it found, the way the recipe stops waiting without throwing. Whether its polls are recorded as checks the report collapses, like a `verify` wait's.
 - **[Retries on a fix](#maybe-later) is a different case,** a fix that fails now and then.
 
 ### Update warnings

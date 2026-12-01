@@ -1,3 +1,5 @@
+import { isDeepEqual, uniqueWith } from "remeda"
+
 import type { FailureHint } from "#core/recorder/failure-hints.ts"
 import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { FinishedStepRecord, StepRecord } from "#core/recorder/records/step.ts"
@@ -22,9 +24,9 @@ const SHOWS_CHANGE_DETAILS: Record<ComparisonValues["kind"], boolean> = {
   link: true,
 }
 
-/** Returns a step's warnings, which show after what it found. */
+/** Returns a step's warnings, which show after what it found, each distinct one once, in the order it was found. */
 const toStepWarningDetails = (stepRecord: StepRecord): Detail[] =>
-  stepRecord.warnings.map((stepWarning) => ({ kind: "stepWarning", stepWarning, from: 0 }))
+  uniqueWith(stepRecord.warnings, isDeepEqual).map((stepWarning) => ({ kind: "stepWarning", stepWarning, from: 0 }))
 
 /** Returns a failure's hints, which show last under its error. */
 export const toHintDetails = (hints: FailureHint[]): Detail[] => hints.map((hint) => ({ kind: "hint", hint, from: 0 }))

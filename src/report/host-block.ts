@@ -1,3 +1,5 @@
+import { isDeepEqual, uniqueWith } from "remeda"
+
 import type { FailureHint } from "#core/recorder/failure-hints.ts"
 import type { HostRecord, HostWarningRecord } from "#core/recorder/records/host.ts"
 import type { UnownedFailureRecord } from "#core/recorder/records/host/failure.ts"
@@ -207,13 +209,15 @@ export type CommandOutputDetail =
   | { kind: "failed"; error: Error }
 
 /**
- * Returns a host's block, with every piece at every level, each with the level it shows from: the host's warnings and
- * note, an entry per finished step, then the host's failure, if it failed.
+ * Returns a host's block, with every piece at every level, each with the level it shows from: the host's warnings, each
+ * distinct one once, its note, an entry per finished step, then the host's failure, if it failed.
  */
 export const toHostBlock = (hostRecord: HostRecord, mode: Mode): HostBlock => {
   const { name } = hostRecord
   // Show every warning at every level, because the script may rely on what it's about.
-  const warnings = hostRecord.warnings.map((warning): HostWarning => ({ ...warning, from: 0 }))
+  const distinctWarnings = uniqueWith(hostRecord.warnings, isDeepEqual)
+  // oxlint-disable-next-line oxc/no-map-spread - the warnings are the record's, so its fix's `Object.assign` would change the record
+  const warnings = distinctWarnings.map((warning): HostWarning => ({ ...warning, from: 0 }))
   const note = toHostNote(hostRecord)
   const entries = toHostBlockEntries(hostRecord, mode)
   return { name, warnings, note, entries }
