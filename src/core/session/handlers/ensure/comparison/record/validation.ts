@@ -14,7 +14,7 @@ interface RecordValueProblem {
 const RECORD_VALUE_TYPES = "a string, a number, a boolean, null, an array, a Set, or a plain object"
 const SET_ITEM_TYPES = "a Set of strings, numbers, booleans, or null"
 
-// Refuse `NaN` through ArkType's `number`, as a top-level `want` does.
+// Refuse `NaN` and `Infinity` through ArkType's `number`, which allows neither.
 const recordPrimitiveSchema = type("string | number | boolean | null")
 
 /** Returns the problem with a `Set` that holds anything but primitives, or nothing when it holds only those. */
@@ -37,13 +37,9 @@ const toEntries = (value: unknown): [PropertyKey, unknown][] | undefined => {
 
 /**
  * Returns the first problem with `value` as a record value, or nothing when it has none. Walks lists and records by
- * hand, because ArkType 2.2.10 lets bad items through a recursive union of arrays and index signatures. Refuses a list
- * or a record that holds one of `ancestors`, because masking it and showing it would never end. A value that appears
- * twice without holding itself is fine.
- *
- * Revisit this walk once ArkType validates that union, and resolves `Record<string, value>` inside `value`'s own
- * definition. The walk can then become a recursive scope, with a narrow left only for a `Set`'s items and for a value
- * that holds itself, because ArkType checks neither.
+ * hand, because an ArkType recursive scope reports a bad item against every branch of its union, and accepts a value
+ * that holds itself. Refuses a list or a record that holds one of `ancestors`, because masking it and showing it would
+ * never end. A value that appears twice without holding itself is fine.
  */
 export const findRecordValueProblem = (
   value: unknown,

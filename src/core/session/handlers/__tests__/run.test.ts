@@ -191,12 +191,12 @@ describe("h.run with invalid input", () => {
     {
       description: "has an after that holds something other than step results",
       options: { after: [undefined] },
-      message: "after[0] must be an object (was undefined)",
+      message: "after[0] must be an object",
     },
     {
       description: "follows a step that can't change the host",
       options: { after: [{ name: "uname -m", kind: "read", changed: false }] },
-      message: 'after[0].kind must be "dir", "ensure", "file", "link" or "run" (was "read")',
+      message: 'after[0].kind must be "dir", "ensure", "file", "link" or "run"',
     },
   ])("should fail a run that $description", async (testCase) => {
     const { options, message } = testCase
@@ -211,7 +211,7 @@ describe("h.run with invalid input", () => {
     const { host: h } = await createSession("plan")
 
     expect(await runOrMessage(h, castInvalid(1), { after: "always" })).toBe(
-      "failed to validate the command given to 'run' -> must be a string or an object (was a number)",
+      "failed to validate the command given to 'run' -> must be a string or an object",
     )
   })
 })

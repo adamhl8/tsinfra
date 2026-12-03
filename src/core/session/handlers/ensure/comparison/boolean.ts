@@ -3,8 +3,8 @@ import { type } from "arktype"
 import type { Comparison } from "#core/session/handlers/shared/converge.ts"
 
 /** A boolean `want`, which a command's exit status or a function's value must match. */
-export const booleanWantSchema = type("boolean")
-export type BooleanWant = typeof booleanWantSchema.infer
+export type BooleanWant = boolean
+export const booleanWantSchema = type.declare<BooleanWant>().type("boolean")
 
 /** What a boolean's fix gets. */
 export interface BooleanDifference {

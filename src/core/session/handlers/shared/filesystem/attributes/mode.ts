@@ -23,7 +23,7 @@ export type OctalMode =
   | `${OctalDigit}${OctalDigit}${OctalDigit}`
   | `${OctalDigit}${OctalDigit}${OctalDigit}${OctalDigit}`
 
-// Give `OCTAL_MODE_PATTERN` its type, because `regex` infers `[0-7]{3,4}` as any number.
+// Give `OCTAL_MODE_PATTERN` its type with `regex.as`, because `regex` can't infer `[0-7]{3,4}` and refuses the pattern.
 export const OCTAL_MODE_PATTERN = regex.as<OctalMode>("^[0-7]{3,4}$", "v")
 
 // Allow fewer than three digits, because GNU and busybox `stat` print mode `044` as `44`.
@@ -33,8 +33,8 @@ const STAT_MODE_PATTERN = /^[0-7]{1,4}$/v
 export const statModeSchema = type(STAT_MODE_PATTERN).pipe(parseOctalMode)
 
 // Allow `s` and `S` in an `x` slot for setuid and setgid, and `t` and `T` for the sticky bit, like `ls -l` prints them.
-// Leave off the `v` flag, because it requires escaping `-`, and `regex` can't infer a type from `String.raw`.
-export const SYMBOLIC_MODE_PATTERN = regex("^[r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-]$")
+// oxlint-disable-next-line unicorn/prefer-string-raw - `regex` infers no type from `String.raw`
+export const SYMBOLIC_MODE_PATTERN = regex("^[r\\-][w\\-][xsS\\-][r\\-][w\\-][xsS\\-][r\\-][w\\-][xtT\\-]$", "v")
 
 /** A mode the way `ls -l` prints it, like `"rw-r--r--"`: read, write, and execute for the owner, the group, and others. */
 export type SymbolicMode = typeof SYMBOLIC_MODE_PATTERN.infer

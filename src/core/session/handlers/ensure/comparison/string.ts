@@ -4,8 +4,8 @@ import type { Comparison } from "#core/session/handlers/shared/converge.ts"
 import { stripTrailingNewlines } from "#core/utils.ts"
 
 /** A string `want`, which a command's stdout or a function's value must match. */
-export const stringWantSchema = type("string")
-export type StringWant = typeof stringWantSchema.infer
+export type StringWant = string
+export const stringWantSchema = type.declare<StringWant>().type("string")
 
 /** What a string's fix gets. */
 export interface StringDifference {

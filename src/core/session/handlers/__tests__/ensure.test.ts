@@ -409,7 +409,7 @@ describe("h.ensure with a list want", () => {
     const result = await ensureOrMessage(h, { want: ["a"], check: () => castInvalid(["a", 1]), fix: "true" })
 
     expect(result).toBe(
-      "failed to compare the host with what the step wants -> failed to validate the value the check returned -> value[1] must be a string (was a number)",
+      "failed to compare the host with what the step wants -> failed to validate the value the check returned -> value[1] must be a string",
     )
   })
 })
@@ -1260,7 +1260,7 @@ describe("h.ensure with a record want", () => {
     })
 
     expect(result).toBe(
-      "failed to compare the host with what the step wants -> failed to validate the value the check returned -> value must be a plain object (was Map)",
+      "failed to compare the host with what the step wants -> failed to validate the value the check returned -> value must be a plain object",
     )
   })
 })
@@ -1510,7 +1510,7 @@ describe("h.ensure with invalid input", () => {
       description: "whose want is none of the kinds it can be",
       options: { want: 1, check: "true", fix: "true" },
       message:
-        "want must be a boolean, a string, an array of strings, a Set of strings, or an object (of strings, numbers, booleans, null, arrays, Sets, or nested objects) (was a number)",
+        "want must be a boolean, a string, an array of strings, a Set of strings, or an object (of strings, numbers, booleans, null, arrays, Sets, or nested objects)",
     },
     {
       description: "whose want is a Set with an item that isn't a string",
@@ -1520,18 +1520,18 @@ describe("h.ensure with invalid input", () => {
     {
       description: "whose want is a Map",
       options: { want: new Map([["a", "1"]]), check: "true", fix: "true" },
-      message: "want must be a plain object (was Map)",
+      message: "want must be a plain object",
     },
     {
       description: "whose want is a Promise, from a missing await",
       options: { want: Promise.resolve({ a: "1" }), check: "true", fix: "true" },
-      message: "want must be a plain object (was Promise)",
+      message: "want must be a plain object",
     },
     {
       description: "whose want is a function",
       options: { want: () => "a", check: "true", fix: "true" },
       message:
-        "want must be a boolean, a string, an array of strings, a Set of strings, or an object (of strings, numbers, booleans, null, arrays, Sets, or nested objects) (was Function(want))",
+        "want must be a boolean, a string, an array of strings, a Set of strings, or an object (of strings, numbers, booleans, null, arrays, Sets, or nested objects)",
     },
     {
       description: "whose want is a record with a Map in a nested record",
@@ -1561,6 +1561,11 @@ describe("h.ensure with invalid input", () => {
       message: "want.a.b must be a string, a number, a boolean, null, an array, a Set, or a plain object (was NaN)",
     },
     {
+      description: "whose want is a record with Infinity",
+      options: { want: { a: Number.POSITIVE_INFINITY }, check: "true", fix: "true" },
+      message: "want.a must be a string, a number, a boolean, null, an array, a Set, or a plain object (was Infinity)",
+    },
+    {
       description: "whose want is a record with a record in a nested set",
       options: { want: { a: new Set([{}]) }, check: "true", fix: "true" },
       message:
@@ -1585,7 +1590,7 @@ describe("h.ensure with invalid input", () => {
     {
       description: "whose want is a list with an item that isn't a string",
       options: { want: ["a", 1], check: "true", fix: "true" },
-      message: "want[1] must be a string (was a number)",
+      message: "want[1] must be a string",
     },
     {
       description: "whose fix is an empty command",
@@ -1595,7 +1600,7 @@ describe("h.ensure with invalid input", () => {
     {
       description: "whose needs holds something other than step results",
       options: { needs: [undefined], want: true, check: "true", fix: "true" },
-      message: "needs[0] must be an object (was undefined)",
+      message: "needs[0] must be an object",
     },
   ])("should fail a step $description", async (testCase) => {
     const { options, message } = testCase
@@ -1611,7 +1616,7 @@ describe("h.ensure with invalid input", () => {
     const prune = await h.run("Prune", "true", { after: "always" })
 
     expect(await ensureOrMessage(h, { needs: castInvalid([prune]), want: true, check: "true", fix: "true" })).toBe(
-      `failed to validate the options given to 'ensure' -> needs[0].kind must be "dir", "ensure", "file" or "link" (was "run")`,
+      `failed to validate the options given to 'ensure' -> needs[0].kind must be "dir", "ensure", "file" or "link"`,
     )
   })
 

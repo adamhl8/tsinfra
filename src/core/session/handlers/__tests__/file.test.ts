@@ -478,7 +478,7 @@ describe("h.file refusals", () => {
     const { host: h } = await createSession("plan")
 
     expect(await fileOrMessage(h, filePath, "a\n")).toBe(
-      `failed to validate the path given to 'file' -> must be an absolute path, starting with / or ~/ (was "${filePath}")`,
+      `failed to validate the path given to 'file' -> must be an absolute path, starting with / or ~/`,
     )
   })
 
@@ -486,7 +486,7 @@ describe("h.file refusals", () => {
     const { host: h } = await createSession("plan")
 
     expect(await fileOrMessage(h, "/etc/../app.conf", "a\n")).toBe(
-      `failed to validate the path given to 'file' -> must be a path without a '..' segment (was "/etc/../app.conf")`,
+      `failed to validate the path given to 'file' -> must be a path without a '..' segment`,
     )
   })
 
@@ -782,7 +782,7 @@ describe("h.file with sudo", () => {
     const { hostSession, readSudoCalls } = await createFakeSudoSession("apply")
 
     expect(await fileOrMessage(hostSession.host, filePath, "new\n", { sudo: castInvalid("yes") })).toBe(
-      `failed to validate the options given to 'file' -> sudo must be boolean (was "yes")`,
+      `failed to validate the options given to 'file' -> sudo must be boolean`,
     )
 
     expect(hostSession.hostRecord).toMatchObject({
@@ -825,7 +825,7 @@ describe("h.file with invalid input", () => {
     const { host: h } = await createSession("plan")
 
     expect(await fileOrMessage(h, "/tmp/x", "a\n", castInvalid(1))).toBe(
-      "failed to validate the options given to 'file' -> must be an object (was a number)",
+      "failed to validate the options given to 'file' -> must be an object",
     )
   })
 })
@@ -956,7 +956,7 @@ describe("handleFile", () => {
 
     expect(result).toBeInstanceOf(Error)
     expect(messageChain(castInvalid(result))).toBe(
-      "failed to validate the path given to 'file' -> must be an absolute path, starting with / or ~/ (was a number)",
+      "failed to validate the path given to 'file' -> must be an absolute path, starting with / or ~/",
     )
   })
 })

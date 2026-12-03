@@ -72,3 +72,7 @@ export const buildPrivateFileWriteScript = (
     `mv -f "$tmp" ${quotedFilePath}`,
   ].join("\n")
 }
+
+/** Returns an object's own keys, typed as the keys its type declares. */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion - `Object.keys` types the keys as `string`
+export const keys = <T extends object>(record: T) => Object.keys(record) as (keyof T & string)[]

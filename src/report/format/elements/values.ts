@@ -19,13 +19,11 @@ const EDGE_WHITESPACE = /^\s|\s$/v
 
 /**
  * Returns `value` as one line of JSON with no spacing, except that a `Set` shows as `Set` before its items, like `Set
- * ["fd","jq"]`, at any depth, because JSON has no set. Shows a number as `String` does, because JSON writes `Infinity`
- * as `null`. Keeps a record's own key order.
+ * ["fd","jq"]`, at any depth, because JSON has no set. Keeps a record's own key order.
  */
 const toOneLineJson = (value: Value): string => {
   if (isNestedSet(value)) return `Set ${toOneLineJson([...value])}`
   if (isNestedList(value)) return `[${value.map((item) => toOneLineJson(item)).join(",")}]`
-  if (typeof value === "number") return String(value)
   if (typeof value !== "object" || value === null) return JSON.stringify(value)
 
   const entryTexts = Object.entries(value).map(([key, item]) => `${JSON.stringify(key)}:${toOneLineJson(item)}`)

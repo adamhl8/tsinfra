@@ -1,6 +1,6 @@
 import { type } from "arktype"
 
-import type { IsRecordWant, SchemaWant } from "#core/session/handlers/ensure/want.ts"
+import type { IsRecordWant, Want } from "#core/session/handlers/ensure/want.ts"
 import type { ReadTools } from "#core/session/handlers/tools.ts"
 import { nonEmptyStringSchema } from "#core/session/step.ts"
 
@@ -15,5 +15,5 @@ export type CheckFunction<T> = (tools: ReadTools) => Promise<T>
 
 // Type the function as a `CheckFunction`, because only "is a function" can be validated at runtime.
 export const checkSchema = type
-  .declare<Check<SchemaWant>>()
-  .type(nonEmptyStringSchema.or(type("Function").as<CheckFunction<SchemaWant>>()))
+  .declare<Check<Want>>()
+  .type(nonEmptyStringSchema.or(type("Function").as<CheckFunction<Want>>()))

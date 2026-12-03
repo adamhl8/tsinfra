@@ -169,7 +169,7 @@ describe("env and secretEnv", () => {
     const { host: h } = await createSession()
 
     expect(await readOrMessage(h, "true", { secretEnv: { PORT: castInvalid(8080) } })).toBe(
-      "failed to validate the options given to 'read' -> secretEnv.PORT must be a string (was a number)",
+      "failed to validate the options given to 'read' -> secretEnv.PORT must be a string",
     )
   })
 
@@ -237,7 +237,7 @@ describe("maskOutput", () => {
     const { host: h } = await createSession()
 
     expect(await readOrMessage(h, "true", { maskOutput: castInvalid("yes") })).toBe(
-      `failed to validate the options given to 'read' -> maskOutput must be boolean (was "yes")`,
+      `failed to validate the options given to 'read' -> maskOutput must be boolean`,
     )
   })
 
@@ -252,7 +252,7 @@ describe("maskOutput", () => {
     )
 
     expect(getFailureMessage(hostSession)).toBe(
-      `failed to compare the host with what the step wants -> failed to validate the options given to 'read' -> maskOutput must be boolean (was "yes")`,
+      `failed to compare the host with what the step wants -> failed to validate the options given to 'read' -> maskOutput must be boolean`,
     )
   })
 })

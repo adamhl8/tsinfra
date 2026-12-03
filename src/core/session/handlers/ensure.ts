@@ -9,7 +9,7 @@ import { compareCheck, getWantKind } from "#core/session/handlers/ensure/compari
 import type { Fix } from "#core/session/handlers/ensure/fix.ts"
 import { fixSchema, toFixDifference } from "#core/session/handlers/ensure/fix.ts"
 import { getHostCheckDetails } from "#core/session/handlers/ensure/host-check-details.ts"
-import type { SchemaWant, WantOf } from "#core/session/handlers/ensure/want.ts"
+import type { Want, WantOf } from "#core/session/handlers/ensure/want.ts"
 import { tagWant, wantSchema } from "#core/session/handlers/ensure/want.ts"
 import type { EnvOptions } from "#core/session/handlers/options/command.ts"
 import type { HandlerOptions, NeedsOptions } from "#core/session/handlers/options/step.ts"
@@ -52,13 +52,18 @@ export interface EnsureOptions<T extends WantOf<T>> extends NeedsOptions, EnvOpt
 // Set the defaults in a pipe, because ArkType only allows a default on a required key.
 // Tag `want` with its kind in the same pipe, so later code switches on it instead of working the kind out again.
 const ensureOptionsSchema = type
-  .declare<HandlerOptions<EnsureOptions<SchemaWant>>>()
+  .declare<HandlerOptions<EnsureOptions<Want>>>()
   .type(needsOptionsSchema.merge({ want: wantSchema, check: checkSchema, fix: fixSchema, "verify?": "boolean" }))
   // Refuse a command check for a record `want` before it runs, because a command's output has no keys.
   .narrow(({ want, check }, ctx) => {
     const isCommandForRecord = typeof check === "string" && getWantKind(want) === "record"
-    if (isCommandForRecord)
-      return ctx.reject({ path: ["check"], expected: "a check function for a record want", actual: "a command" })
+    if (isCommandForRecord) {
+      return ctx.reject({
+        relativePath: ["check"],
+        expected: "a check function for a record want",
+        actual: "a command",
+      })
+    }
     return true
   })
   .pipe((options) => ({ verify: true, needs: NO_NEEDS, ...options, want: tagWant(options.want) }))

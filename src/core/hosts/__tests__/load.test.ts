@@ -58,9 +58,9 @@ describe("loadHosts", () => {
         `failed to load '${noDefault}' -> default must be an object (was missing)`,
         `failed to load '${notHost}' -> default.config must be an object (was missing)`,
         "default.fn must be a function (was missing)",
-        `failed to load '${invalidSudo}' -> default.config.sudo must be an object or boolean (was a string)`,
+        `failed to load '${invalidSudo}' -> default.config.sudo must be an object or boolean`,
         `failed to load '${emptySudoPassword}' -> default.config.sudo.password must be non-empty`,
-        `failed to load '${badName}' -> default.config.name must be a name of letters, digits, '.', '_', and '-', starting with a letter or a digit (was "my host")`,
+        `failed to load '${badName}' -> default.config.name must be a name of letters, digits, '.', '_', and '-', starting with a letter or a digit`,
       ].join("\n"),
     )
   })

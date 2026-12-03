@@ -4,7 +4,7 @@ import type { ListDifference, ListWant } from "#core/session/handlers/ensure/com
 import type { RecordDifference } from "#core/session/handlers/ensure/comparison/record/difference.ts"
 import type { SetDifference, SetWant } from "#core/session/handlers/ensure/comparison/set.ts"
 import type { StringDifference, StringWant } from "#core/session/handlers/ensure/comparison/string.ts"
-import type { IsRecordWant, SchemaWant, Want, WantOf } from "#core/session/handlers/ensure/want.ts"
+import type { IsRecordWant, Want, WantOf } from "#core/session/handlers/ensure/want.ts"
 import type { Change } from "#core/session/handlers/shared/change.ts"
 import { changeSchema } from "#core/session/handlers/shared/change.ts"
 
@@ -29,7 +29,7 @@ export type FixDifference<T extends WantOf<T>> = [T] extends [boolean]
 export type Fix<T extends WantOf<T>> = Change<[difference: FixDifference<T>]>
 
 // Validate a fix as a change, because both are a command or a function at runtime, and type it as a fix.
-export const fixSchema = changeSchema.as<Fix<SchemaWant>>()
+export const fixSchema = changeSchema.as<Fix<Want>>()
 
 /** Returns what a fix function gets from how the check compared: its kind's difference, which the comparison recorded. */
 export const toFixDifference = ({ values }: EnsureComparison): FixDifference<Want> => {

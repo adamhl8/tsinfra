@@ -38,7 +38,9 @@ export const toLoadedHost = (validHostDefinition: ValidHostDefinition): LoadedHo
 const loadHostScript = async (file: string): Promise<Result<LoadedHostScript>> => {
   const displayedFile = toDisplayedFile(file)
 
-  const hostModule = await attempt(async (): Promise<unknown> => import(file))
+  // Copy the module's exports, because ArkType writes the validated `default` back into the object, and a module's
+  // exports are read-only.
+  const hostModule = await attempt(async () => import(file).then((module: object) => ({ ...module })))
   if (isErr(hostModule)) return err(`failed to load '${displayedFile}'`, hostModule)
 
   const validModule = hostModuleSchema(hostModule)

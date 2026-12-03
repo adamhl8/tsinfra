@@ -1,10 +1,10 @@
 import { type } from "arktype"
-import { keys } from "remeda"
 import type { ConditionalKeys } from "type-fest"
 
 import type { EnsureComparisonValues } from "#core/session/handlers/ensure/comparison.ts"
 import type { FileComparisonValues } from "#core/session/handlers/file/comparison.ts"
 import type { LinkComparisonValues } from "#core/session/handlers/link/comparison.ts"
+import { keys } from "#core/utils.ts"
 
 /** What core knows about each kind of step, by what it can do to the host, then by how it works. */
 type StepGroups = Record<StepAccess, Partial<Record<StepMethod, StepCell>>>

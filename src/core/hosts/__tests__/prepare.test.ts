@@ -123,8 +123,8 @@ describe("initializeHosts and finishHosts with saved state", () => {
 
     const { hostRecord } = await prepareOne(loadedHost)
 
-    expect(messageChain(getPreparationFailure(hostRecord))).toStartWith(
-      `the saved state in '${savedStatePath}' isn't saved state tsinfra wrote -> must be a JSON string (SyntaxError: `,
+    expect(messageChain(getPreparationFailure(hostRecord))).toBe(
+      `the saved state in '${savedStatePath}' isn't saved state tsinfra wrote -> must be a JSON string`,
     )
   })
 })

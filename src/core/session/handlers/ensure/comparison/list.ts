@@ -4,9 +4,10 @@ import { isDeepEqual } from "remeda"
 import type { Comparison } from "#core/session/handlers/shared/converge.ts"
 import { splitNonEmptyLines } from "#utils.ts"
 
+type ListItems = string[]
+
 /** A list `want`, which a command's lines or a function's array must match in order. */
-export const listWantSchema = type("string[]")
-type ListItems = typeof listWantSchema.infer
+export const listWantSchema = type.declare<ListItems>().type("string[]")
 
 /** A list `want` as a script passes it, readonly so a constant or `as const` works, which the schema can't express. */
 export type ListWant = Readonly<ListItems>

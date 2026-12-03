@@ -38,17 +38,6 @@ type RecordValueOf<V> = V extends (...args: never) => unknown
         ? RecordWantOf<V>
         : never
 
-/**
- * A record `want` as its schema types it, with mutable lists, which a `RecordWant` takes. Type the schemas with it,
- * because ArkType 2.2.10's inference never ends on a recursive readonly array. Once ArkType infers one, type the
- * schemas with `RecordWant` and `Want`, and delete this and `SchemaWant`.
- */
-export interface SchemaRecordWant {
-  [key: string]: SchemaRecordValue
-}
-
-type SchemaRecordValue = RecordPrimitive | SchemaRecordValue[] | ReadonlySet<RecordPrimitive> | SchemaRecordWant
-
 /** A record `want`, a plain object of string keys and `RecordValue`s, which a function's object must match by key. */
 export const recordWantSchema = type("object")
   .narrow((record, ctx) => {
@@ -57,9 +46,9 @@ export const recordWantSchema = type("object")
 
     const problem = findRecordValueProblem(record)
     if (!problem) return true
-    return ctx.reject({ path: [...ctx.path, ...problem.path], expected: problem.expected, actual: problem.actual })
+    return ctx.reject({ relativePath: problem.path, expected: problem.expected, actual: problem.actual })
   })
-  .as<SchemaRecordWant>()
+  .as<RecordWant>()
 
 /** A record the check gave and the one it wanted, and their difference, which the fix and the report both read. */
 export interface RecordComparisonValues extends RecordDifference {

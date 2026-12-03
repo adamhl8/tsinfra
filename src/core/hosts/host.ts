@@ -1,4 +1,3 @@
-import { regex } from "arkregex"
 import { type } from "arktype"
 
 import type { Host } from "#core/session.ts"
@@ -44,8 +43,9 @@ export interface HostOptions {
 export type HostSudo = boolean | { password: string }
 
 // Keep the name to characters a file name and the command line both take, because the saved state file is named by it.
-// Leave out the `v` flag, because it needs `-` escaped, and `regex` can't infer the type from `String.raw`.
-const hostNameSchema = type(regex("^[A-Za-z0-9][A-Za-z0-9._-]*$")).describe(
+const HOST_NAME_PATTERN = /^[0-9A-Za-z][\w\-.]*$/v
+
+const hostNameSchema = type(HOST_NAME_PATTERN).describe(
   "a name of letters, digits, '.', '_', and '-', starting with a letter or a digit",
 )
 

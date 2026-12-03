@@ -34,7 +34,7 @@ describe("h.read", () => {
     const { host: h } = await createSession()
 
     expect(await readOrMessage(h, castInvalid(1))).toBe(
-      "failed to validate the command given to 'read' -> must be a string (was a number)",
+      "failed to validate the command given to 'read' -> must be a string",
     )
   })
 
@@ -93,7 +93,7 @@ describe("h.read with input", () => {
     const { host: h } = await createSession()
 
     expect(await readOrMessage(h, "cat", { input: castInvalid(5) })).toBe(
-      "failed to validate the options given to 'read' -> input must be a string, bytes, or a Blob (was 5)",
+      "failed to validate the options given to 'read' -> input must be a string, bytes, or a Blob",
     )
   })
 })

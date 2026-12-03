@@ -647,7 +647,7 @@ describe("h.link with invalid input", () => {
     const { host: h } = await createSession("plan")
 
     expect(await linkOrMessage(h, linkPath, "/target")).toBe(
-      `failed to validate the path given to 'link' -> must be an absolute path, starting with / or ~/ (was "${linkPath}")`,
+      `failed to validate the path given to 'link' -> must be an absolute path, starting with / or ~/`,
     )
   })
 
@@ -663,7 +663,7 @@ describe("h.link with invalid input", () => {
     const { host: h } = await createSession("plan")
 
     expect(await linkOrMessage(h, "/tmp/link", "/etc/../target")).toBe(
-      `failed to validate the target given to 'link' -> must be a path without a '..' segment (was "/etc/../target")`,
+      `failed to validate the target given to 'link' -> must be a path without a '..' segment`,
     )
   })
 
@@ -679,7 +679,7 @@ describe("h.link with invalid input", () => {
     const { host: h } = await createSession("plan")
 
     expect(await linkOrMessage(h, "/tmp/link", "/target", { force: castInvalid("yes") })).toBe(
-      `failed to validate the options given to 'link' -> force must be boolean (was "yes")`,
+      `failed to validate the options given to 'link' -> force must be boolean`,
     )
   })
 

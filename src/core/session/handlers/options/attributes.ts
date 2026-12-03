@@ -3,8 +3,8 @@ import { type } from "arktype"
 import type { FileMode } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
 import { OCTAL_MODE_PATTERN, SYMBOLIC_MODE_PATTERN } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
 
-const fileOwnerSchema = type("string | number")
-export type FileOwner = typeof fileOwnerSchema.infer
+export type FileOwner = string | number
+const fileOwnerSchema = type.declare<FileOwner>().type("string | number")
 
 /** Who should own what a step writes. Something already there keeps its own value of any left out. */
 export interface OwnerOptions {

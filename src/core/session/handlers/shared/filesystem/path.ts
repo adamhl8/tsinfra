@@ -1,6 +1,5 @@
 import path from "node:path"
 
-import { regex } from "arkregex"
 import { type } from "arktype"
 import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
@@ -10,7 +9,9 @@ import type { InputDescription } from "#core/session/handlers/shared/validate-in
 import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
 
 // Refuse a relative path, because it would land wherever the shell starts. This also refuses `~user/`.
-const hostPathSchema = type(regex("^(?:/|~(?:/|$))", "v")).describe("an absolute path, starting with / or ~/")
+const ABSOLUTE_PATH_PATTERN = /^(?:\/|~(?:\/|$))/v
+
+const hostPathSchema = type(ABSOLUTE_PATH_PATTERN).describe("an absolute path, starting with / or ~/")
 
 // Refuse a `..` segment, because the host resolves it through symlinks, and `resolvePath` resolves it as text.
 const noParentSegmentSchema = type("string").narrow(

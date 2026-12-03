@@ -127,8 +127,8 @@ describe("createSavedStateManager", () => {
     const savedStatePath = await createSavedStatePath()
     await bun.write(savedStatePath, "{")
 
-    expect(await getCreateMessage(savedStatePath)).toStartWith(
-      `the saved state in '${savedStatePath}' isn't saved state tsinfra wrote -> must be a JSON string (SyntaxError: `,
+    expect(await getCreateMessage(savedStatePath)).toBe(
+      `the saved state in '${savedStatePath}' isn't saved state tsinfra wrote -> must be a JSON string`,
     )
   })
 
@@ -139,7 +139,7 @@ describe("createSavedStateManager", () => {
     await bun.write(wrongVersionPath, JSON.stringify({ version: 2, openChanges: {} }))
 
     expect([await getCreateMessage(wrongShapePath), await getCreateMessage(wrongVersionPath)]).toStrictEqual([
-      `the saved state in '${wrongShapePath}' isn't saved state tsinfra wrote -> openChanges.Caddyfile must be an array (was string)`,
+      `the saved state in '${wrongShapePath}' isn't saved state tsinfra wrote -> openChanges.Caddyfile must be an array`,
       `the saved state in '${wrongVersionPath}' isn't saved state tsinfra wrote -> version must be 1 (was 2)`,
     ])
   })

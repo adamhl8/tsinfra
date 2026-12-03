@@ -164,7 +164,7 @@ describe("h.log", () => {
   })
 
   it.each([
-    ["a number", 1, "must be a string (was a number)"],
+    ["a number", 1, "must be a string"],
     ["an empty string", "", "must be non-empty"],
   ])("should fail the host and throw when the message is %s", async (_, message, reason) => {
     const hostSession = await createSession()
