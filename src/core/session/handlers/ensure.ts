@@ -14,12 +14,11 @@ import { tagWant, wantSchema } from "#core/session/handlers/ensure/want.ts"
 import type { EnvOptions } from "#core/session/handlers/options/command.ts"
 import type { HandlerOptions, NeedsOptions } from "#core/session/handlers/options/step.ts"
 import { needsOptionsSchema, NO_NEEDS } from "#core/session/handlers/options/step.ts"
-import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
+import type { ChangeHandlerReturn } from "#core/session/handlers/shared/change-step-result.ts"
 import { withChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { runChange } from "#core/session/handlers/shared/change.ts"
 import { converge } from "#core/session/handlers/shared/converge.ts"
 import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
-import type { HandlerReturn } from "#core/session/step.ts"
 
 /** `T` ties a check function's return type, and a fix function's difference, to `want`. */
 export interface EnsureOptions<T extends WantOf<T>> extends NeedsOptions, EnvOptions {
@@ -67,10 +66,10 @@ const ensureOptionsSchema = type
 export const handleEnsure = async (
   ctx: HandlerContext<"ensure">,
   options: unknown,
-): Promise<Result<HandlerReturn<ChangeStepResult<"ensure">>>> => {
+): Promise<Result<ChangeHandlerReturn<"ensure">>> => {
   const { kind, shell, tools } = ctx.step
   const { readTools } = tools
-  const { recordOptions } = ctx.session.recorder
+  const { recordOptions } = ctx.step.recorder
 
   const validOptions = validateInput(options, ensureOptionsSchema, { inputLabel: "options", givenTo: kind })
   if (isErr(validOptions)) return validOptions

@@ -14,9 +14,9 @@ export const handleRead = async (
   ctx: HandlerContext<"read">,
   cmd: unknown,
   options: unknown = {},
-): Promise<Result<HandlerReturn<string>>> => {
+): Promise<Result<HandlerReturn<"read", string>>> => {
   const { shell } = ctx.step
-  const { recordOptions } = ctx.session.recorder
+  const { recordOptions } = ctx.step.recorder
 
   const toolCall = validateToolCall("read", cmd, options)
   if (isErr(toolCall)) return toolCall

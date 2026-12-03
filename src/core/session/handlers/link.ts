@@ -11,13 +11,12 @@ import { fileAttributeOptionsSchema, ownerOptionsSchema } from "#core/session/ha
 import type { SudoOptions } from "#core/session/handlers/options/command.ts"
 import type { HandlerOptions, NeedsOptions } from "#core/session/handlers/options/step.ts"
 import { needsOptionsSchema, NO_NEEDS } from "#core/session/handlers/options/step.ts"
-import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
+import type { ChangeHandlerReturn } from "#core/session/handlers/shared/change-step-result.ts"
 import { withChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { converge } from "#core/session/handlers/shared/converge.ts"
 import { claimPathAttributes } from "#core/session/handlers/shared/filesystem/attributes/claims.ts"
 import { validateHostPath } from "#core/session/handlers/shared/filesystem/path.ts"
 import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
-import type { HandlerReturn } from "#core/session/step.ts"
 
 export interface LinkOptions extends OwnerOptions, SudoOptions, NeedsOptions {
   /** Replaces a regular file or an empty directory at the path. A directory with files in it is an error. */
@@ -55,10 +54,10 @@ export const handleLink = async (
   path: unknown,
   target: unknown,
   options: unknown = {},
-): Promise<Result<HandlerReturn<ChangeStepResult<"link">>>> => {
+): Promise<Result<ChangeHandlerReturn<"link">>> => {
   const { kind, shell } = ctx.step
   const { home } = ctx.session.facts
-  const { recordOptions } = ctx.session.recorder
+  const { recordOptions } = ctx.step.recorder
 
   const absolutePath = validateHostPath(path, home, { inputLabel: "path", givenTo: kind })
   if (isErr(absolutePath)) return absolutePath

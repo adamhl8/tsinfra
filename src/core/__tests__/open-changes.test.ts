@@ -215,7 +215,9 @@ describe("runs triggered by open changes", () => {
     const loadedHost = loadTestHost()
     const firstApply = await prepareSession(loadedHost, "apply")
     await firstApply.host.run("Prune", "true", { after: "always" })
+
     expect(await readOpenChanges(firstApply)).toStrictEqual({ Prune: [] })
+
     const hostSession = await prepareSession(loadedHost, "apply")
     const prune = await hostSession.host.run("Prune", "true", { after: "always" })
     await hostSession.host.run("Restart", "true", { after: [prune] })

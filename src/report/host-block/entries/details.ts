@@ -5,9 +5,9 @@ import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { FinishedStepRecord, StepRecord } from "#core/recorder/records/step.ts"
 import type { ComparisonValues } from "#core/session/step.ts"
 import type { Detail } from "#report/host-block.ts"
-import { toCommandsDetail, toStepCommandsDetails } from "#report/host-block/entries/details/commands.ts"
+import { toPreparationCommandsDetail, toStepCommandsDetails } from "#report/host-block/entries/details/commands.ts"
 import { toComparisonValuesDetails } from "#report/host-block/entries/details/comparisons.ts"
-import { toStepFailureValuesDetails } from "#report/host-block/entries/details/step-failure.ts"
+import { toFailureValuesDetails } from "#report/host-block/entries/details/failure-values.ts"
 import { toStepLogsDetails } from "#report/host-block/entries/details/step-logs.ts"
 import { toStepOptionsDetails } from "#report/host-block/entries/details/step-options.ts"
 
@@ -36,15 +36,15 @@ export const toHintDetails = (hints: FailureHint[]): Detail[] => hints.map((hint
  * then its commands.
  */
 export const toStepDetails = (stepRecord: FinishedStepRecord): Detail[] => {
-  const { status, comparisons } = stepRecord
+  const { status } = stepRecord
   const stepOptionsDetails = toStepOptionsDetails(stepRecord)
   const stepCommandsDetails = toStepCommandsDetails(stepRecord)
 
   if (status === "waiting") return [...stepOptionsDetails, ...stepCommandsDetails]
 
-  const values = comparisons.before?.values
+  const values = stepRecord.status === "changed" ? stepRecord.before?.comparison?.values : undefined
   // Show how a changed step's value would change, when its name doesn't already say.
-  const showsChange = status === "changed" && values !== undefined && SHOWS_CHANGE_DETAILS[values.kind]
+  const showsChange = values !== undefined && SHOWS_CHANGE_DETAILS[values.kind]
   const changeDetails = showsChange ? toComparisonValuesDetails(values, stepRecord.kind, 0) : []
   const stepWarningDetails = toStepWarningDetails(stepRecord)
   const stepLogsDetails = toStepLogsDetails(stepRecord)
@@ -57,13 +57,14 @@ export const toStepDetails = (stepRecord: FinishedStepRecord): Detail[] => {
  */
 export const toStepFailureDetails = (stepRecord: StepRecord): Detail[] => {
   const stepOptionsDetails = toStepOptionsDetails(stepRecord)
-  const stepFailureValuesDetails = toStepFailureValuesDetails(stepRecord)
+  // Look for values only on a converge step, because a direct step has no comparison.
+  const failureValuesDetails = stepRecord.isConvergeStep ? toFailureValuesDetails(stepRecord) : []
   const stepWarningDetails = toStepWarningDetails(stepRecord)
   const stepLogsDetails = toStepLogsDetails(stepRecord)
   const stepCommandsDetails = toStepCommandsDetails(stepRecord)
   return [
     ...stepOptionsDetails,
-    ...stepFailureValuesDetails,
+    ...failureValuesDetails,
     ...stepWarningDetails,
     ...stepLogsDetails,
     ...stepCommandsDetails,
@@ -75,7 +76,7 @@ export const toStepFailureDetails = (stepRecord: StepRecord): Detail[] => {
  * how far preparation got. A host that was prepared lists none, because the same commands would repeat in every block.
  */
 export const toPreparationFailureDetails = (preparationCommands: CommandRecord[]): Detail[] =>
-  preparationCommands.length > 0 ? [toCommandsDetail(preparationCommands)] : []
+  preparationCommands.length > 0 ? [toPreparationCommandsDetail(preparationCommands)] : []
 
 /**
  * Returns what a host function failure shows under its error, before any hints: a note, because `host fn` alone doesn't

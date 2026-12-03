@@ -151,6 +151,7 @@ describe("tsinfra", () => {
     const { stdout } = await run`tsinfra apply --hosts-dir hosts-masked -vvv`.env({ FORCE_COLOR: "1" }).nothrow()
 
     const masked = COLORS.dim("[MASKED]")
+
     expect(stdout.split(masked).length).toBe(stdout.split("[MASKED]").length)
     expect(stdout).toContain(`${COLORS.cyan("token=")}${masked}`)
     expect(stdout).toContain(`${COLORS.dim("(log)")} ${COLORS.yellowBright("warning:")} the token is ${masked}`)
@@ -162,6 +163,7 @@ describe("tsinfra", () => {
     const { stdout } = await run`tsinfra plan --hosts-dir hosts-keys -vvv`.env({ FORCE_COLOR: "1" }).nothrow()
 
     const mutedColon = COLORS.dim(":")
+
     expect(stdout).toContain(`${COLORS.cyan("TZ")}${mutedColon}`)
     expect(stdout).toContain(`${COLORS.cyan("env")}${mutedColon}`)
     expect(stdout).toContain(`${COLORS.cyan("URL")}${mutedColon}`)

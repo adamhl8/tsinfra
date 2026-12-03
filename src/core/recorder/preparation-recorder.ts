@@ -32,7 +32,6 @@ export const createPreparationRecorder = (
         kind: "command",
         ...shellCommand,
         toolCall: undefined,
-        phase: undefined,
         output: undefined,
       }
       hostRecord.preparationCommands.push(commandRecord)

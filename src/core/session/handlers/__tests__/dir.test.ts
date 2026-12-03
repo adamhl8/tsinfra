@@ -13,6 +13,7 @@ import {
   createSession,
   dirOrMessage,
   fileOrMessage,
+  getConvergeStepRecords,
   getStepCommandsOf,
   getStepRecords,
 } from "#core/__tests__/session.ts"
@@ -64,7 +65,7 @@ describe("h.dir in plan", () => {
 
     expect(await dirOrMessage(hostSession.host, dirPath)).toMatchObject({ changed: true })
     expect(await bun.file(dirPath).exists()).toBe(false)
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toMatchObject({
       kind: "record",
       got: { exists: false },
       unmet: { exists: true },

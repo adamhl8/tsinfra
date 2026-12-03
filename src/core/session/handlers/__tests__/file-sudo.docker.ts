@@ -5,8 +5,7 @@ import { makeTempDir } from "@adamhl8/configs/test"
 import { $ } from "bun"
 
 import { CONTENT_LIMIT_BYTES, createRandomBytes, hashBytes } from "#core/__tests__/content.ts"
-import { createSession, fileOrMessage } from "#core/__tests__/session.ts"
-import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
+import { createSession, fileOrMessage, getConvergeStepRecords } from "#core/__tests__/session.ts"
 import type { Host } from "#core/session.ts"
 
 const ROOT_OWNED_DIR = "/etc/tsinfra-docker"
@@ -46,9 +45,11 @@ describe("h.file with real sudo", () => {
     const filePath = `${ROOT_OWNED_DIR}/owned.conf`
 
     await applyFile(filePath, "a\n", { sudo: true, user: "sonarr", group: "sonarr", mode: "640" })
+
     expect(await getModeAndOwner(filePath)).toBe("640 sonarr sonarr")
 
     await applyFile(filePath, "b\n", { sudo: true })
+
     expect(await getModeAndOwner(filePath)).toBe("640 sonarr sonarr")
     expect(await readAsRoot(filePath)).toBe("b\n")
   })
@@ -68,7 +69,7 @@ describe("h.file with real sudo", () => {
 
     await fileOrMessage(hostSession.host, filePath, "new\n", { sudo: true })
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values).toStrictEqual({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toStrictEqual({
       kind: "file",
       content: { kind: "text", got: "old\n", want: "new\n" },
       attributeChanges: [],
@@ -107,6 +108,7 @@ describe("h.file with real sudo", () => {
     expect(await applyFile(filePath, bytes, { sudo: true })).toMatchObject({ changed: true })
 
     const [hostHash] = (await $`sudo sha256sum ${filePath}`.text()).split(" ")
+
     expect(hostHash).toBe(hashBytes(bytes))
   })
 
@@ -165,6 +167,7 @@ describe("h.file without sudo, as a user who could use it", () => {
     )
 
     await applyFile(filePath, "new\n", { sudo: true })
+
     expect(await getModeAndOwner(filePath)).toBe("644 sonarr sonarr")
   })
 

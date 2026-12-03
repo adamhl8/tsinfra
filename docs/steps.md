@@ -1049,7 +1049,7 @@ A condition based on a fact, like the CPU architecture, is an `if` around the `r
 **Why a run is not an `ensure`.** A run is an `ensure` whose check is "did a trigger fire", with two differences:
 
 - **There is no check after the fix.** "The unit changed" is still true after the reload, so the check would fail again and the step would fail.
-- **It counts as drift only when open changes alone trigger it** (see [CLI](./cli.md#exit-codes)). An `"always"` run's check would never pass, so `plan` would exit 2 on every run. A follow-up usually triggers because a step it follows changed, and that step already counts. `plan` also hides a `ranAlways` run at the default level, so it isn't in the summary's count either, and a plan with nothing else reads `unchanged`.
+- **Only a `ranAlways` run never counts as drift,** an `"always"` run or one that follows only those (see [CLI](./cli.md#exit-codes)). An `"always"` run's check would never pass, so `plan` would exit 2 on every run. A triggered run counts, but a step it follows changed, and that step already counts, so the run never decides the exit code. One that only open changes trigger counts on its own. `plan` also hides a `ranAlways` run at the default level, so it isn't in the summary's count either, and a plan with nothing else reads `unchanged`.
 
 Two actions are usually two runs, each with its own name in the output. The function form is for one action that takes several commands under one trigger:
 

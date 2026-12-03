@@ -20,7 +20,12 @@ import { createPreparationRecorder } from "#core/recorder/preparation-recorder.t
 import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { HostRecord } from "#core/recorder/records/host.ts"
 import { createHostRecord, getFinishedStepRecords } from "#core/recorder/records/host.ts"
-import type { FinishedStepRecord, StepRecord } from "#core/recorder/records/step.ts"
+import type {
+  ConvergeStepRecord,
+  FinishedStepRecord,
+  StepEntryRecord,
+  StepRecord,
+} from "#core/recorder/records/step.ts"
 import { getStepCommands } from "#core/recorder/records/step.ts"
 import { createSessionRecorder } from "#core/recorder/session-recorder.ts"
 import { savedStateFileSchema } from "#core/saved-state/schema.ts"
@@ -49,6 +54,22 @@ export const getStepRecords = (hostRecord: HostRecord): (FinishedStepRecord | St
 /** Returns the commands `stepRecord` ran, or nothing when there's no step, like an index past the last one. */
 export const getStepCommandsOf = (stepRecord: StepRecord | undefined): CommandRecord[] | undefined =>
   stepRecord && getStepCommands(stepRecord)
+
+/** Returns the records of the converge steps a host finished, in order, so a test can read their checks and fix. */
+export const getConvergeStepRecords = (hostRecord: HostRecord) =>
+  getFinishedStepRecords(hostRecord).filter((stepRecord) => stepRecord.isConvergeStep)
+
+const onlyCommands = (entries: StepEntryRecord[]) => entries.filter((entry) => entry.kind === "command")
+
+/** Returns a converge step's commands by the part that ran them, with one list for each check after the fix. */
+export const getCommandsByPart = (stepRecord: ConvergeStepRecord) => {
+  const { before, fix, after } = stepRecord
+  return {
+    before: onlyCommands(before?.entries ?? []),
+    fix: onlyCommands(fix),
+    after: after.map(({ entries }) => onlyCommands(entries)),
+  }
+}
 
 /** A target that can't be prepared, because ssh rejects the space in it before it reads any config or connects. */
 export const UNREACHABLE_TARGET = "unreachable host"

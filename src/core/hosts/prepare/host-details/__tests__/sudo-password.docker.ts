@@ -60,9 +60,11 @@ describe("a user whose sudo needs a password", () => {
     expect(await readOrMessage(hostSession.host, "sudo id -u")).toBe("0")
     expect(existsSync(ASKPASS_HELPER_PATH)).toBe(true)
     expect(JSON.stringify(hostSession.hostRecord)).not.toContain(PASSWORD)
+
     // Check the stand-in too, so the test can't pass just because nothing was recorded.
     const { preparationCommands } = hostSession.hostRecord
     const passwordCheck = preparationCommands.find(({ label }) => label === "sudo password check")
+
     expect(passwordCheck?.cmd).toBe(String.raw`printf '%s\n' <sudo password> | sudo -k -S -p '' true`)
   })
 

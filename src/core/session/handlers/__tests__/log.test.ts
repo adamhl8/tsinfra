@@ -7,20 +7,29 @@ import {
   castInvalid,
   createSession,
   ensureOrMessage,
+  getConvergeStepRecords,
   getFailureMessage,
   getStepRecords,
   readOrMessage,
 } from "#core/__tests__/session.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
-import type { StepRecord } from "#core/recorder/records/step.ts"
+import type { ConvergeStepRecord, StepEntryRecord, StepRecord } from "#core/recorder/records/step.ts"
+import { getStepEntries } from "#core/recorder/records/step.ts"
 
-/** Returns a step's entries in order, each command as `$ cmd` and each log as its record. */
-const toEntryOrder = (stepRecord: StepRecord | undefined) =>
-  stepRecord?.entries.map((entry) => (entry.kind === "command" ? `$ ${entry.cmd}` : entry))
+/** Returns entries in order, each command as `$ cmd` and each log as its record. */
+const toEntryOrder = (entries: StepEntryRecord[]) =>
+  entries.map((entry) => (entry.kind === "command" ? `$ ${entry.cmd}` : entry))
+
+/** Returns a converge step's entries in order, by the part they happened in, with one list for each check after the fix. */
+const toEntryOrderByPart = ({ before, fix, after }: ConvergeStepRecord) => ({
+  before: toEntryOrder(before?.entries ?? []),
+  fix: toEntryOrder(fix),
+  after: after.map(({ entries }) => toEntryOrder(entries)),
+})
 
 /** Returns the logs a step logged, without its commands. */
 const getStepLogs = (stepRecord: StepRecord | undefined) =>
-  stepRecord?.entries.filter((entry) => entry.kind === "stepLog")
+  stepRecord && getStepEntries(stepRecord).filter((entry) => entry.kind === "stepLog")
 
 describe("h.log", () => {
   it("should record a log from outside a step as an entry between the steps around it", async () => {
@@ -40,7 +49,7 @@ describe("h.log", () => {
     ])
   })
 
-  it("should record a log a check logs among its step's commands, with its phase", async () => {
+  it("should record a log a check logs among its commands", async () => {
     const hostSession = await createSession("plan")
     const { host: h } = hostSession
 
@@ -56,14 +65,17 @@ describe("h.log", () => {
     })
 
     expect(hostSession.hostRecord.entries).toHaveLength(1)
-    expect(toEntryOrder(getFinishedStepRecords(hostSession.hostRecord)[0])).toStrictEqual([
-      "$ echo a",
-      { kind: "stepLog", logKind: "info", text: "between", phase: "before" },
-      "$ echo b",
-    ])
+
+    const [stepRecord] = getConvergeStepRecords(hostSession.hostRecord)
+
+    expect(stepRecord && toEntryOrderByPart(stepRecord)).toStrictEqual({
+      before: ["$ echo a", { kind: "stepLog", logKind: "info", text: "between" }, "$ echo b"],
+      fix: [],
+      after: [],
+    })
   })
 
-  it("should record what each phase logs in apply, so a check logs once before the fix and once after", async () => {
+  it("should record what each part logs in apply, so a check logs once before the fix and once after", async () => {
     const marker = path.join(await makeTempDir(), "marker")
     const hostSession = await createSession("apply")
     const { host: h } = hostSession
@@ -81,17 +93,16 @@ describe("h.log", () => {
       },
     })
 
-    expect(toEntryOrder(getFinishedStepRecords(hostSession.hostRecord)[0])).toStrictEqual([
-      `$ test -e '${marker}'`,
-      { kind: "stepLog", logKind: "info", text: "exists: false", phase: "before" },
-      { kind: "stepLog", logKind: "warn", text: "making it", phase: "fix" },
-      `$ touch '${marker}'`,
-      `$ test -e '${marker}'`,
-      { kind: "stepLog", logKind: "info", text: "exists: true", phase: "after" },
-    ])
+    const [stepRecord] = getConvergeStepRecords(hostSession.hostRecord)
+
+    expect(stepRecord && toEntryOrderByPart(stepRecord)).toStrictEqual({
+      before: [`$ test -e '${marker}'`, { kind: "stepLog", logKind: "info", text: "exists: false" }],
+      fix: [{ kind: "stepLog", logKind: "warn", text: "making it" }, `$ touch '${marker}'`],
+      after: [[`$ test -e '${marker}'`, { kind: "stepLog", logKind: "info", text: "exists: true" }]],
+    })
   })
 
-  it("should record a log a run's function logs with no phase", async () => {
+  it("should record a log a run's function logs among its commands", async () => {
     const hostSession = await createSession("apply")
     const { host: h } = hostSession
 
@@ -104,9 +115,11 @@ describe("h.log", () => {
       { after: "always" },
     )
 
-    expect(toEntryOrder(getFinishedStepRecords(hostSession.hostRecord)[0])).toStrictEqual([
+    const [stepRecord] = getFinishedStepRecords(hostSession.hostRecord)
+
+    expect(stepRecord && toEntryOrder(getStepEntries(stepRecord))).toStrictEqual([
       "$ true",
-      { kind: "stepLog", logKind: "info", text: "ran", phase: undefined },
+      { kind: "stepLog", logKind: "info", text: "ran" },
     ])
   })
 
@@ -143,6 +156,7 @@ describe("h.log", () => {
     h.log.info("still s3cret")
 
     const { entries } = hostSession.hostRecord
+
     expect(getStepLogs(getFinishedStepRecords(hostSession.hostRecord)[0])).toMatchObject([
       { text: "the token is [MASKED]" },
     ])

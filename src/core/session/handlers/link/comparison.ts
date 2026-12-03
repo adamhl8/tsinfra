@@ -77,7 +77,7 @@ export const compareLink = async (
   options: ValidLinkOptions,
 ): Promise<Result<Comparison>> => {
   const { shell } = ctx.step
-  const { recordWarning } = ctx.session.recorder
+  const { recordWarning } = ctx.step.recorder
   const { kind: linkDetailsKind, path, targetAttributes } = hostLinkDetails
   const { force, targetAttributes: targetAttributeOptions } = options
 

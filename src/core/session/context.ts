@@ -1,6 +1,6 @@
 import type { HostFacts } from "#core/hosts/prepare/host-details/facts.ts"
 import type { HostMeta } from "#core/hosts/prepare/host-meta.ts"
-import type { SessionRecorder, StepRecorder } from "#core/recorder/session-recorder.ts"
+import type { SessionRecorder, StepRecorderOf } from "#core/recorder/session-recorder.ts"
 import type { SavedStateManager } from "#core/saved-state.ts"
 import type { PathAttributeClaim } from "#core/session/handlers/shared/filesystem/attributes/claims.ts"
 import type { ChangeTools, ReadTools } from "#core/session/handlers/tools.ts"
@@ -23,6 +23,8 @@ interface StepContext<K extends StepKind = StepKind> {
   kind: K
   shell: Shell
   tools: StepTools
+  /** What the step's code records through, which only a converge step's can record checks on. */
+  recorder: StepRecorderOf<K>
 }
 
 /** The tools a step's functions are given, which run their commands on the step's own shells. */
@@ -43,8 +45,6 @@ export interface SessionContext {
    * change in and records itself on.
    */
   savedStateManager: SavedStateManager
-  /** The part of the session recorder a step's code records through. */
-  recorder: StepRecorder
   stepHistory: StepHistory
 }
 

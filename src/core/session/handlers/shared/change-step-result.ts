@@ -3,7 +3,7 @@ import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
-import type { ChangeStepKind, HandlerReturn, StepStatus } from "#core/session/step.ts"
+import type { ChangeStepKind, HandlerReturn, StepStatusOf } from "#core/session/step.ts"
 import { CHANGE_STEP_KINDS } from "#core/session/step.ts"
 
 /**
@@ -22,6 +22,9 @@ export interface ChangeStepResult<K extends ChangeStepKind = ChangeStepKind> {
   changed: boolean
 }
 
+/** What a change step's handler gives: its status, and the `ChangeStepResult` the script gets. */
+export type ChangeHandlerReturn<K extends ChangeStepKind> = HandlerReturn<K, ChangeStepResult<K>>
+
 // Validate the results a script passes in, because a script can get past the types, like with `as` or `@ts-ignore`.
 export const changeStepResultSchema = type.declare<ChangeStepResult>().type({
   name: "string",
@@ -31,16 +34,8 @@ export const changeStepResultSchema = type.declare<ChangeStepResult>().type({
 
 // Count a waiting step as changed, so a step that needs it waits too, and a follow-up after it shows up in the plan.
 // Count a `resume` step as changed, so the follow-ups an earlier apply didn't finish still trigger.
-const COUNTS_AS_CHANGED: Record<StepStatus, boolean> = {
-  unchanged: false,
-  observed: false,
-  changed: true,
-  ran: true,
-  ranAlways: true,
-  ranFromOpenChanges: true,
-  waiting: true,
-  resume: true,
-}
+/** Reports whether a change step with `status` counts as changed. */
+const countsAsChanged = (status: StepStatusOf<ChangeStepKind>): boolean => status !== "unchanged"
 
 /**
  * Returns the step's status with the `ChangeStepResult` the script gets as its value. Makes an `unchanged` step whose
@@ -48,8 +43,8 @@ const COUNTS_AS_CHANGED: Record<StepStatus, boolean> = {
  */
 export const withChangeStepResult = <K extends ChangeStepKind>(
   ctx: HandlerContext<K>,
-  handlerStatus: Result<StepStatus>,
-): Result<HandlerReturn<ChangeStepResult<K>>> => {
+  handlerStatus: Result<StepStatusOf<K>>,
+): Result<ChangeHandlerReturn<K>> => {
   const { name: stepName, kind } = ctx.step
   const { savedStateManager, stepHistory } = ctx.session
   const { changedNames, ranAlwaysNames } = stepHistory
@@ -57,7 +52,7 @@ export const withChangeStepResult = <K extends ChangeStepKind>(
 
   // Add the step from the handler's own status, before it can become `resume`, because the sets hold only the steps
   // that changed in this pass.
-  if (COUNTS_AS_CHANGED[handlerStatus]) changedNames.add(stepName)
+  if (countsAsChanged(handlerStatus)) changedNames.add(stepName)
   if (handlerStatus === "ranAlways") ranAlwaysNames.add(stepName)
 
   // Open a step's change in this apply only right before it changes something, which makes it `changed`, `ran`, or
@@ -66,5 +61,6 @@ export const withChangeStepResult = <K extends ChangeStepKind>(
   const isStillOpenFromEarlierApply = handlerStatus === "unchanged" && savedStateManager.isOpen(stepName)
   const status = isStillOpenFromEarlierApply ? "resume" : handlerStatus
 
-  return { status, value: { name: stepName, kind, changed: COUNTS_AS_CHANGED[status] } }
+  const changed = countsAsChanged(status)
+  return { status, value: { name: stepName, kind, changed } }
 }

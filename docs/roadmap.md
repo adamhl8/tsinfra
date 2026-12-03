@@ -79,41 +79,37 @@ await h.ensure("Start the exporter", {
 
 #### The record
 
-A check after the fix happens many times now, so each one becomes a unit of the record, with its own entries and comparison. The report compares each check with the one before it. That needs a record shaped by what each kind of step does, which comes first, before any polling:
+A check after the fix happens many times now. Each check is already a unit of the record, with its own entries, start time, and comparison (see [CLI](./cli.md#what-a-host-records)), so the report can compare each check with the one before it:
 
-```ts
-interface CheckRecord {
-  entries: StepEntryRecord[] // its commands and step logs, in order
-  comparison: Comparison
-}
-
-// The steps that converge: file, link, dir, ensure.
-interface ConvergeStepRecord extends StepRecordBase {
-  kind: ConvergeStepKind
-  before: CheckRecord | undefined // unset for a step that waited on `needs`
-  fix: StepEntryRecord[] | undefined // unset when it was in sync, and in `plan`
-  after: CheckRecord[] // one per check after the fix, in order
-}
-
-// The steps that don't: run, read, inspect.
-interface EntriesStepRecord extends StepRecordBase {
-  kind: Exclude<StepKind, ConvergeStepKind>
-  entries: StepEntryRecord[]
-}
-
-// `name`, `kind`, `options`, `waitingOn`, and `warnings` stay on `StepRecordBase`.
-type StepRecord = ConvergeStepRecord | EntriesStepRecord
-```
-
-- **The kinds come from the step kind lists in `core/session/step.ts`.** `ConvergeStepKind` is a new list there beside `PATH_STEP_KINDS`. It's the same set as `NEEDABLE_STEP_KINDS` in `handlers/options/step.ts`, for the same reason, because a step can be needed only when it reads the host, so `NeedableStepKind` can derive from it. `run` is a change step that doesn't converge, so `ChangeStepKind` doesn't fit.
-- **`createStepRecord` builds the shape from the step's kind.**
-- **Where an entry sits says its phase,** so `phase` goes from `CommandRecord` and `StepLogRecord`, and `comparisons` goes from the step, because each `CheckRecord` holds its own.
-- **The session recorder opens a slot for each part:** the check before the fix, the fix, and each check after it, in place of `startPhase`. `recordCommand` and `recordLog` push into the open slot, and `recordComparison` sets the open check's comparison.
-- **`getStepCommands` flattens either shape,** so the failure hints and the commands detail barely change. The report's step logs walk the phases in order, the step failure reads the slot it wants in place of filtering by `phase`, and the `-vvv` phase headings come from the structure.
 - **The report collapses a run of matching checks.** The builder compares each check after the fix with the one before it, with `isDeepEqual`, leaving out durations, on the masked record. Commands, their output and exit codes, step logs, and the comparison all count, so a check whose output or log changed is kept whole, and `-vv` shows each change the check went through, like `not loaded`, then `spawn scheduled`, then `running`. A run of matching checks becomes one detail, like `same as the check before, 29 more times`, with the checks on either side of it in full.
-- **The builder derives the note** `checked 45 times over 1m30s` from the checks and their times, like every note.
+- **The builder derives the note** `checked 45 times over 1m 30s` from the checks and their times, like every note.
 - **Every check stays in the record,** so the [diagnostic logs](#diagnostic-logs) can show them all. A check with a large output, polled through a long manual wait, keeps every copy in memory, which is fine at these sizes.
 - **Only the checks after the fix are a list.** Nothing repeats the check before the fix or the fix itself. [Retries on a fix](#maybe-later) would be a helper inside the fix, so it doesn't need a list either.
+
+#### Implementation
+
+Piece 1 shaped the record by each kind of step. Piece 2 adds the wait on that shape, so nothing it builds is reworked.
+
+Piece 2, `feat(ensure): wait for a fix to take effect`:
+
+- **2a: the wait.**
+  - `handlers/options/wait.ts` holds `WaitOptions` and its schema, because [`waitFor`](#waiting-inside-a-fix) will take the same options. `timeout` and `interval` are positive integers, `interval` defaults to 2000, and an `interval` without a `timeout` is refused.
+  - `ensure`'s `verify` takes `boolean | WaitOptions`, in its schema and `EnsureOptions`. `RecordableOptions` follows, so a wait shows in the options detail as a record of its `timeout` and `interval`, like `env`'s variables. `file`, `link`, and `dir` still pass `verify: true`.
+  - The loop goes in `handlers/shared/wait.ts` as `waitUntil(attempt, options)`. It runs `attempt` (a `Result<boolean>`), and while that's `false`, it sleeps `interval` with `Bun.sleep` and runs it again, until it's `true` or the time is up. It stops at once on an error. It never sleeps past the deadline, and it runs one last attempt there. `waitFor` will use it later.
+  - `converge` runs the check after the fix through `waitUntil` when `verify` is a wait, and still returns a `ConvergeStepStatus`, because time running out is a failure, not a status. Each attempt is `startCheck("after")` and a compare. A check that fails, like a command that can't run, fails the step at once, as it does today, because a broken check isn't one that hasn't matched yet. Time running out fails with "the host's state still differs after the fix", from the last check.
+  - Tests in `ensure.test.ts` use real checks: a check function that counts its calls in a temp file and matches on the third, with `{ timeout: 5000, interval: 10 }`, is `changed` with three checks after the fix. One that never matches fails within the timeout, with three or more checks and the last one's values. A check that fails on its second call fails the step. `verify: true` still checks once, and `plan` checks once and never waits. Validation tests for a missing or non-positive `timeout`, and TSTyche tests in `ensure.tst.ts` that `{ interval }` alone is refused.
+- **2b: the report collapses repeats.**
+  - The commands detail holds the step's parts, `{ phase, checkNumber, commands }[]`, in place of one list of commands that each hold their phase, because a run of matching checks and each check's heading work on whole checks. `phase` moves from `Command` to the part, and `toCommand` no longer takes it. The formatter's phase headings read the parts.
+  - The builder compares each check after the fix with the one before it, with `isDeepEqual`, leaving out `startedAt`. A run of matching checks becomes a `repeatedChecks` part of the commands detail, with its count, in place of their commands and step logs. The checks on either side of it show in full.
+  - At `-vvv`, each check after the fix gets its own heading from its part, numbered when there's more than one, like `after, check 2:`, because the phase alone no longer says which check a command belongs to.
+  - A step with more than one check after the fix gets a `checks` detail note, `checked 45 times over 1m 30s`, from 1. The span runs from the first check after the fix to the last one's start. `Intl.DurationFormat` with the `narrow` style formats it, so no dependency is needed.
+  - The step logs rows below 2 already show each distinct log once, so a check that logged the same thing each time shows it once. The summary counts a `warn` log once already too.
+  - Tests in `report.test.ts`: a step that matched on its third check shows the note from 1. At `-vv` it shows the first check's commands, `same as the check before, 1 more time`, and the last check whole. A check whose output changed between checks keeps each one whole. `report-preview.ts` gets a waited `ensure` on an existing host.
+- **2c: docs.**
+  - `docs/steps.md`'s Verification paragraph takes the wait, with the launchd example, and the rules above: required `timeout`, the failure, `plan`, and no prompt. `docs/cli.md` gets the collapsed checks, the note, and the numbered headings.
+  - `docs/recipes.md`'s waiting recipe uses `verify`'s wait, and keeps its in-fix loop only for a wait between a fix's own commands, pointing at `waitFor`.
+  - This section leaves the roadmap. Links to `#waiting-for-a-fix-to-take-effect` from `recipes.md`, `transport.md`, and the roadmap's `waitFor` and manual sections point at `steps.md`. The TOC is regenerated.
+  - `fileHandlers` stays as it is until [manual steps](#manual-steps), because it waits on a person, and moving it twice would rework it.
 
 ### Manual steps
 

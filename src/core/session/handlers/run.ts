@@ -5,11 +5,11 @@ import { err, isErr } from "ts-explicit-errors"
 import type { HandlerContext } from "#core/session/context.ts"
 import type { EnvOptions } from "#core/session/handlers/options/command.ts"
 import type { HandlerOptions } from "#core/session/handlers/options/step.ts"
-import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
+import type { ChangeHandlerReturn, ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { changeStepResultSchema, withChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { changeSchema, runChange } from "#core/session/handlers/shared/change.ts"
 import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
-import type { FollowUpStatus, HandlerReturn } from "#core/session/step.ts"
+import type { StepStatusOf } from "#core/session/step.ts"
 
 /** What makes a run run: the steps it follows, or `"always"`. */
 export type RunTrigger = ChangeStepResult[] | "always"
@@ -34,7 +34,7 @@ const runOptionsSchema = type.declare<HandlerOptions<RunOptions>>().type({
 })
 
 /** The statuses a run's trigger gives it, before `withChangeStepResult` can make an `unchanged` one `resume`. */
-type TriggerStatus = FollowUpStatus | "unchanged"
+type TriggerStatus = Exclude<StepStatusOf<"run">, "resume">
 
 /**
  * Returns the run's status from its trigger: `ranAlways` for `"always"`, or when every step in `after` that changed in
@@ -69,7 +69,7 @@ export const handleRun = async (
   ctx: HandlerContext<"run">,
   change: unknown,
   options: unknown,
-): Promise<Result<HandlerReturn<ChangeStepResult<"run">>>> => {
+): Promise<Result<ChangeHandlerReturn<"run">>> => {
   const { name: stepName, kind } = ctx.step
   const { mode, savedStateManager } = ctx.session
 

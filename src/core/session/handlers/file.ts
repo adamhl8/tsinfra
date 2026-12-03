@@ -16,13 +16,12 @@ import { fileAttributeOptionsSchema } from "#core/session/handlers/options/attri
 import type { SudoOptions } from "#core/session/handlers/options/command.ts"
 import type { HandlerOptions, NeedsOptions } from "#core/session/handlers/options/step.ts"
 import { needsOptionsSchema, NO_NEEDS } from "#core/session/handlers/options/step.ts"
-import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
+import type { ChangeHandlerReturn } from "#core/session/handlers/shared/change-step-result.ts"
 import { withChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { converge } from "#core/session/handlers/shared/converge.ts"
 import { claimPathAttributes } from "#core/session/handlers/shared/filesystem/attributes/claims.ts"
 import { validateHostPath } from "#core/session/handlers/shared/filesystem/path.ts"
 import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
-import type { HandlerReturn } from "#core/session/step.ts"
 
 /**
  * What the file should hold: a string or bytes computed on the control machine, or a `Blob` like `bun.file(...)` for a
@@ -69,10 +68,10 @@ export const handleFile = async (
   path: unknown,
   content: unknown,
   options: unknown = {},
-): Promise<Result<HandlerReturn<ChangeStepResult<"file">>>> => {
+): Promise<Result<ChangeHandlerReturn<"file">>> => {
   const { kind, shell } = ctx.step
   const { home } = ctx.session.facts
-  const { recordOptions } = ctx.session.recorder
+  const { recordOptions } = ctx.step.recorder
 
   const absolutePath = validateHostPath(path, home, { inputLabel: "path", givenTo: kind })
   if (isErr(absolutePath)) return absolutePath

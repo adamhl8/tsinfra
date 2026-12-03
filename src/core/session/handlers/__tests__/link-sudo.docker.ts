@@ -38,10 +38,12 @@ describe("h.link with real sudo", () => {
     const linkPath = `${ROOT_OWNED_DIR}/owned`
 
     await applyLink(linkPath, TARGET, { sudo: true, user: "sonarr", group: "sonarr" })
+
     expect(await getOwner(linkPath)).toBe("sonarr sonarr")
     expect(await getOwner(TARGET)).toBe("root root")
 
     await applyLink(linkPath, "/etc/passwd", { sudo: true })
+
     expect(await getOwner(linkPath)).toBe("sonarr sonarr")
     expect(await readLinkAsRoot(linkPath)).toBe("/etc/passwd")
   })
@@ -88,6 +90,7 @@ describe("h.link with real sudo", () => {
     )
 
     const names = await $`sudo ls -A ${ROOT_OWNED_DIR}`.text()
+
     expect(names.split("\n").filter((name) => name.includes(".tsinfra."))).toStrictEqual([])
   })
 })

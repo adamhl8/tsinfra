@@ -4,20 +4,18 @@ import type { EnvOptions, SudoOptions } from "#core/session/handlers/options/com
 import { envOptionsSchema, sudoOptionsSchema } from "#core/session/handlers/options/command.ts"
 import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { changeStepResultSchema } from "#core/session/handlers/shared/change-step-result.ts"
-import type { ChangeStepKind } from "#core/session/step.ts"
+import type { ConvergeStepKind } from "#core/session/step.ts"
+import { CONVERGE_STEP_KINDS } from "#core/session/step.ts"
 
-// Accept only steps that read the host's state in `needs`, so not a run.
-const NEEDABLE_STEP_KINDS = ["file", "link", "dir", "ensure"] as const satisfies ChangeStepKind[]
-type NeedableStepKind = (typeof NEEDABLE_STEP_KINDS)[number]
-/** The earlier steps a step depends on. */
-export type StepNeeds = ChangeStepResult<NeedableStepKind>[]
+/** The earlier steps a step depends on. Only steps that converge, because only they read the host's state, so not a run. */
+export type StepNeeds = ChangeStepResult<ConvergeStepKind>[]
 
 /** The `needs` of a step that gives none. */
 export const NO_NEEDS: StepNeeds = []
 
 const stepNeedsSchema = type
   .declare<StepNeeds>()
-  .type(changeStepResultSchema.and({ kind: type.enumerated(...NEEDABLE_STEP_KINDS) }).array())
+  .type(changeStepResultSchema.and({ kind: type.enumerated(...CONVERGE_STEP_KINDS) }).array())
 
 /** The `needs` option, for a step that reads the host's state. */
 export interface NeedsOptions {

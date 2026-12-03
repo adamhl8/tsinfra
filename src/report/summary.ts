@@ -1,5 +1,6 @@
 import { sumBy } from "remeda"
 
+import { CHANGE_STATUSES, DRIFT_STATUSES } from "#core/session/step.ts"
 import type { Mode } from "#mode.ts"
 import { planReminderElement } from "#report/format/elements/asides.ts"
 import { statusTextElement, warningCountElement } from "#report/format/elements/summary.ts"
@@ -10,26 +11,16 @@ import { countOf } from "#utils.ts"
 
 const PLAN_REMINDER = "Steps after a change were checked without that change, so apply may differ."
 
-// Count triggered runs too, so the count matches the `~` and `>` lines in the block.
-const IN_CHANGE_COUNT: Record<EntryStatus, boolean> = {
-  unchanged: false,
-  observed: false,
-  changed: true,
-  ran: true,
-  ranAlways: true,
-  ranFromOpenChanges: true,
-  waiting: false,
-  failed: false,
-  resume: false,
-}
-
 /** Returns the block's status line entries, in order, without the host logs between them. */
 const getStatusLineEntries = (hostBlock: HostBlock): StatusLineEntry[] =>
   hostBlock.entries.filter((hostBlockEntry) => hostBlockEntry.kind !== "hostLog")
 
+/** Reports whether `status` is one of `statuses`. */
+const isOneOf = (status: EntryStatus, statuses: readonly EntryStatus[]): boolean => statuses.includes(status)
+
 /** Reports whether any status line entry in the block has one of `statuses`. */
-const hasStatus = (hostBlock: HostBlock, statuses: EntryStatus[]): boolean =>
-  getStatusLineEntries(hostBlock).some(({ status }) => statuses.includes(status))
+const hasStatus = (hostBlock: HostBlock, statuses: readonly EntryStatus[]): boolean =>
+  getStatusLineEntries(hostBlock).some(({ status }) => isOneOf(status, statuses))
 
 /** Reports whether the host failed, which the block shows as a `failed` entry. */
 export const hasFailed = (hostBlock: HostBlock): boolean => hasStatus(hostBlock, ["failed"])
@@ -39,7 +30,7 @@ export const hasFailed = (hostBlock: HostBlock): boolean => hasStatus(hostBlock,
  * that only an open change triggered counts too, because nothing else in the pass explains it, and `apply` would run
  * it.
  */
-export const hasDrift = (hostBlock: HostBlock): boolean => hasStatus(hostBlock, ["changed", "ranFromOpenChanges"])
+export const hasDrift = (hostBlock: HostBlock): boolean => hasStatus(hostBlock, DRIFT_STATUSES)
 
 /**
  * Returns how many distinct `warn` step logs a step's shown details hold, so one it logged before and after the fix
@@ -71,7 +62,8 @@ const formatHostStatus = (hostBlock: HostBlock): string => {
   if (hasFailed(hostBlock)) return statusTextElement("failed", "failed")
 
   const statusLineEntries = getStatusLineEntries(hostBlock)
-  const changeCount = statusLineEntries.filter(({ status }) => IN_CHANGE_COUNT[status]).length
+  // Count triggered runs too, so the count matches the `~` and `>` lines in the block.
+  const changeCount = statusLineEntries.filter(({ status }) => isOneOf(status, CHANGE_STATUSES)).length
   const waitingCount = statusLineEntries.filter(({ status }) => status === "waiting").length
   // Count warnings too, the host's, a step's, and a log's, so one isn't lost when the blocks have scrolled away.
   const warningCount = countWarnings(hostBlock)

@@ -1,0 +1,60 @@
+import type { Mask } from "#core/recorder/masking.ts"
+import type { FinishedStepRecord, StepEntryRecord, StepRecord, StepWarningRecord } from "#core/recorder/records/step.ts"
+import { createDirectStepRecord } from "#core/recorder/records/step.ts"
+import type { StepOptionsToRecord } from "#core/recorder/records/step/options.ts"
+import { toRecordedOptions } from "#core/recorder/session-recorder/recorded-options.ts"
+import type { DirectStepKind, DirectStepStatus, StepStatus } from "#core/session/step.ts"
+
+/** What a step's code records through, on its own step, where it finds something. */
+export interface StepRecorder {
+  /**
+   * Records `options` on the step, after any it already has, masked, and leaves out each one at its default. Records an
+   * option like `input` as its stand-in. A step's handler calls it right after validating its options, so a failure
+   * can't lose them.
+   */
+  recordOptions: (options: StepOptionsToRecord) => void
+  /**
+   * Records `warning` on the step, masked. Code records a warning each time it finds one, like a comparison that runs
+   * before and after the fix.
+   */
+  recordWarning: (warning: StepWarningRecord) => void
+}
+
+/**
+ * A new step: its record, the recorder its code records through, the entries its next command or log goes in, which the
+ * session recorder records because neither comes through the step's code, and its record once it finishes with
+ * `status`.
+ */
+export interface CreatedStep<R extends StepRecorder, S extends StepStatus> {
+  stepRecord: StepRecord
+  stepRecorder: R
+  getRunningEntries: () => StepEntryRecord[] | undefined
+  toFinishedStepRecord: (status: S) => FinishedStepRecord
+}
+
+/** Returns a recorder that records options and warnings on `stepRecord`, masked. */
+export const createStepRecorder = (stepRecord: StepRecord, mask: Mask): StepRecorder => ({
+  recordOptions: (_options) => {
+    const options = mask(toRecordedOptions(_options))
+    stepRecord.options = { ...stepRecord.options, ...options }
+  },
+  recordWarning: (_warning) => {
+    const warning = mask(_warning)
+    stepRecord.warnings.push(warning)
+  },
+})
+
+/** Creates a direct step, whose commands and logs all go in its one list of entries. */
+export const createDirectStep = (
+  stepName: string,
+  kind: DirectStepKind,
+  mask: Mask,
+): CreatedStep<StepRecorder, DirectStepStatus> => {
+  const stepRecord = createDirectStepRecord(stepName, kind)
+  return {
+    stepRecord,
+    stepRecorder: createStepRecorder(stepRecord, mask),
+    getRunningEntries: () => stepRecord.entries,
+    toFinishedStepRecord: (status) => ({ ...stepRecord, status }),
+  }
+}

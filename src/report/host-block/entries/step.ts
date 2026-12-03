@@ -1,5 +1,6 @@
 import type { FinishedStepRecord, StepRecord } from "#core/recorder/records/step.ts"
-import type { StepKind, StepStatus } from "#core/session/step.ts"
+import type { StepNamedBy, StepStatus } from "#core/session/step.ts"
+import { getNamedBy } from "#core/session/step.ts"
 import type { Mode } from "#mode.ts"
 import type { EntryName, EntryNameKind, FinishedStepEntry, StatusReason } from "#report/host-block.ts"
 import { toStepDetails } from "#report/host-block/entries/details.ts"
@@ -19,16 +20,11 @@ const ENTRY_LEVELS: Record<StepStatus, Verbosity> = {
   resume: 0,
 }
 
-// Treat a read's or an inspect's name as a value, because it's the command itself, and a file's, a link's, or a
-// directory's, because it's a path.
-const STEP_NAME_KINDS: Record<StepKind, EntryNameKind> = {
-  read: "value",
-  inspect: "value",
-  file: "value",
-  link: "value",
-  dir: "value",
-  ensure: "step",
-  run: "step",
+// Treat a command or a path as a value, because it's the value the step works on, not a name the script made up.
+const STEP_NAME_KINDS: Record<StepNamedBy, EntryNameKind> = {
+  command: "value",
+  path: "value",
+  name: "step",
 }
 
 /**
@@ -39,13 +35,15 @@ const getEntryLevel = (status: StepStatus, mode: Mode): Verbosity =>
   mode === "plan" && status === "ranAlways" ? 1 : ENTRY_LEVELS[status]
 
 /** Returns a step's name with the kind of name it is, which decides how it's styled. */
-export const toStepName = ({ name, kind }: StepRecord): EntryName => ({ text: name, kind: STEP_NAME_KINDS[kind] })
+export const toStepName = ({ name, kind }: StepRecord): EntryName => ({
+  text: name,
+  kind: STEP_NAME_KINDS[getNamedBy(kind)],
+})
 
 /** Returns why a finished step has its status, for one that's waiting or `ranFromOpenChanges`. */
 const toStatusReason = (stepRecord: FinishedStepRecord): StatusReason | undefined => {
-  const { waitingOn, status } = stepRecord
-  if (status === "waiting") return { kind: "needs", needs: waitingOn, from: 0 }
-  if (status === "ranFromOpenChanges") return { kind: "triggeredByOpenChange", from: 0 }
+  if (stepRecord.status === "waiting") return { kind: "needs", needs: stepRecord.waitingOn, from: 0 }
+  if (stepRecord.status === "ranFromOpenChanges") return { kind: "triggeredByOpenChange", from: 0 }
 
   return undefined
 }

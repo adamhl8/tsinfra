@@ -1,7 +1,6 @@
 import type { Result } from "ts-explicit-errors"
 
 import type { StepOptionsRecord } from "#core/recorder/records/step/options.ts"
-import type { ConvergePhase } from "#core/session/handlers/shared/converge.ts"
 import type { ToolName, ToolOptions } from "#core/session/handlers/tools.ts"
 import type { CommandOutput } from "#core/transport.ts"
 
@@ -12,8 +11,6 @@ export interface CommandRecord {
   label: string | undefined
   /** The tool call that ran the command. Unset for a step's own command and for tsinfra's. */
   toolCall: ToolCallRecord | undefined
-  /** The part of `converge` that ran the command. Unset for a step that doesn't converge. */
-  phase: ConvergePhase | undefined
   /** Unset until the command finishes. */
   output: Result<CommandOutput> | undefined
 }

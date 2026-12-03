@@ -3,7 +3,7 @@ import { err, isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
 import type { StepNeeds } from "#core/session/handlers/options/step.ts"
-import type { ChangeStepKind, ComparisonValues, StepStatus } from "#core/session/step.ts"
+import type { ComparisonValues, ConvergeStepKind, ConvergeStepStatus } from "#core/session/step.ts"
 
 /**
  * How the part of the host one step manages compared with what the step wants, and the values it compared. Takes the
@@ -27,20 +27,20 @@ export type ComparePhase = Exclude<ConvergePhase, "fix">
 interface ConvergeSpec<HostDetails, V extends ComparisonValues> {
   /** Earlier steps whose change this step's state depends on. */
   needs: StepNeeds
-  /** Reads what the step manages on the host. Runs in each compare phase, so its commands are recorded under it. */
+  /** Reads what the step manages on the host. Runs in each check, so its commands are recorded in it. */
   getHostDetails: () => Promise<Result<HostDetails>>
   /** Compares what `getHostDetails` read with what the step wants. A comparison that reads nothing more can be sync. */
   compare: (hostDetails: HostDetails) => Result<Comparison<V>> | Promise<Result<Comparison<V>>>
   /**
-   * Gets what the `before` phase read, because a write keeps what it can of what it replaces, and how it compared, so a
-   * fix can act on what differs.
+   * Gets what the check before the fix read, because a write keeps what it can of what it replaces, and how it
+   * compared, so a fix can act on what differs.
    */
   fix: (hostDetails: HostDetails, comparison: Comparison<V>) => Promise<Result>
   verify: boolean
 }
 
-/** What one compare phase read from the host, and how it compared. */
-interface PhaseResult<HostDetails, V extends ComparisonValues> {
+/** What one check read from the host, and how it compared. */
+interface CheckResult<HostDetails, V extends ComparisonValues> {
   hostDetails: HostDetails
   comparison: Comparison<V>
 }
@@ -53,25 +53,24 @@ const FAILED_COMPARE_MESSAGE = "failed to compare the host with what the step wa
  * connection drops right after the fix succeeds.
  */
 export const converge = async <HostDetails, V extends ComparisonValues>(
-  ctx: HandlerContext<ChangeStepKind>,
+  ctx: HandlerContext<ConvergeStepKind>,
   spec: ConvergeSpec<HostDetails, V>,
-): Promise<Result<StepStatus>> => {
-  const { name: stepName } = ctx.step
-  const { mode, savedStateManager, recorder, stepHistory } = ctx.session
-  const { convergeRecorder } = recorder
+): Promise<Result<ConvergeStepStatus>> => {
+  const { name: stepName, recorder } = ctx.step
+  const { mode, savedStateManager, stepHistory } = ctx.session
   const { changedNames } = stepHistory
-  const { startPhase, recordComparison, recordWaitingOn } = convergeRecorder
+  const { startCheck, startFix, recordComparison, recordWaitingOn } = recorder
   const { needs, getHostDetails, compare, fix, verify } = spec
 
-  const compareInPhase = async (phase: ComparePhase): Promise<Result<PhaseResult<HostDetails, V>>> => {
-    startPhase(phase)
+  const check = async (phase: ComparePhase): Promise<Result<CheckResult<HostDetails, V>>> => {
+    startCheck(phase)
     const hostDetails = await getHostDetails()
     if (isErr(hostDetails)) return hostDetails
 
     const comparison = await compare(hostDetails)
     if (isErr(comparison)) return comparison
 
-    recordComparison(phase, comparison)
+    recordComparison(comparison)
     return { hostDetails, comparison }
   }
 
@@ -83,7 +82,7 @@ export const converge = async <HostDetails, V extends ComparisonValues>(
     return "waiting"
   }
 
-  const before = await compareInPhase("before")
+  const before = await check("before")
   if (isErr(before)) return err(FAILED_COMPARE_MESSAGE, before)
   if (before.comparison.inSync) return "unchanged"
   if (mode === "plan") return "changed"
@@ -91,12 +90,12 @@ export const converge = async <HostDetails, V extends ComparisonValues>(
   const openChangeResult = await savedStateManager.openChange(stepName)
   if (isErr(openChangeResult)) return openChangeResult
 
-  startPhase("fix")
+  startFix()
   const fixResult = await fix(before.hostDetails, before.comparison)
   if (isErr(fixResult)) return err("failed to run the fix", fixResult)
   if (!verify) return "changed"
 
-  const after = await compareInPhase("after")
+  const after = await check("after")
   if (isErr(after)) return err(FAILED_COMPARE_MESSAGE, after)
   if (!after.comparison.inSync) return err("the host's state still differs after the fix", undefined)
 

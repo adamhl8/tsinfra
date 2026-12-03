@@ -1,4 +1,5 @@
 import { isDeepEqual, isDefined, isEmpty, mapValues, omit, pickBy } from "remeda"
+import type { PickNonNever } from "type-fest"
 
 import type { RecordPrimitive, RecordValue, RecordWant } from "#core/session/handlers/ensure/comparison/record.ts"
 import type {
@@ -13,7 +14,7 @@ import type {
 } from "#core/session/handlers/ensure/comparison/record/difference/nested-extra.ts"
 import type { UnmetRecord } from "#core/session/handlers/ensure/comparison/record/difference/unmet.ts"
 import { isNestedRecord, isNestedSet } from "#core/session/handlers/ensure/comparison/record/nested-kinds.ts"
-import type { Simplify, WithoutNeverKeys } from "#core/session/handlers/ensure/comparison/record/utils.ts"
+import type { Simplify } from "#core/session/handlers/ensure/comparison/record/utils.ts"
 import { toSetDifference } from "#core/session/handlers/ensure/comparison/set.ts"
 import { getOwnValue } from "#utils.ts"
 
@@ -22,7 +23,7 @@ import { getOwnValue } from "#utils.ts"
  * the shape the comparison builds.
  */
 export type RecordDifference<T = RecordWant> = Simplify<
-  WithoutNeverKeys<{
+  PickNonNever<{
     /** The record the check returned. */
     got: T
     /** The record the step wants. */

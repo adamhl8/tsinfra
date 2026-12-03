@@ -12,6 +12,8 @@ import {
   createFakeSudoSession,
   createSession,
   dirOrMessage,
+  getCommandsByPart,
+  getConvergeStepRecords,
   getStepCommandsOf,
   getStepRecords,
   linkOrMessage,
@@ -52,8 +54,10 @@ describe("h.link in plan", () => {
     const result = await linkOrMessage(hostSession.host, linkPath, target)
 
     expect(result).toStrictEqual({ name: linkPath, kind: "link", changed: true })
-    const [stepRecord] = getFinishedStepRecords(hostSession.hostRecord)
-    expect(stepRecord?.comparisons.before?.values).toStrictEqual({
+
+    const [stepRecord] = getConvergeStepRecords(hostSession.hostRecord)
+
+    expect(stepRecord?.before?.comparison?.values).toStrictEqual({
       kind: "link",
       linkChange: { kind: "new", want: target },
       ownerChanges: [],
@@ -78,7 +82,7 @@ describe("h.link in plan", () => {
 
     await linkOrMessage(hostSession.host, linkPath, target)
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toMatchObject({
       linkChange: { kind: "changed", got: "/old", want: target },
     })
     expect(await readlink(linkPath)).toBe("/old")
@@ -103,7 +107,7 @@ describe("h.link in plan", () => {
 
     await linkOrMessage(hostSession.host, linkPath, target, { user: uid + 1, sudo: true })
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toMatchObject({
       linkChange: { kind: "same" },
       ownerChanges: [{ name: "user", got: uid, want: uid + 1 }],
     })
@@ -127,8 +131,10 @@ describe("h.link in apply", () => {
     await linkOrMessage(hostSession.host, linkPath, target)
 
     expect(await readlink(linkPath)).toBe(target)
-    const [stepRecord] = getFinishedStepRecords(hostSession.hostRecord)
-    expect(stepRecord?.comparisons.after).toBeDefined()
+
+    const [stepRecord] = getConvergeStepRecords(hostSession.hostRecord)
+
+    expect(stepRecord?.after).toHaveLength(1)
     expect(stepRecord?.warnings).toStrictEqual([
       { kind: "missingTarget", target },
       { kind: "missingTarget", target },
@@ -174,12 +180,14 @@ describe("h.link in apply", () => {
 
     await linkOrMessage(hostSession.host, linkPath, target)
 
-    const commands = getStepCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])
-    expect(commands?.map(({ label, phase }) => [label, phase])).toStrictEqual([
-      ["link details script", "before"],
-      ["link write script", "fix"],
-      ["link details script", "after"],
-    ])
+    const [stepRecord] = getConvergeStepRecords(hostSession.hostRecord)
+    const commandsByPart = stepRecord && getCommandsByPart(stepRecord)
+
+    expect(commandsByPart).toMatchObject({
+      before: [{ label: "link details script" }],
+      fix: [{ label: "link write script" }],
+      after: [[{ label: "link details script" }]],
+    })
   })
 
   it("should write to a path and a target with a quote, a space, and a newline", async () => {
@@ -192,6 +200,7 @@ describe("h.link in apply", () => {
     expect(await readlink(linkPath)).toBe(target)
 
     const next = await createSession("apply")
+
     expect(await linkOrMessage(next.host, linkPath, target)).toMatchObject({ changed: false })
   })
 
@@ -211,7 +220,7 @@ describe("h.link in apply", () => {
 
     await linkOrMessage(hostSession.host, `~/${directoryName}/link`, "~/target", { user: uid })
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toMatchObject({
       linkChange: { kind: "new", want: path.join(hostSession.home, "target") },
     })
   })
@@ -249,7 +258,7 @@ describe("h.link replacing something", () => {
 
     expect(await linkOrMessage(hostSession.host, linkPath, target, { force: true })).toMatchObject({ changed: true })
     expect(await readlink(linkPath)).toBe(target)
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toMatchObject({
       linkChange: { kind: "replacesFile", want: target },
     })
   })
@@ -297,6 +306,7 @@ describe("h.link replacing something", () => {
 
     try {
       const message = await linkOrMessage(h, linkPath, target, { force: true })
+
       expect(message).toStartWith(`${COMPARE_ERROR} -> failed to read the details of '${linkPath}' -> exited with code`)
       expect(message).toContain("Permission denied")
     } finally {
@@ -392,7 +402,7 @@ describe("h.link targetAttributes in plan", () => {
     expect(
       await linkOrMessage(hostSession.host, linkPath, target, { targetAttributes: { mode: "600" } }),
     ).toMatchObject({ changed: true })
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toMatchObject({
       linkChange: { kind: "same" },
       targetAttributeChanges: [{ name: "mode", got: toModeBits(0o644), want: toModeBits(0o600) }],
     })
@@ -416,8 +426,10 @@ describe("h.link targetAttributes in plan", () => {
     expect(
       await linkOrMessage(hostSession.host, linkPath, target, { targetAttributes: { mode: "600" } }),
     ).toMatchObject({ changed: false })
-    const [stepRecord] = getFinishedStepRecords(hostSession.hostRecord)
-    expect(stepRecord?.comparisons.before?.values).toMatchObject({ targetAttributeChanges: [] })
+
+    const [stepRecord] = getConvergeStepRecords(hostSession.hostRecord)
+
+    expect(stepRecord?.before?.comparison?.values).toMatchObject({ targetAttributeChanges: [] })
     expect(stepRecord?.warnings).toStrictEqual([{ kind: "missingTarget", target }])
   })
 })
@@ -433,6 +445,7 @@ describe("h.link targetAttributes in apply", () => {
     expect(await getMode(target)).toBe(0o600)
 
     const next = await createSession("apply")
+
     expect(await linkOrMessage(next.host, linkPath, target, { targetAttributes: { mode: "600" } })).toMatchObject({
       changed: false,
     })
@@ -504,12 +517,14 @@ describe("h.link targetAttributes in apply", () => {
 
     const plan = await createSession("plan")
     await plan.host.file(target, "a\n")
+
     expect(await linkOrMessage(plan.host, linkPath, target, { targetAttributes: { mode: "600" } })).toMatchObject({
       changed: false,
     })
 
     const apply = await createSession("apply")
     await apply.host.file(target, "a\n")
+
     expect(await linkOrMessage(apply.host, linkPath, target, { targetAttributes: { mode: "600" } })).toMatchObject({
       changed: true,
     })

@@ -7,7 +7,14 @@ import { makeTempDir } from "@adamhl8/configs/test"
 import bun from "bun"
 import { attempt } from "ts-explicit-errors"
 
-import { castInvalid, createSession, ensureOrMessage, getFailureMessage, throwBoom } from "#core/__tests__/session.ts"
+import {
+  castInvalid,
+  createSession,
+  ensureOrMessage,
+  getConvergeStepRecords,
+  getFailureMessage,
+  throwBoom,
+} from "#core/__tests__/session.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import type { Want } from "#core/session/handlers/ensure/want.ts"
 import type { ChangeTools } from "#core/session/handlers/tools.ts"
@@ -570,7 +577,7 @@ describe("h.ensure with a record want", () => {
       fix: "true",
     })
 
-    expect([result, getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values]).toMatchObject([
+    expect([result, getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values]).toMatchObject([
       { changed: true },
       { kind: "record", got: { port: "8080" }, unmet: { port: 8080 } },
     ])
@@ -626,8 +633,8 @@ describe("h.ensure with a record want", () => {
       fix: "exit 1",
       secretEnv: { TOKEN: "s3cret-token" },
     })
-    const [stepRecord] = getFinishedStepRecords(hostRecord)
-    const values = stepRecord?.comparisons.before?.values
+    const [stepRecord] = getConvergeStepRecords(hostRecord)
+    const values = stepRecord?.before?.comparison?.values
     const unmet = values?.kind === "record" ? values.unmet : undefined
 
     expect(Object.entries(unmet ?? {})).toStrictEqual([["__proto__", "[MASKED]"]])
@@ -715,9 +722,10 @@ describe("h.ensure with a record want", () => {
       fix: "true",
     })
 
-    const values = getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values
+    const values = getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values
     const difference: unknown =
       values?.kind === "record" ? { unmet: values.unmet, nestedExtra: values.nestedExtra } : undefined
+
     expect(result).toMatchObject({ changed: true })
     // Compare with `toStrictEqual`, because `toMatchObject` takes any two Sets as matching.
     expect(difference).toStrictEqual({ unmet, nestedExtra })
@@ -731,7 +739,7 @@ describe("h.ensure with a record want", () => {
       fix: "true",
     })
 
-    expect([result, getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values]).toMatchObject([
+    expect([result, getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values]).toMatchObject([
       { changed: true },
       { kind: "record", unmet: { a: null } },
     ])
@@ -1090,7 +1098,8 @@ describe("h.ensure with a record want", () => {
       secretEnv: { TOKEN: "s3cret-token" },
     })
 
-    const values = getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before?.values
+    const values = getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values
+
     // Compare the set itself, because `toMatchObject` takes any two Sets as matching.
     expect(values?.kind === "record" ? values.got["tokens"] : undefined).toStrictEqual(new Set(["[MASKED]"]))
   })
@@ -1285,7 +1294,9 @@ describe("h.ensure with needs", () => {
     expect(getFinishedStepRecords(hostSession.hostRecord)[1]).toMatchObject({
       status: "waiting",
       waitingOn: ["Install brew packages"],
-      entries: [],
+      before: undefined,
+      fix: [],
+      after: [],
     })
   })
 
@@ -1327,7 +1338,9 @@ describe("h.ensure with needs", () => {
 
     expect(getFinishedStepRecords(hostSession.hostRecord)[1]).toMatchObject({
       status: "unchanged",
-      entries: [{ kind: "command", cmd: "true" }],
+      before: { entries: [{ kind: "command", cmd: "true" }] },
+      fix: [],
+      after: [],
     })
   })
 })

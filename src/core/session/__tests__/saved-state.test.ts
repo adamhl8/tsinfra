@@ -97,6 +97,7 @@ describe("createSavedStateManager", () => {
     await manager.openChange("Caddyfile")
 
     const createdPaths = [savedStatePath, stateDirectory, tsinfraDirectory, path.dirname(tsinfraDirectory)]
+
     expect(await Promise.all(createdPaths.map(getMode))).toStrictEqual(["600", "700", "700", "700"])
   })
 

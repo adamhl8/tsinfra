@@ -3,8 +3,12 @@ import process from "node:process"
 
 import { attempt, isErr, messageChain } from "ts-explicit-errors"
 
-import { createSession, createSessionWithFacts, getStepRecords } from "#core/__tests__/session.ts"
-import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
+import {
+  createSession,
+  createSessionWithFacts,
+  getConvergeStepRecords,
+  getStepRecords,
+} from "#core/__tests__/session.ts"
 import type { Host } from "#core/session.ts"
 import { fileHandlers, readInfoPlist, readKnownExtensions } from "#integrations/macos/file-handlers/index.ts"
 import { getOwnValue } from "#utils.ts"
@@ -19,8 +23,8 @@ const planHandlers = async (handlers: Record<string, string[]>) => {
   const result = await attempt(async () => fileHandlers(h, handlers))
   if (isErr(result)) return { changed: undefined, got: undefined, message: messageChain(result) }
 
-  const stepRecord = getFinishedStepRecords(hostRecord).find(({ name }) => name === "File handlers")
-  const values = stepRecord?.comparisons.before?.values
+  const stepRecord = getConvergeStepRecords(hostRecord).find(({ name }) => name === "File handlers")
+  const values = stepRecord?.before?.comparison?.values
   const got = values?.kind === "record" ? values.got : undefined
   return { changed: result.changed, got, message: undefined }
 }

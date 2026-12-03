@@ -22,7 +22,6 @@ const createLocalShell = (variables: Record<string, string> = {}) => {
           kind: "command",
           ...shellCommand,
           toolCall: undefined,
-          phase: undefined,
           output: undefined,
         }
         commandRecords.push(commandRecord)
@@ -114,7 +113,6 @@ describe("createShell with input", () => {
         cmd: "cat",
         label: undefined,
         toolCall: undefined,
-        phase: undefined,
         output: { stdout: "secret", stderr: "", exitCode: 0 },
       },
     ])

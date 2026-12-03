@@ -1,16 +1,19 @@
 import { describe, expect, it } from "bun:test"
 
-import { err, messageChain } from "ts-explicit-errors"
+import { err, isErr, messageChain } from "ts-explicit-errors"
 
 import { getStepCommandsOf } from "#core/__tests__/session.ts"
 import { createHostMeta } from "#core/hosts/prepare/host-meta.ts"
 import type { HostRecord } from "#core/recorder/records/host.ts"
 import { createHostRecord, getFinishedStepRecords } from "#core/recorder/records/host.ts"
-import { createStepRecord, getStepCommands } from "#core/recorder/records/step.ts"
+import type { CheckRecord, StepEntryRecord } from "#core/recorder/records/step.ts"
+import { createConvergeStepRecord, getStepCommands } from "#core/recorder/records/step.ts"
+import type { SessionRecorder } from "#core/recorder/session-recorder.ts"
 import { createSessionRecorder } from "#core/recorder/session-recorder.ts"
 import type { ValidStepShellOptions } from "#core/session/handlers/options/step.ts"
 import type { Comparison } from "#core/session/handlers/shared/converge.ts"
 import type { ValidToolOptions } from "#core/session/handlers/tools.ts"
+import type { StepKind } from "#core/session/step.ts"
 import type { Transport } from "#core/transport.ts"
 import { runLocal } from "#core/transport/local.ts"
 
@@ -20,13 +23,45 @@ const transport: Transport = async (cmd) => runLocal(`sudo() { echo "sudo $*"; "
 const NO_SHELL_OPTIONS: ValidStepShellOptions = { sudo: false, env: {}, secretEnv: {} }
 const NO_TOOL_OPTIONS: ValidToolOptions = { env: {}, secretEnv: {}, input: undefined, maskOutput: false }
 
-/** Starts a step on a new recorder, and returns the host record and the step's shells, built from `shellOptions`. */
+/** Starts a step on `sessionRecorder` and returns its recorder and its finisher, and throws when it can't start. */
+const startStep = <K extends StepKind>(sessionRecorder: SessionRecorder, stepName: string, kind: K) => {
+  const startedStep = sessionRecorder.startStep(stepName, kind)
+  if (isErr(startedStep)) throw startedStep
+  return startedStep
+}
+
+/**
+ * Starts a `run` step on a new recorder, and returns the host record, the step's recorder, and its shells, built from
+ * `shellOptions`. Start a direct step, because its commands go in its one list with no check to start first.
+ */
 const startStepWithShells = (shellOptions: ValidStepShellOptions) => {
   const hostRecord = createHostRecord("a", "@local")
   const sessionRecorder = createSessionRecorder(hostRecord, { sudo: false }, transport, createHostMeta("a", undefined))
-  sessionRecorder.startStep("a", "file")
-  return { hostRecord, sessionRecorder, ...sessionRecorder.getStepShells(shellOptions) }
+  const { stepRecorder, finishStep } = startStep(sessionRecorder, "a", "run")
+  const stepShells = sessionRecorder.getStepShells(shellOptions, stepRecorder)
+  return { hostRecord, sessionRecorder, stepRecorder, finishStep, ...stepShells }
 }
+
+/** Starts a `file` step on a new recorder, and returns the host record, the step's recorder, and its shell. */
+const startConvergeStepWithShell = (shellOptions: ValidStepShellOptions = NO_SHELL_OPTIONS) => {
+  const hostRecord = createHostRecord("a", "@local")
+  const sessionRecorder = createSessionRecorder(hostRecord, { sudo: false }, transport, createHostMeta("a", undefined))
+  const { stepRecorder } = startStep(sessionRecorder, "a", "file")
+  const { stepShell } = sessionRecorder.getStepShells(shellOptions, stepRecorder)
+  return { hostRecord, stepRecorder, stepShell }
+}
+
+/** Returns the running step's record when it's a converge step's. */
+const getRunningConvergeStep = ({ runningStep }: HostRecord) => (runningStep?.isConvergeStep ? runningStep : undefined)
+
+/** Returns the commands among `entries`, each as its text. */
+const toCmds = (entries: StepEntryRecord[]) => entries.flatMap((entry) => (entry.kind === "command" ? [entry.cmd] : []))
+
+/** Returns a check's commands as their text, and its comparison. */
+const toPlainCheck = ({ entries, comparison }: CheckRecord) => ({ cmds: toCmds(entries), comparison })
+
+const OUT_OF_SYNC: Comparison = { inSync: false, values: { kind: "string", got: "old", want: "new" } }
+const IN_SYNC: Comparison = { inSync: true, values: { kind: "string", got: "new", want: "new" } }
 
 /** Returns the running step's options and the commands it recorded. */
 const getRunningStep = (hostRecord: HostRecord) => ({
@@ -87,6 +122,7 @@ describe("SessionRecorder.getStepShells", () => {
       recordedCmds: ['printf %s "$V"'],
     })
   })
+
   it("should record a tool call on its command, and no tool call on a step's own command", async () => {
     const { hostRecord, stepShell, getToolShell } = startStepWithShells(NO_SHELL_OPTIONS)
     await getToolShell("exec", { ...NO_TOOL_OPTIONS, input: "x", maskOutput: true }).exec("true")
@@ -108,19 +144,20 @@ describe("SessionRecorder steps", () => {
       transport,
       createHostMeta("a", undefined),
     )
-    sessionRecorder.startStep("a", "file")
-    await sessionRecorder.getStepShells(NO_SHELL_OPTIONS).stepShell.exec("echo hi")
+    const { stepRecorder, finishStep } = startStep(sessionRecorder, "a", "run")
+    await sessionRecorder.getStepShells(NO_SHELL_OPTIONS, stepRecorder).stepShell.exec("echo hi")
     const whileRunning = [hostRecord.runningStep?.name, getFinishedStepRecords(hostRecord).length]
 
-    sessionRecorder.finishStep("changed")
+    finishStep("ran")
 
     const [stepRecord] = getFinishedStepRecords(hostRecord)
+
     expect([
       whileRunning,
       hostRecord.runningStep,
       stepRecord?.status,
       getStepCommandsOf(stepRecord)?.map(({ cmd }) => cmd),
-    ]).toStrictEqual([["a", 0], undefined, "changed", ["echo hi"]])
+    ]).toStrictEqual([["a", 0], undefined, "ran", ["echo hi"]])
   })
 
   it("should give a failed step to the host's failure, not to the host's entries", () => {
@@ -136,7 +173,8 @@ describe("SessionRecorder steps", () => {
 
     sessionRecorder.failStep(error)
 
-    const stepRecord = createStepRecord("a", "file")
+    const stepRecord = createConvergeStepRecord("a", "file")
+
     expect([hostRecord.runningStep, hostRecord.entries, hostRecord.failure]).toStrictEqual([
       undefined,
       [],
@@ -163,15 +201,15 @@ const toOutput = (stdout: string) => ({ stdout, stderr: "", exitCode: 0 })
 
 describe("SessionRecorder masking", () => {
   it("should mask a secretEnv value from its step on, and still return it to the script", async () => {
-    const { hostRecord, sessionRecorder, stepShell } = startStepWithShells({
+    const { hostRecord, sessionRecorder, stepShell, finishStep } = startStepWithShells({
       ...NO_SHELL_OPTIONS,
       secretEnv: { TOKEN: SECRET },
     })
     const stdout = await stepShell.exec('printf %s "$TOKEN"')
-    sessionRecorder.finishStep("ran")
-    sessionRecorder.startStep(`echo ${SECRET}`, "read")
-    await sessionRecorder.getStepShells(NO_SHELL_OPTIONS).stepShell.exec(`echo ${SECRET}`)
-    sessionRecorder.finishStep("observed")
+    finishStep("ran")
+    const readStep = startStep(sessionRecorder, `echo ${SECRET}`, "read")
+    await sessionRecorder.getStepShells(NO_SHELL_OPTIONS, readStep.stepRecorder).stepShell.exec(`echo ${SECRET}`)
+    readStep.finishStep("observed")
 
     expect({ stdout, steps: getCommandsByStep(hostRecord) }).toStrictEqual({
       stdout: SECRET,
@@ -225,9 +263,9 @@ describe("SessionRecorder masking", () => {
   })
 
   it("should mask a warning", () => {
-    const { hostRecord, sessionRecorder } = startStepWithShells({ ...NO_SHELL_OPTIONS, secretEnv: { TOKEN: SECRET } })
-    sessionRecorder.recordWarning({ kind: "missingTarget", target: `/srv/${SECRET}` })
-    sessionRecorder.recordWarning({ kind: "missingTarget", target: "/srv/plain" })
+    const { hostRecord, stepRecorder } = startStepWithShells({ ...NO_SHELL_OPTIONS, secretEnv: { TOKEN: SECRET } })
+    stepRecorder.recordWarning({ kind: "missingTarget", target: `/srv/${SECRET}` })
+    stepRecorder.recordWarning({ kind: "missingTarget", target: "/srv/plain" })
 
     expect(hostRecord.runningStep?.warnings).toStrictEqual([
       { kind: "missingTarget", target: "/srv/[MASKED]" },
@@ -236,19 +274,23 @@ describe("SessionRecorder masking", () => {
   })
 
   it("should mask a secret in a recorded comparison, and leave the comparison converge holds as it is", () => {
-    const { hostRecord, sessionRecorder } = startStepWithShells({ ...NO_SHELL_OPTIONS, secretEnv: { TOKEN: SECRET } })
+    const { hostRecord, stepRecorder } = startConvergeStepWithShell({
+      ...NO_SHELL_OPTIONS,
+      secretEnv: { TOKEN: SECRET },
+    })
     const comparison: Comparison = { inSync: false, values: { kind: "string", got: "old", want: SECRET } }
-    sessionRecorder.convergeRecorder.recordComparison("before", comparison)
+    stepRecorder.startCheck("before")
+    stepRecorder.recordComparison(comparison)
 
-    expect([hostRecord.runningStep?.comparisons.before, comparison.values]).toStrictEqual([
+    expect([getRunningConvergeStep(hostRecord)?.before?.comparison, comparison.values]).toStrictEqual([
       { inSync: false, values: { kind: "string", got: "old", want: "[MASKED]" } },
       { kind: "string", got: "old", want: SECRET },
     ])
   })
 
   it("should mask a step's own options, and record them after its shell options", () => {
-    const { hostRecord, sessionRecorder } = startStepWithShells({ ...NO_SHELL_OPTIONS, secretEnv: { TOKEN: SECRET } })
-    sessionRecorder.recordOptions({ validate: `check ${SECRET}` })
+    const { hostRecord, stepRecorder } = startStepWithShells({ ...NO_SHELL_OPTIONS, secretEnv: { TOKEN: SECRET } })
+    stepRecorder.recordOptions({ validate: `check ${SECRET}` })
 
     // Compare the JSON, because it keeps the order the options were recorded in.
     expect(JSON.stringify(hostRecord.runningStep?.options)).toBe(
@@ -266,5 +308,71 @@ describe("SessionRecorder masking", () => {
       recordedCmds: ['printf "%s %s|" "$TOKEN" "$SHORT"'],
       commands: [{ cmd: 'printf "%s %s|" "$TOKEN" "$SHORT"', output: toOutput("[MASKED] [MASKED]|") }],
     })
+  })
+})
+
+describe("ConvergeStepRecorder", () => {
+  it("should record each check after the fix as its own check, with its own commands and comparison", async () => {
+    const { hostRecord, stepRecorder, stepShell } = startConvergeStepWithShell()
+    stepRecorder.startCheck("before")
+    await stepShell.exec("echo before")
+    stepRecorder.recordComparison(OUT_OF_SYNC)
+    stepRecorder.startFix()
+    await stepShell.exec("echo fix")
+    stepRecorder.startCheck("after")
+    await stepShell.exec("echo first")
+    stepRecorder.recordComparison(OUT_OF_SYNC)
+    stepRecorder.startCheck("after")
+    await stepShell.exec("echo second")
+    stepRecorder.recordComparison(IN_SYNC)
+
+    const stepRecord = getRunningConvergeStep(hostRecord)
+    const startTimes = stepRecord?.after.map(({ startedAt }) => startedAt) ?? []
+
+    expect({
+      before: stepRecord?.before && toPlainCheck(stepRecord.before),
+      fix: stepRecord && toCmds(stepRecord.fix),
+      after: stepRecord?.after.map(toPlainCheck),
+      startTimes,
+    }).toStrictEqual({
+      before: { cmds: ["echo before"], comparison: OUT_OF_SYNC },
+      fix: ["echo fix"],
+      after: [
+        { cmds: ["echo first"], comparison: OUT_OF_SYNC },
+        { cmds: ["echo second"], comparison: IN_SYNC },
+      ],
+      startTimes: startTimes.toSorted((a, b) => a - b),
+    })
+  })
+
+  it("should drop a command a converge step runs before it starts a check", async () => {
+    const { hostRecord, stepRecorder, stepShell } = startConvergeStepWithShell()
+    await stepShell.exec("echo early")
+    stepRecorder.startCheck("before")
+    await stepShell.exec("echo checked")
+
+    expect(getStepCommandsOf(hostRecord.runningStep)?.map(({ cmd }) => cmd)).toStrictEqual(["echo checked"])
+  })
+
+  it("should record no comparison during the fix", () => {
+    const { hostRecord, stepRecorder } = startConvergeStepWithShell()
+    stepRecorder.startCheck("before")
+    stepRecorder.recordComparison(OUT_OF_SYNC)
+    stepRecorder.startFix()
+    stepRecorder.recordComparison(IN_SYNC)
+
+    const stepRecord = getRunningConvergeStep(hostRecord)
+
+    expect([stepRecord?.before?.comparison, stepRecord?.after]).toStrictEqual([OUT_OF_SYNC, []])
+  })
+
+  it("should mask what a step waited on", () => {
+    const { hostRecord, stepRecorder } = startConvergeStepWithShell({
+      ...NO_SHELL_OPTIONS,
+      secretEnv: { TOKEN: SECRET },
+    })
+    stepRecorder.recordWaitingOn([`Install ${SECRET}`, "Install brew"])
+
+    expect(getRunningConvergeStep(hostRecord)?.waitingOn).toStrictEqual(["Install [MASKED]", "Install brew"])
   })
 })

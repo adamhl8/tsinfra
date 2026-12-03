@@ -385,7 +385,6 @@ describe("renderHostBlock", () => {
             cmd: "ssh -G -T -- a.lan",
             label: "ssh config",
             toolCall: undefined,
-            phase: undefined,
             output: undefined,
           },
           {
@@ -393,7 +392,6 @@ describe("renderHostBlock", () => {
             cmd: String.raw`printf '%s\n' "$HOME"`,
             label: "home directory",
             toolCall: undefined,
-            phase: undefined,
             output: undefined,
           },
         ],
@@ -1627,7 +1625,9 @@ describe("renderHostBlock for the stderr of a step that still differs", () => {
     )
 
     expect(renderRecord(hostRecord, "apply", 2)).toContain("run with -vvv to see what they printed")
+
     const verboseBlock = renderRecord(hostRecord, "apply", 3)
+
     expect(verboseBlock).not.toContain("run with -vvv")
     expect(verboseBlock).toContain("stderr: warn")
   })
@@ -2144,6 +2144,7 @@ describe("renderHostBlock and renderSummary for a step's logs among its commands
 
     const lines = renderRecord(hostRecord, "apply", 3)?.split("\n") ?? []
     const linesWithoutOutput = lines.filter((line) => !COMMAND_OUTPUT_LINE.test(line))
+
     expect(linesWithoutOutput).toStrictEqual([
       "a",
       "  ~ change: (ensure) Make marker",
@@ -2412,6 +2413,7 @@ describe("renderHostBlock for what a command printed", () => {
     await hostSession.host.read("seq 25")
 
     const lines = renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n")
+
     expect([lines?.length, lines?.at(-1)]).toStrictEqual([29, "                25"])
   })
 
@@ -2890,6 +2892,7 @@ describe("renderHostBlock for a step's options", () => {
     try {
       await attempt(async () => hostSession.host.file(newPath, "a\n", { sudo: true }))
       const lines = renderRecord(hostSession.hostRecord, "plan", 2)?.split("\n")
+
       expect([lines?.[1], lines?.[3]]).toStrictEqual([`  ! failed: (file) ${newPath}`, "        options: sudo"])
     } finally {
       await chmod(directory, 0o755)
@@ -3021,6 +3024,7 @@ describe("renderHostBlock for a step's options", () => {
     try {
       await attempt(async () => hostSession.host.file(newPath, "a\n", { sudo: true }))
       const lines = renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n")
+
       expect(lines?.slice(3, 5)).toStrictEqual(["        options:", "          sudo: true"])
     } finally {
       await chmod(directory, 0o755)

@@ -55,6 +55,9 @@ const maskUnknown = (value: unknown, pattern: RegExp): unknown => {
   return value
 }
 
+/** Masks every secret a host's session knows so far in a value, before it goes into the record. */
+export type Mask = <T>(value: T) => T
+
 /**
  * Returns `value` with every one of `secrets` in it as `MASKED_VALUE`, ready to go into the record. Never changes
  * `value`, except an error, which it masks in place along its cause chain, so it stays the same object. Keep errors the

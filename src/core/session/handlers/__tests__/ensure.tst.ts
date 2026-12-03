@@ -222,6 +222,7 @@ describe("h.ensure's fix", () => {
         expect(unmet.env).type.toBe<{ readonly TZ?: string; readonly PUID?: number } | undefined>()
         expect(nestedExtra).type.toBe<NestedExtraKey<string | number>[]>()
         expect(differing.env).type.toBe<true | { readonly TZ?: true; readonly PUID?: true } | undefined>()
+
         await exec("true")
       },
     })
@@ -233,6 +234,7 @@ describe("h.ensure's fix", () => {
       check: async ({ read }) => ({ ac: { sleep: Number(await read("echo 0")) } }),
       fix: async ({ exec }, { nestedExtra }) => {
         expect(nestedExtra[0]?.kind).type.toBe<"key" | undefined>()
+
         await exec("true")
       },
     })

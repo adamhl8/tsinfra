@@ -24,7 +24,7 @@ import { finishHosts, initializeHosts } from "#core/hosts/prepare.ts"
 import { runHost } from "#core/hosts/run.ts"
 import type { HostRecord } from "#core/recorder/records/host.ts"
 import { createHostRecord } from "#core/recorder/records/host.ts"
-import { createStepRecord } from "#core/recorder/records/step.ts"
+import { createConvergeStepRecord, createDirectStepRecord } from "#core/recorder/records/step.ts"
 import type { RecordWant } from "#core/session/handlers/ensure/comparison/record.ts"
 import {
   GROUP_DIRECTORY_MODE,
@@ -384,8 +384,8 @@ const createUnknownFactRecord = (): HostRecord => ({
 const createResumeRecord = (): HostRecord => ({
   ...createHostRecord("resume", "web.lan"),
   entries: [
-    { ...createStepRecord("/etc/caddy/Caddyfile", "file"), status: "resume" },
-    { ...createStepRecord("Restart caddy", "run"), status: "ranFromOpenChanges" },
+    { ...createConvergeStepRecord("/etc/caddy/Caddyfile", "file"), status: "resume" },
+    { ...createDirectStepRecord("Restart caddy", "run"), status: "ranFromOpenChanges" },
   ],
   failure: {
     kind: "saved state",
@@ -409,7 +409,6 @@ const createHintsRecord = (): HostRecord => ({
       cmd: "ssh -G -T -- web.lan",
       label: "ssh config",
       toolCall: undefined,
-      phase: undefined,
       output: undefined,
     },
     {
@@ -417,7 +416,6 @@ const createHintsRecord = (): HostRecord => ({
       cmd: String.raw`printf '%s\n' "$HOME"`,
       label: "home directory",
       toolCall: undefined,
-      phase: undefined,
       output: err("Host key verification failed.", undefined),
     },
   ],

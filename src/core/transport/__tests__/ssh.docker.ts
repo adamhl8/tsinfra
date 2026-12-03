@@ -144,6 +144,7 @@ describe("the ssh transport against a real sshd", () => {
 
     const sshError =
       "failed to run the command over ssh -> exited with code 255: ssh: connect to host 127.0.0.1 port 2222: Connection refused"
+
     expect(await readOrMessage(hostSession.host, "echo hi")).toBe(`failed to read 'echo hi' -> ${sshError}`)
 
     expect(
@@ -159,6 +160,7 @@ describe("the ssh transport against a real sshd", () => {
     await closeConnections([SSHD_TARGET])
 
     const check = await $`ssh -o ControlPath=~/.ssh/tsinfra-%C -O check ${SSHD_TARGET}`.nothrow().quiet()
+
     expect(check.exitCode).toBe(255)
     expect((await readdir(SSH_DIR)).filter((name) => name.startsWith("tsinfra-"))).toStrictEqual([])
   })

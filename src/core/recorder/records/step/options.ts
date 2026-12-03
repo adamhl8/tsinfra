@@ -1,3 +1,5 @@
+import type { UndefinedOnPartial } from "type-fest"
+
 import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
 import type { Want } from "#core/session/handlers/ensure/want.ts"
 import type { FileOptions } from "#core/session/handlers/file.ts"
@@ -49,7 +51,7 @@ export const RECORDED_STAND_INS = { input: "<content>" } as const satisfies {
 }
 
 /** What `recordOptions` takes. Each option can be unset, and the recorder leaves out what's unset. */
-export type StepOptionsToRecord = { [K in keyof RecordableOptions]?: RecordableOptions[K] | undefined }
+export type StepOptionsToRecord = UndefinedOnPartial<RecordableOptions>
 
 /** The options a step's record holds: each one as given, or its stand-in. */
 export type StepOptionsRecord = {

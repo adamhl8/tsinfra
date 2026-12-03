@@ -1,3 +1,5 @@
+import type { ValueOf } from "type-fest"
+
 import type { StepRecord } from "#core/recorder/records/step.ts"
 import type { StepOptionsRecord } from "#core/recorder/records/step/options.ts"
 import type { Detail, StepOption, StepOptionValue } from "#report/host-block.ts"
@@ -10,7 +12,7 @@ const OPTION_VALUES_LEVEL: Verbosity = 3
 
 const toOptionValue = (value: string | boolean): StepOptionValue => ({ value, from: OPTION_VALUES_LEVEL })
 
-type OptionsRecordValue = NonNullable<StepOptionsRecord[keyof StepOptionsRecord]>
+type OptionsRecordValue = NonNullable<ValueOf<StepOptionsRecord>>
 
 /** Returns an option as a node: a flag or a text as its value, or variables like `env`'s as an entry each. */
 const toStepOption = (name: string, value: OptionsRecordValue): StepOption => {

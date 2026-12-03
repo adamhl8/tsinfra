@@ -12,6 +12,7 @@ describe("host", () => {
   it("should type h.meta.sudoPassword as a string when the host passes sudo: { password }", () => {
     host({ name: "a", target: "@local", sudo: { password: "a" } }, async (h) => {
       expect(h.meta.sudoPassword).type.toBe<string>()
+
       await h.read("true")
     })
   })
@@ -19,6 +20,7 @@ describe("host", () => {
   it("should type h.meta.sudoPassword as maybe undefined with sudo: true, because passwordless sudo gives none", () => {
     host({ name: "a", target: "@local", sudo: true }, async (h) => {
       expect(h.meta.sudoPassword).type.toBe<string | undefined>()
+
       await h.read("true")
     })
   })
@@ -26,10 +28,12 @@ describe("host", () => {
   it("should type h.meta.sudoPassword as undefined when the host leaves sudo off", () => {
     host({ name: "a", target: "@local" }, async (h) => {
       expect(h.meta.sudoPassword).type.toBe<undefined>()
+
       await h.read("true")
     })
     host({ name: "a", target: "@local", sudo: false }, async (h) => {
       expect(h.meta.sudoPassword).type.toBe<undefined>()
+
       await h.read("true")
     })
   })
@@ -49,6 +53,7 @@ describe("host", () => {
       expect(h.log.info).type.toBe<(message: string) => void>()
       expect(h.log.warn).type.toBe<(message: string) => void>()
       expect(h.log.info).type.not.toBeCallableWith(1)
+
       await h.read("true")
     })
   })

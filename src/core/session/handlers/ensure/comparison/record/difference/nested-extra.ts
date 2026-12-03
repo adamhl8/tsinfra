@@ -1,6 +1,7 @@
+import type { IsNever } from "type-fest"
+
 import type { RecordPrimitive, RecordValue, RecordWant } from "#core/session/handlers/ensure/comparison/record.ts"
 import type { NonRecordValue, RecordValueIn } from "#core/session/handlers/ensure/comparison/record/difference.ts"
-import type { IsNever } from "#core/session/handlers/ensure/comparison/record/utils.ts"
 
 /** A record difference's `nestedExtra`, or `never` when `want` can't nest a record or a set, because it would be empty. */
 // Spell out the union, so a hover shows the entry types rather than an alias.

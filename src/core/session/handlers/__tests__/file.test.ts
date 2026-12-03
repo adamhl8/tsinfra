@@ -17,6 +17,8 @@ import {
   createFakeToolSession,
   createSession,
   fileOrMessage,
+  getCommandsByPart,
+  getConvergeStepRecords,
   getStepCommandsOf,
   getStepRecords,
 } from "#core/__tests__/session.ts"
@@ -50,7 +52,7 @@ describe("h.file in plan", () => {
     const result = await fileOrMessage(hostSession.host, filePath, "a\n")
 
     expect(result).toStrictEqual({ name: filePath, kind: "file", changed: true })
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison).toMatchObject({
       values: { kind: "file", content: { kind: "new", wantSize: 2 }, attributeChanges: [] },
     })
     expect(await bun.file(filePath).exists()).toBe(false)
@@ -70,7 +72,7 @@ describe("h.file in plan", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, filePath, "a\nc\n")
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison).toMatchObject({
       values: { content: { kind: "text", got: "a\nb\n", want: "a\nc\n" } },
     })
   })
@@ -97,7 +99,7 @@ describe("h.file in plan", () => {
     await fileOrMessage(hostSession.host, modeFilePath, "a\n", { mode: "644" })
     await fileOrMessage(hostSession.host, otherFilePath, "a\n")
 
-    expect(getFinishedStepRecords(hostSession.hostRecord).map(({ comparisons }) => comparisons.before)).toMatchObject([
+    expect(getConvergeStepRecords(hostSession.hostRecord).map(({ before }) => before?.comparison)).toMatchObject([
       {
         values: {
           content: { kind: "same" },
@@ -115,7 +117,7 @@ describe("h.file in plan", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, filePath, "a\n", { mode: PUBLIC_FILE_MODE })
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison).toMatchObject({
       values: { attributeChanges: [{ name: "mode", got: 0o600, want: 0o644 }] },
     })
   })
@@ -133,7 +135,7 @@ describe("h.file in plan", () => {
     await fileOrMessage(hostSession.host, uidFilePath, "a\n", { user: uid, sudo: true })
     await fileOrMessage(hostSession.host, otherUidFilePath, "a\n", { user: uid + 1, sudo: true })
 
-    expect(getFinishedStepRecords(hostSession.hostRecord).map(({ comparisons }) => comparisons.before)).toMatchObject([
+    expect(getConvergeStepRecords(hostSession.hostRecord).map(({ before }) => before?.comparison)).toMatchObject([
       { inSync: true },
       { inSync: true },
       { values: { attributeChanges: [{ name: "user", got: uid, want: uid + 1 }] } },
@@ -147,7 +149,7 @@ describe("h.file in plan", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, filePath, "a\n", { group: gid + 1 })
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison).toMatchObject({
       values: { attributeChanges: [{ name: "group", got: gid, want: gid + 1 }] },
     })
   })
@@ -158,7 +160,7 @@ describe("h.file in plan", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, filePath, "new token\n", { secret: true })
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison).toMatchObject({
       values: { content: { kind: "hidden" } },
     })
     expect(
@@ -175,7 +177,7 @@ describe("h.file in plan", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, filePath, bytes)
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison).toMatchObject({
       values: { content: { kind: "binary" } },
     })
     expect(
@@ -192,7 +194,7 @@ describe("h.file in plan", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, filePath, "a\n")
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison).toMatchObject({
       values: { content: { kind: "binary" } },
     })
   })
@@ -203,7 +205,7 @@ describe("h.file in plan", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, filePath, new Uint8Array([0, 1, 2]))
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison).toMatchObject({
       values: { content: { kind: "binary", gotSize: 2, wantSize: 3 } },
     })
   })
@@ -214,7 +216,7 @@ describe("h.file in plan", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, filePath, "b\n")
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison).toMatchObject({
       values: { content: { kind: "large" } },
     })
     expect(
@@ -228,7 +230,7 @@ describe("h.file in plan", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, filePath, "b".repeat(200 * 1024))
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison).toMatchObject({
       values: { content: { kind: "large" } },
     })
     expect(
@@ -244,6 +246,7 @@ describe("h.file in plan", () => {
     const commands = getStepCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])
       ?.map(({ cmd }) => cmd)
       .join("\n")
+
     expect(commands).toContain(`'${path.join(hostSession.home, relativePath)}'`)
   })
 })
@@ -271,7 +274,7 @@ describe("h.file content", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, filePath, bun.file(localPath))
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison).toMatchObject({
       values: { content: { kind: "text", got: "a\nb\n", want: "a\nc\n" } },
     })
   })
@@ -284,7 +287,7 @@ describe("h.file content", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, filePath, bun.file(localPath))
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison).toMatchObject({
       values: { content: { kind: "binary", gotSize: 2, wantSize: 3 } },
     })
   })
@@ -696,11 +699,14 @@ describe("h.file in apply", () => {
 
     const commands = getStepCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])
     const encoded = Buffer.from("secret token\n").toString("base64")
-    expect(commands?.map(({ label, phase }) => [label, phase])).toStrictEqual([
-      ["file details script", "before"],
-      ["file write script", "fix"],
-      ["file details script", "after"],
-    ])
+    const [stepRecord] = getConvergeStepRecords(hostSession.hostRecord)
+    const commandsByPart = stepRecord && getCommandsByPart(stepRecord)
+
+    expect(commandsByPart).toMatchObject({
+      before: [{ label: "file details script" }],
+      fix: [{ label: "file write script" }],
+      after: [[{ label: "file details script" }]],
+    })
     expect(commands?.[1]?.cmd).toContain("<content as base64>")
     expect(commands?.some(({ cmd }) => cmd.includes(encoded))).toBe(false)
   })
@@ -729,6 +735,7 @@ describe("h.file with sudo", () => {
     expect(await fileOrMessage(hostSession.host, filePath, "new\n", { sudo: true })).toMatchObject({ changed: true })
 
     const commands = getStepCommandsOf(getFinishedStepRecords(hostSession.hostRecord)[0])
+
     expect(await bun.file(filePath).text()).toBe("new\n")
     expect(commands?.map(({ label }) => label)).toStrictEqual([
       "file details script",
@@ -780,7 +787,7 @@ describe("h.file with sudo", () => {
 
     expect(hostSession.hostRecord).toMatchObject({
       entries: [],
-      failure: { kind: "step", stepRecord: { entries: [] } },
+      failure: { kind: "step", stepRecord: { before: undefined, fix: [], after: [] } },
     })
     expect(getStepRecords(hostSession.hostRecord).map(({ options }) => options)).toStrictEqual([{}])
     expect(await readSudoCalls()).toStrictEqual([])
@@ -926,7 +933,7 @@ describe("h.file with overwrite: false", () => {
     const hostSession = await createSession("plan")
     await fileOrMessage(hostSession.host, filePath, "a\n", { overwrite: false })
 
-    expect(getFinishedStepRecords(hostSession.hostRecord)[0]?.comparisons.before).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison).toMatchObject({
       inSync: true,
       values: { content: { kind: "same" }, attributeChanges: [] },
     })
@@ -944,7 +951,7 @@ describe("h.file with overwrite: false", () => {
 describe("handleFile", () => {
   // Call the handler directly, because `h.file` rejects this path first, when it validates the step's name.
   it("should fail a path that isn't a string", async () => {
-    const ctx = castInvalid({ step: { name: "x", kind: "file" }, session: { facts: {}, recorder: {} } })
+    const ctx = castInvalid({ step: { name: "x", kind: "file", recorder: {} }, session: { facts: {} } })
     const result = await handleFile(ctx, 1, "a\n")
 
     expect(result).toBeInstanceOf(Error)
