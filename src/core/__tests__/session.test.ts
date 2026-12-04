@@ -318,7 +318,7 @@ describe("step records", () => {
         commands: [`test -f '${marker}'`, `touch '${marker}'`, `test -f '${marker}'`],
       },
     ])
-    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toStrictEqual({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.check?.comparison?.values).toStrictEqual({
       kind: "exit",
       got: 1,
       want: true,
@@ -337,7 +337,7 @@ describe("step records", () => {
         commands: ["false"],
       },
     ])
-    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toStrictEqual({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.check?.comparison?.values).toStrictEqual({
       kind: "exit",
       got: 1,
       want: true,
@@ -356,7 +356,7 @@ describe("step records", () => {
         commands: ["echo old"],
       },
     ])
-    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toStrictEqual({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.check?.comparison?.values).toStrictEqual({
       kind: "string",
       got: "old",
       want: "new",
@@ -492,9 +492,9 @@ describe("step records", () => {
     const [stepRecord] = getConvergeStepRecords(hostSession.hostRecord)
 
     expect(stepRecord && getCommandsByPart(stepRecord)).toMatchObject({
-      before: [{ cmd: "sleep 0.1" }, { cmd: "echo old" }],
+      check: [{ cmd: "sleep 0.1" }, { cmd: "echo old" }],
       fix: [{ cmd: "true" }],
-      after: [],
+      verify: [],
     })
   })
 
@@ -534,12 +534,12 @@ const toConvergeRecord = (hostSession: Awaited<ReturnType<typeof createSession>>
   const commandsByPart = getCommandsByPart(stepRecord)
   return {
     status: toPlainStatus(hostRecord, stepRecord),
-    before: stepRecord.before?.comparison?.inSync,
-    after: stepRecord.after.map(({ comparison }) => comparison?.inSync),
+    check: stepRecord.check?.comparison?.inSync,
+    verify: stepRecord.verify.map(({ comparison }) => comparison?.inSync),
     phases: [
-      ...commandsByPart.before.map(() => "before"),
+      ...commandsByPart.check.map(() => "check"),
       ...commandsByPart.fix.map(() => "fix"),
-      ...commandsByPart.after.flat().map(() => "after"),
+      ...commandsByPart.verify.flat().map(() => "verify"),
     ],
   }
 }
@@ -551,9 +551,9 @@ describe("what a converging step records", () => {
 
     expect(toConvergeRecord(hostSession)).toStrictEqual({
       status: "unchanged",
-      before: true,
-      after: [],
-      phases: ["before"],
+      check: true,
+      verify: [],
+      phases: ["check"],
     })
   })
 
@@ -563,46 +563,46 @@ describe("what a converging step records", () => {
 
     expect(toConvergeRecord(hostSession)).toStrictEqual({
       status: "changed",
-      before: false,
-      after: [],
-      phases: ["before"],
+      check: false,
+      verify: [],
+      phases: ["check"],
     })
   })
 
-  it("should record both compares and every phase when the fix works", async () => {
+  it("should record both checks and every phase when the fix works", async () => {
     const marker = path.join(await makeTempDir(), "marker")
     const hostSession = await createSession()
     await ensureOrMessage(hostSession.host, { want: true, check: `test -f '${marker}'`, fix: `touch '${marker}'` })
 
     expect(toConvergeRecord(hostSession)).toStrictEqual({
       status: "changed",
-      before: false,
-      after: [true],
-      phases: ["before", "fix", "after"],
+      check: false,
+      verify: [true],
+      phases: ["check", "fix", "verify"],
     })
   })
 
-  it("should skip the after phase with verify off", async () => {
+  it("should run no verify phase with verify off", async () => {
     const hostSession = await createSession()
     await ensureOrMessage(hostSession.host, { want: true, check: "false", fix: "true", verify: false })
 
     expect(toConvergeRecord(hostSession)).toStrictEqual({
       status: "changed",
-      before: false,
-      after: [],
-      phases: ["before", "fix"],
+      check: false,
+      verify: [],
+      phases: ["check", "fix"],
     })
   })
 
-  it("should record both compares when the host still differs after the fix", async () => {
+  it("should record both checks when the host still differs after the fix", async () => {
     const hostSession = await createSession()
     await ensureOrMessage(hostSession.host, { want: true, check: "false", fix: "true" })
 
     expect(toConvergeRecord(hostSession)).toStrictEqual({
       status: "the host's state still differs after the fix",
-      before: false,
-      after: [false],
-      phases: ["before", "fix", "after"],
+      check: false,
+      verify: [false],
+      phases: ["check", "fix", "verify"],
     })
   })
 
@@ -612,13 +612,13 @@ describe("what a converging step records", () => {
 
     expect(toConvergeRecord(hostSession)).toStrictEqual({
       status: "failed to run the fix -> exited with code 1",
-      before: false,
-      after: [],
-      phases: ["before", "fix"],
+      check: false,
+      verify: [],
+      phases: ["check", "fix"],
     })
   })
 
-  it("should keep the first compare when the compare after the fix fails", async () => {
+  it("should keep the first check when the check after the fix fails", async () => {
     const marker = path.join(await makeTempDir(), "marker")
     const cmd = `test ! -f '${marker}'`
     const hostSession = await createSession()
@@ -633,9 +633,9 @@ describe("what a converging step records", () => {
 
     expect(toConvergeRecord(hostSession)).toStrictEqual({
       status: `failed to compare the host with what the step wants -> failed to read '${cmd}' -> exited with code 1`,
-      before: false,
-      after: [undefined],
-      phases: ["before", "fix", "after"],
+      check: false,
+      verify: [undefined],
+      phases: ["check", "fix", "verify"],
     })
   })
 
@@ -648,9 +648,9 @@ describe("what a converging step records", () => {
     expect(getFinishedStepRecords(hostSession.hostRecord)[1]).toMatchObject({
       status: "waiting",
       waitingOn: ["Install brew packages"],
-      before: undefined,
+      check: undefined,
       fix: [],
-      after: [],
+      verify: [],
     })
   })
 

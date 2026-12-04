@@ -1,7 +1,7 @@
 import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { LogRecord } from "#core/recorder/records/log.ts"
 import type { StepOptionsRecord } from "#core/recorder/records/step/options.ts"
-import type { Comparison, ConvergePhase } from "#core/session/handlers/shared/converge.ts"
+import type { Comparison } from "#core/session/handlers/shared/converge.ts"
 import type {
   ConvergeStepKind,
   ConvergeStepStatus,
@@ -17,9 +17,9 @@ export const createConvergeStepRecord = (name: string, kind: ConvergeStepKind): 
   isConvergeStep: true,
   options: {},
   waitingOn: [],
-  before: undefined,
+  check: undefined,
   fix: [],
-  after: [],
+  verify: [],
   warnings: [],
 })
 
@@ -33,22 +33,13 @@ export const createDirectStepRecord = (name: string, kind: DirectStepKind): Dire
   warnings: [],
 })
 
-/**
- * Returns a step's parts in the order they happened, each with the phase it stands for: a converge step's check before
- * the fix, its fix, then each check after it. A direct step has one part with no phase.
- */
-export const getStepParts = (stepRecord: StepRecord): StepPart[] => {
-  if (!stepRecord.isConvergeStep) return [{ phase: undefined, entries: stepRecord.entries }]
+/** Returns a step's entries in the order they happened, across a converge step's phases. */
+export const getStepEntries = (stepRecord: StepRecord): StepEntryRecord[] => {
+  if (!stepRecord.isConvergeStep) return stepRecord.entries
 
-  const { before, fix, after } = stepRecord
-  const beforeParts: StepPart[] = before ? [{ phase: "before", entries: before.entries }] : []
-  const afterParts = after.map(({ entries }): StepPart => ({ phase: "after", entries }))
-  return [...beforeParts, { phase: "fix", entries: fix }, ...afterParts]
+  const { check, fix, verify } = stepRecord
+  return [...(check?.entries ?? []), ...fix, ...verify.flatMap(({ entries }) => entries)]
 }
-
-/** Returns a step's entries in the order they happened, across its parts. */
-export const getStepEntries = (stepRecord: StepRecord): StepEntryRecord[] =>
-  getStepParts(stepRecord).flatMap(({ entries }) => entries)
 
 /** Returns the commands a step ran, in order, without the step logs between them. */
 export const getStepCommands = (stepRecord: StepRecord): CommandRecord[] =>
@@ -73,11 +64,11 @@ export interface ConvergeStepRecord extends StepRecordBase {
   /** The names of the needed steps this step waited on. */
   waitingOn: string[]
   /** Unset for a step that waited on `needs`. */
-  before: CheckRecord | undefined
+  check: CheckRecord | undefined
   /** The commands the fix ran and the logs it logged, in the order they happened. Empty when no fix ran. */
   fix: StepEntryRecord[]
   /** Each check after the fix, in order. Empty when there was no fix, and with `verify: false`. */
-  after: CheckRecord[]
+  verify: CheckRecord[]
 }
 
 /** The record of a direct step, which holds its entries as they happened. */
@@ -110,12 +101,6 @@ interface StepRecordBase {
   options: StepOptionsRecord
   /** What the step found that worked but needs a look, each time it found it, in order. */
   warnings: StepWarningRecord[]
-}
-
-/** A run of a step's entries that share a phase, like one check or the fix. A direct step's one part has no phase. */
-export interface StepPart {
-  phase: ConvergePhase | undefined
-  entries: StepEntryRecord[]
 }
 
 /** One entry of a step's record: a command it ran, or a log its functions logged. */

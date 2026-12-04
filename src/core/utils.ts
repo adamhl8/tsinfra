@@ -76,3 +76,10 @@ export const buildPrivateFileWriteScript = (
 /** Returns an object's own keys, typed as the keys its type declares. */
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion - `Object.keys` types the keys as `string`
 export const keys = <T extends object>(record: T) => Object.keys(record) as (keyof T & string)[]
+
+declare const MILLISECONDS_BRAND: unique symbol
+
+/** A span of time in milliseconds. Only `toMilliseconds` makes one, so a plain number can't stand in for a duration. */
+export type Milliseconds = number & { readonly [MILLISECONDS_BRAND]: true }
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion - a brand exists only in the types, so only `as` can make one
+export const toMilliseconds = (count: number): Milliseconds => count as Milliseconds

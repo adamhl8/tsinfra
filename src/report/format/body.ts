@@ -1,6 +1,6 @@
 import { messageChain } from "ts-explicit-errors"
 
-import type { DetailContext, DetailRows } from "#report/format/details.ts"
+import type { DetailRows } from "#report/format/details.ts"
 import { formatDetail } from "#report/format/details.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
 import { errorLineElement } from "#report/format/elements/entry.ts"
@@ -14,16 +14,10 @@ export interface Body {
   detailRows: DetailRows[]
 }
 
-/**
- * Formats an entry's error lines in red, if it failed, and each of its details' rows. Hands the step logs that show
- * among the commands to the commands detail, because it places them.
- */
+/** Formats an entry's error lines in red, if it failed, and each of its details' rows. */
 export const formatBody = (statusLineEntry: StatusLineEntry, diffLimits: DiffLimits): Body => {
   const { details } = statusLineEntry
-  const stepLogs = details.flatMap((detail) => (detail.kind === "stepLogs" ? detail.stepLogs : []))
-  const stepLogsAmongCommands = stepLogs.filter(({ amongCommands }) => amongCommands !== undefined)
-  const ctx: DetailContext = { diffLimits, stepLogsAmongCommands }
-  const detailRows = details.map((detail) => formatDetail(ctx, detail))
+  const detailRows = details.map((detail) => formatDetail(detail, diffLimits))
   if (statusLineEntry.status !== "failed") return { errorLines: undefined, detailRows }
 
   // Leave out empty lines, like the one sudo prints after an empty prompt, because they only open a gap in the error.

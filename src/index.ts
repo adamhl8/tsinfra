@@ -40,6 +40,7 @@ export {
 export type { FileAttributeOptions as FileAttributes, FileOwner } from "#core/session/handlers/options/attributes.ts"
 export type { EnvOptions, InputOptions, MaskOptions } from "#core/session/handlers/options/command.ts"
 export type { StepNeeds } from "#core/session/handlers/options/step.ts"
+export type { WaitOptions } from "#core/session/handlers/options/wait.ts"
 export type { ChangeTools, Exec, Inspect, InspectResult, ReadTools, ToolOptions } from "#core/session/handlers/tools.ts"
 export type { Host } from "#core/session.ts"
 export type { HostMeta } from "#core/hosts/prepare/host-meta.ts"

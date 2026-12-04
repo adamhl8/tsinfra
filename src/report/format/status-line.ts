@@ -4,10 +4,10 @@ import { quoteNames } from "#utils.ts"
 
 /** An entry's status line, with each field formatted, before layout puts them on one line. */
 export interface StatusLine {
-  status: string
-  kind: string
   /** Unset when the entry has no name. */
   name: string | undefined
+  kind: string
+  status: string
   /** Unset when the entry has no status reason. */
   reason: string | undefined
 }
@@ -36,16 +36,16 @@ const getStatusReasonWords = (statusReason: StatusReason): string => {
 
 /** Formats the fields an entry's status line shows, with a finished step's status reason. */
 export const formatStatusLine = (statusLineEntry: StatusLineEntry): StatusLine => {
-  const { status, kind } = statusLineEntry
+  const { kind, status } = statusLineEntry
   const name = statusLineEntry.name && entryNameElement(statusLineEntry.name)
   const statusReason = statusLineEntry.status === "failed" ? undefined : statusLineEntry.reason
   const reason = statusReason && statusReasonElement(getStatusReasonWords(statusReason))
 
   return {
+    name,
+    kind: kindElement(kind),
     // Leave the colon unstyled, so it reads as punctuation between the status and the kind.
     status: `${statusElement(status, STATUS_WORDS[status])}:`,
-    kind: kindElement(kind),
-    name,
     reason,
   }
 }

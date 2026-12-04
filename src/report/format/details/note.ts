@@ -1,15 +1,18 @@
+import prettyMilliseconds from "pretty-ms"
+
 import { noteElement } from "#report/format/elements/asides.ts"
 import type { DetailNote, StillDiffersPhase } from "#report/host-block.ts"
 
-// Say when the commands ran, because the phases' names are internal.
+// Say when the commands ran, in the note's own words, because a note is a sentence.
 const PHASE_DESCRIPTIONS: Record<StillDiffersPhase, string> = {
   fix: "during the fix",
-  after: "after the fix",
+  verify: "after the fix",
 }
 
 /** Returns the words of an aside under an entry, for its kind. */
 const getDetailNoteWords = (note: DetailNote): string => {
   if (note.kind === "valuesBeforeFix") return "values before the fix"
+  if (note.kind === "verifyAttempts") return `${note.count} verify attempts over ${prettyMilliseconds(note.span)}`
   if (note.kind === "hostFunctionFailure") return "thrown in the host function, outside any step"
   if (note.kind === "savedStateFailure")
     return "every step ran, but tsinfra couldn't clear its saved state on the host, so the next apply shows the steps that changed as 'resume', and they still read as changed to the script"

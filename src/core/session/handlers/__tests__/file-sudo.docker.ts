@@ -69,7 +69,7 @@ describe("h.file with real sudo", () => {
 
     await fileOrMessage(hostSession.host, filePath, "new\n", { sudo: true })
 
-    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toStrictEqual({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.check?.comparison?.values).toStrictEqual({
       kind: "file",
       content: { kind: "text", got: "old\n", want: "new\n" },
       attributeChanges: [],

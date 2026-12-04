@@ -63,11 +63,11 @@ const onlyCommands = (entries: StepEntryRecord[]) => entries.filter((entry) => e
 
 /** Returns a converge step's commands by the part that ran them, with one list for each check after the fix. */
 export const getCommandsByPart = (stepRecord: ConvergeStepRecord) => {
-  const { before, fix, after } = stepRecord
+  const { check, fix, verify } = stepRecord
   return {
-    before: onlyCommands(before?.entries ?? []),
+    check: onlyCommands(check?.entries ?? []),
     fix: onlyCommands(fix),
-    after: after.map(({ entries }) => onlyCommands(entries)),
+    verify: verify.map(({ entries }) => onlyCommands(entries)),
   }
 }
 
@@ -84,6 +84,12 @@ export const castInvalid = (value: unknown) => value as never
 
 export const throwBoom = () => {
   throw new Error("boom")
+}
+
+/** Returns a check command that counts its runs in a temp file and prints the count, so each check gets the next one. */
+export const createCountingCheck = async () => {
+  const counter = path.join(await makeTempDir(), "count")
+  return `n=$(( $(cat '${counter}' 2>/dev/null || echo 0) + 1 )); echo "$n" > '${counter}'; echo "$n"`
 }
 
 /** What a test sets on a host besides its name and target, like `sudo`. */

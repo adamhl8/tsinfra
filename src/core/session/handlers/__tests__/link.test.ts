@@ -57,7 +57,7 @@ describe("h.link in plan", () => {
 
     const [stepRecord] = getConvergeStepRecords(hostSession.hostRecord)
 
-    expect(stepRecord?.before?.comparison?.values).toStrictEqual({
+    expect(stepRecord?.check?.comparison?.values).toStrictEqual({
       kind: "link",
       linkChange: { kind: "new", want: target },
       ownerChanges: [],
@@ -82,7 +82,7 @@ describe("h.link in plan", () => {
 
     await linkOrMessage(hostSession.host, linkPath, target)
 
-    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.check?.comparison?.values).toMatchObject({
       linkChange: { kind: "changed", got: "/old", want: target },
     })
     expect(await readlink(linkPath)).toBe("/old")
@@ -107,7 +107,7 @@ describe("h.link in plan", () => {
 
     await linkOrMessage(hostSession.host, linkPath, target, { user: uid + 1, sudo: true })
 
-    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.check?.comparison?.values).toMatchObject({
       linkChange: { kind: "same" },
       ownerChanges: [{ name: "user", got: uid, want: uid + 1 }],
     })
@@ -134,7 +134,7 @@ describe("h.link in apply", () => {
 
     const [stepRecord] = getConvergeStepRecords(hostSession.hostRecord)
 
-    expect(stepRecord?.after).toHaveLength(1)
+    expect(stepRecord?.verify).toHaveLength(1)
     expect(stepRecord?.warnings).toStrictEqual([
       { kind: "missingTarget", target },
       { kind: "missingTarget", target },
@@ -184,9 +184,9 @@ describe("h.link in apply", () => {
     const commandsByPart = stepRecord && getCommandsByPart(stepRecord)
 
     expect(commandsByPart).toMatchObject({
-      before: [{ label: "link details script" }],
+      check: [{ label: "link details script" }],
       fix: [{ label: "link write script" }],
-      after: [[{ label: "link details script" }]],
+      verify: [[{ label: "link details script" }]],
     })
   })
 
@@ -220,7 +220,7 @@ describe("h.link in apply", () => {
 
     await linkOrMessage(hostSession.host, `~/${directoryName}/link`, "~/target", { user: uid })
 
-    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.check?.comparison?.values).toMatchObject({
       linkChange: { kind: "new", want: path.join(hostSession.home, "target") },
     })
   })
@@ -258,7 +258,7 @@ describe("h.link replacing something", () => {
 
     expect(await linkOrMessage(hostSession.host, linkPath, target, { force: true })).toMatchObject({ changed: true })
     expect(await readlink(linkPath)).toBe(target)
-    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.check?.comparison?.values).toMatchObject({
       linkChange: { kind: "replacesFile", want: target },
     })
   })
@@ -402,7 +402,7 @@ describe("h.link targetAttributes in plan", () => {
     expect(
       await linkOrMessage(hostSession.host, linkPath, target, { targetAttributes: { mode: "600" } }),
     ).toMatchObject({ changed: true })
-    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values).toMatchObject({
+    expect(getConvergeStepRecords(hostSession.hostRecord)[0]?.check?.comparison?.values).toMatchObject({
       linkChange: { kind: "same" },
       targetAttributeChanges: [{ name: "mode", got: toModeBits(0o644), want: toModeBits(0o600) }],
     })
@@ -429,7 +429,7 @@ describe("h.link targetAttributes in plan", () => {
 
     const [stepRecord] = getConvergeStepRecords(hostSession.hostRecord)
 
-    expect(stepRecord?.before?.comparison?.values).toMatchObject({ targetAttributeChanges: [] })
+    expect(stepRecord?.check?.comparison?.values).toMatchObject({ targetAttributeChanges: [] })
     expect(stepRecord?.warnings).toStrictEqual([{ kind: "missingTarget", target }])
   })
 })

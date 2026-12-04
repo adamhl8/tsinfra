@@ -610,10 +610,15 @@ type EnsureOptions<T extends WantOf<T>> = {
   // list, `{ want, missing, extra }` for a set, and `{ got, want, unmet, extra, nestedExtra, differing }` for a record.
   // See `FixDifference`.
   fix: string | ((tools: ChangeTools, difference: FixDifference<T>) => Promise<void>)
-  verify?: boolean // default true
+  verify?: boolean | WaitOptions // default true
   env?: Record<string, string> // see EnvOptions
   secretEnv?: Record<string, string>
   needs?: ChangeStepResult<"file" | "link" | "dir" | "ensure">[] // earlier steps this step's check depends on
+}
+
+type WaitOptions = {
+  timeout: number // milliseconds to keep checking
+  interval?: number // milliseconds between checks, default 2 seconds
 }
 ```
 
@@ -966,13 +971,33 @@ There is no list form of `fix`. A multi-line string runs like any shell script, 
 
 **`sudo`** goes in the command itself, only where it's needed, like `fix: "sudo apt-get install -y caddy"`. On a host that needs a sudo password, tsinfra supplies it (see [Transport](./transport.md#sudo)).
 
-**Verification.** After a fix runs, the check runs again. If it still does not pass, the step fails with "the host's state still differs after the fix", followed by a `got:` and a `want:` row, which hold only the lines that differ for a multi-line string. A string shows as it is, and an empty one as `''` (see [CLI](./cli.md#how-the-report-is-built)). A boolean shows as `true` or `false`. An exit status shows as `exit code 1`, against `exit code 0` or `a non-zero exit code`. A `stderr:` row follows for the fix and the check when each ran one command that printed some, and names that command (see [CLI](./cli.md#output)). A step that reports a change on every run is a bug, and this is what surfaces it the first time.
+**Verification.** After a fix runs, the check runs again. If it still does not pass, the step fails with "the host's state still differs after the fix", followed by a `got:` and a `want:` row, which hold only the lines that differ for a multi-line string. A string shows as it is, and an empty one as `''` (see [CLI](./cli.md#how-the-report-is-built)). A boolean shows as `true` or `false`. An exit status shows as `exit code 1`, against `exit code 0` or `a non-zero exit code`. A `stderr:` row follows for the fix and the last check after it when each ran one command that printed some, and names that command (see [CLI](./cli.md#output)). A step that reports a change on every run is a bug, and this is what surfaces it the first time. A change that shows only a moment after the fix returns can wait for it (see Waiting below).
 
 ```
 the host's state still differs after the fix
   got:  exit code 0
   want: a non-zero exit code
 ```
+
+**Waiting.** Some changes show only a moment after the command that makes them returns. `launchctl bootstrap` returns before the job is running, and a container's health check starts as `starting`. A check straight after the fix would see the old state and fail the step even though the fix worked. `verify` takes a wait instead, which runs the check again until it matches or the time is up. [Recipes](./recipes.md#waiting-for-a-change-to-take-effect) has the whole launchd example.
+
+```ts
+// `readJobState` and `label` are the ones in Recipes.
+await h.ensure("Start the exporter", {
+  want: "running",
+  check: async ({ inspect }) => readJobState(inspect),
+  fix: `launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/${label}.plist"`,
+  verify: { timeout: 30_000 },
+})
+```
+
+- **How it waits.** After the fix, the check runs straight away, as it does with `verify: true`. While it doesn't match, the step waits `interval` and checks again, until it matches or `timeout` passes. It never sleeps past the timeout, and it checks one last time there.
+- **`timeout` is required,** because nothing else ends a wait no one is watching.
+- **Time running out fails the step the normal way,** with "the host's state still differs after the fix" and the last check's `got:` and `want:`, which says more than a timeout error. The report says how many times the step checked, and over how long, like `7 verify attempts over 12s` (see [CLI](./cli.md#output)).
+- **A check that fails fails the step at once,** like a command that can't run, because a broken check isn't one that hasn't matched yet.
+- **`plan` never waits,** because it never runs a fix. It runs the check once.
+- **A wait shows no prompt and takes no Enter,** because no one has been told to do anything. A step whose wait needs a person waits for [manual steps](./roadmap.md#manual-steps).
+- **It lives on the step, not in the fix,** so the check after the fix stays the one the step reports. A fix that waits on its own repeats the check and words its own timeout error. A wait between a fix's own commands still goes in the fix (see [Recipes](./recipes.md#waiting-for-a-change-to-take-effect)).
 
 `verify: false` skips the check after the fix, and the step reports `changed` as soon as the fix succeeds. It is for a fix whose effect nothing in the run can make visible, like one that needs a reboot or a new desktop login. The next run's check confirms it. Before reaching for it, try these:
 

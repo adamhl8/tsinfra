@@ -5,7 +5,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 <!-- toc -->
 
 - [Next](#next)
-  - [Waiting for a fix to take effect](#waiting-for-a-fix-to-take-effect)
   - [Manual steps](#manual-steps)
   - [More integrations](#more-integrations)
 - [Planned](#planned)
@@ -40,76 +39,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 ## Next
 
 In the order they'll be built.
-
-### Waiting for a fix to take effect
-
-Some changes show only a moment after the command that makes them returns. `launchctl bootstrap` returns before the job is running, a container's health check starts as `starting`, and a file handler change from `fileHandlers` takes effect only once the user approves macOS's prompt. The check after a fix runs straight away, so it can see the old state and fail the step even though the fix worked. Today the fix waits itself, with a loop at its end (see [Recipes](./recipes.md#waiting-for-a-change-to-take-effect)), and `fileHandlers` polls in JXA with `waitForHandlers` and throws its own timeout error.
-
-`verify` takes a wait, which runs the check again until it matches or the time is up:
-
-```ts
-interface WaitOptions {
-  timeout: number // milliseconds to keep checking
-  interval?: number // milliseconds between checks, default 2 seconds
-}
-
-type EnsureOptions<T extends WantOf<T>> = {
-  // ...the options it takes today
-  verify?: boolean | WaitOptions // default true
-}
-```
-
-```ts
-// `readJobState` and `label` are the ones in the recipe.
-await h.ensure("Start the exporter", {
-  want: "running",
-  check: async ({ inspect }) => readJobState(inspect),
-  fix: `launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/${label}.plist"`,
-  verify: { timeout: 30_000 },
-})
-```
-
-- **How it waits.** After the fix, the check runs straight away, as it does today. While it doesn't match, the step waits `interval` and checks again, until it matches or `timeout` passes. `verify: true` still checks once, and `verify: false` still skips the check.
-- **`timeout` is required,** because nothing else ends a wait no one is watching.
-- **Time running out fails the step the normal way,** with "the host's state still differs after the fix" and the last check's `got:` and `want:`. That says more than a timeout error.
-- **`plan` never waits,** because it never runs a fix. It runs the check once, as it does today.
-- **The record keeps every check, and the report collapses repeats** (see [The record](#the-record) below).
-- **A wait shows no prompt and takes no Enter,** because no one has been told to do anything. A step whose wait needs a person takes [`manual`](#manual-steps).
-- **It lives on the step, not in a helper the fix calls,** so the comparison after the fix stays the one the step reports. A fix that waits on its own repeats the check and words its own timeout error. A helper still has a place between a fix's own commands (see [Waiting inside a fix](#waiting-inside-a-fix)).
-
-#### The record
-
-A check after the fix happens many times now. Each check is already a unit of the record, with its own entries, start time, and comparison (see [CLI](./cli.md#what-a-host-records)), so the report can compare each check with the one before it:
-
-- **The report collapses a run of matching checks.** The builder compares each check after the fix with the one before it, with `isDeepEqual`, leaving out durations, on the masked record. Commands, their output and exit codes, step logs, and the comparison all count, so a check whose output or log changed is kept whole, and `-vv` shows each change the check went through, like `not loaded`, then `spawn scheduled`, then `running`. A run of matching checks becomes one detail, like `same as the check before, 29 more times`, with the checks on either side of it in full.
-- **The builder derives the note** `checked 45 times over 1m 30s` from the checks and their times, like every note.
-- **Every check stays in the record,** so the [diagnostic logs](#diagnostic-logs) can show them all. A check with a large output, polled through a long manual wait, keeps every copy in memory, which is fine at these sizes.
-- **Only the checks after the fix are a list.** Nothing repeats the check before the fix or the fix itself. [Retries on a fix](#maybe-later) would be a helper inside the fix, so it doesn't need a list either.
-
-#### Implementation
-
-Piece 1 shaped the record by each kind of step. Piece 2 adds the wait on that shape, so nothing it builds is reworked.
-
-Piece 2, `feat(ensure): wait for a fix to take effect`:
-
-- **2a: the wait.**
-  - `handlers/options/wait.ts` holds `WaitOptions` and its schema, because [`waitFor`](#waiting-inside-a-fix) will take the same options. `timeout` and `interval` are positive integers, `interval` defaults to 2000, and an `interval` without a `timeout` is refused.
-  - `ensure`'s `verify` takes `boolean | WaitOptions`, in its schema and `EnsureOptions`. `RecordableOptions` follows, so a wait shows in the options detail as a record of its `timeout` and `interval`, like `env`'s variables. `file`, `link`, and `dir` still pass `verify: true`.
-  - The loop goes in `handlers/shared/wait.ts` as `waitUntil(attempt, options)`. It runs `attempt` (a `Result<boolean>`), and while that's `false`, it sleeps `interval` with `Bun.sleep` and runs it again, until it's `true` or the time is up. It stops at once on an error. It never sleeps past the deadline, and it runs one last attempt there. `waitFor` will use it later.
-  - `converge` runs the check after the fix through `waitUntil` when `verify` is a wait, and still returns a `ConvergeStepStatus`, because time running out is a failure, not a status. Each attempt is `startCheck("after")` and a compare. A check that fails, like a command that can't run, fails the step at once, as it does today, because a broken check isn't one that hasn't matched yet. Time running out fails with "the host's state still differs after the fix", from the last check.
-  - Tests in `ensure.test.ts` use real checks: a check function that counts its calls in a temp file and matches on the third, with `{ timeout: 5000, interval: 10 }`, is `changed` with three checks after the fix. One that never matches fails within the timeout, with three or more checks and the last one's values. A check that fails on its second call fails the step. `verify: true` still checks once, and `plan` checks once and never waits. Validation tests for a missing or non-positive `timeout`, and TSTyche tests in `ensure.tst.ts` that `{ interval }` alone is refused.
-- **2b: the report collapses repeats.**
-  - The commands detail holds the step's parts, `{ phase, checkNumber, commands }[]`, in place of one list of commands that each hold their phase, because a run of matching checks and each check's heading work on whole checks. `phase` moves from `Command` to the part, and `toCommand` no longer takes it. The formatter's phase headings read the parts.
-  - The builder compares each check after the fix with the one before it, with `isDeepEqual`, leaving out `startedAt`. A run of matching checks becomes a `repeatedChecks` part of the commands detail, with its count, in place of their commands and step logs. The checks on either side of it show in full.
-  - At `-vvv`, each check after the fix gets its own heading from its part, numbered when there's more than one, like `after, check 2:`, because the phase alone no longer says which check a command belongs to.
-  - A step with more than one check after the fix gets a `checks` detail note, `checked 45 times over 1m 30s`, from 1. The span runs from the first check after the fix to the last one's start. `Intl.DurationFormat` with the `narrow` style formats it, so no dependency is needed.
-  - The step logs rows below 2 already show each distinct log once, so a check that logged the same thing each time shows it once. The summary counts a `warn` log once already too.
-  - Tests in `report.test.ts`: a step that matched on its third check shows the note from 1. At `-vv` it shows the first check's commands, `same as the check before, 1 more time`, and the last check whole. A check whose output changed between checks keeps each one whole. `report-preview.ts` gets a waited `ensure` on an existing host.
-- **2c: docs.**
-  - `docs/steps.md`'s Verification paragraph takes the wait, with the launchd example, and the rules above: required `timeout`, the failure, `plan`, and no prompt. `docs/cli.md` gets the collapsed checks, the note, and the numbered headings.
-  - `docs/recipes.md`'s waiting recipe uses `verify`'s wait, and keeps its in-fix loop only for a wait between a fix's own commands, pointing at `waitFor`.
-  - This section leaves the roadmap. Links to `#waiting-for-a-fix-to-take-effect` from `recipes.md`, `transport.md`, and the roadmap's `waitFor` and manual sections point at `steps.md`. The TOC is regenerated.
-  - `fileHandlers` stays as it is until [manual steps](#manual-steps), because it waits on a person, and moving it twice would rework it.
 
 ### Manual steps
 
@@ -398,11 +327,11 @@ Other approaches, and why they lost:
 
 ### Waiting inside a fix
 
-A fix may need to wait between its own commands. `launchctl bootout` returns before the job is gone, so a fix that reloads a job waits before its `bootstrap`. A [`verify` wait](#waiting-for-a-fix-to-take-effect) runs only after the whole fix, so it can't reach that. Today the fix loops itself (see [Recipes](./recipes.md#waiting-for-a-change-to-take-effect)).
+A fix may need to wait between its own commands. `launchctl bootout` returns before the job is gone, so a fix that reloads a job waits before its `bootstrap`. A [`verify` wait](./steps.md#fix) runs only after the whole fix, so it can't reach that. Today the fix loops itself (see [Recipes](./recipes.md#waiting-for-a-change-to-take-effect)).
 
 A `waitFor` change tool would poll a function until it returns `true` or the time is up, like `await waitFor(async () => (await readJobState(inspect)) === "not loaded", { timeout: 30_000 })`.
 
-- **It takes the same [`WaitOptions`](#waiting-for-a-fix-to-take-effect) as a `verify` wait,** and runs the same loop, which the `verify` wait builds first.
+- **It takes the same [`WaitOptions`](./steps.md#fix) as a `verify` wait,** and runs the same loop, `waitUntil` in `handlers/shared/wait.ts`.
 - **It's a change tool only,** because a check runs in `plan` too, and a wait there slows every `plan`.
 - **Open:** whether it throws when time runs out or returns `false`, so the check after the fix fails the step with what it found, the way the recipe stops waiting without throwing. Whether its polls are recorded as checks the report collapses, like a `verify` wait's.
 - **[Retries on a fix](#maybe-later) is a different case,** a fix that fails now and then.
@@ -602,7 +531,7 @@ One integration that takes an object of the settings to set, and sets only the k
 What a port with about 100 lines of launchd handling ran into. The [waiting recipe](./recipes.md#waiting-for-a-change-to-take-effect) works around all of them.
 
 - **`launchctl bootout` returns before the job is gone,** so a `bootstrap` straight after it fails with an I/O error. Reloading a job waits for `launchctl print` to fail before the `bootstrap`.
-- **`launchctl bootstrap` returns before the job is running,** so the check after the fix waits for it (see [Waiting for a fix to take effect](#waiting-for-a-fix-to-take-effect)).
+- **`launchctl bootstrap` returns before the job is running,** so the check after the fix waits for it with a `verify` wait (see [Steps](./steps.md#fix)).
 - **A loaded job isn't a running one.** launchd keeps a `KeepAlive` job loaded while it crashes on every start, so the check reads the job's `state` from `launchctl print`, like `running` or `spawn scheduled`. systemd has the same trap, where an enabled unit isn't necessarily `active`.
 - **`launchctl print` has nested `state` lines,** like `state = active` for an endpoint, so the job's own is the one indented by one tab.
 
@@ -624,7 +553,7 @@ Opt-in features with no real case yet:
 - **`tsinfra exec <host> -- <cmd>`** runs an ad-hoc command on a host's target without its script, like `pyinfra INVENTORY exec`.
 - **`--fail-fast`** stops starting new hosts once one fails, like Ansible's `any_errors_fatal` and Salt's `failhard`. With `--parallel 1`, it works as a canary rollout.
 - **`apply --confirm`** plans, prints the report, asks, then applies, like Terraform's `apply` prompt.
-- **Retries on a fix,** like Ansible's `until`, Salt's `retry`, Chef's `retries`, and pyinfra's `_retries`. A `retry()` helper inside the fix may be enough. Waiting for a fix that worked to show is planned separately (see [Waiting for a fix to take effect](#waiting-for-a-fix-to-take-effect)).
+- **Retries on a fix,** like Ansible's `until`, Salt's `retry`, Chef's `retries`, and pyinfra's `_retries`. A `retry()` helper inside the fix may be enough. Waiting for a fix that worked to show is a `verify` wait (see [Steps](./steps.md#fix)).
 - **`backup` on `link`,** for the first dotfiles run, where real files sit where the links go. home-manager's `-b` moves them aside and aborts if the backup already exists. If backups come back for `file`, Puppet's same-folder copy with an extension is the lightest model (see [Backups](#backups-of-replaced-files)).
 - **A `tempFile` tool,** for a command that only takes a path, not `input` on its stdin (see [Steps](./steps.md#commands)). It would write the data to a temp file and remove the file when the step ends. It would be a change tool only, because a temp file a check writes is a write during `plan`. The tools have no hook for the end of a step yet, so a fix writes the temp file with `mktemp` and `cat` today. Add it when a port needs a command that can't read stdin.
 - **An argument list as a command,** like `exec(["tar", "-xzf", name])`, rendered by quoting each element with `quoteShellArg`. It's safe for any value, with no variable to name, like Ansible's `command` module and Chef's array form of `execute`. Pipes, redirects, and `$VAR` don't fit it, so it would sit beside command strings, not replace them. Add it if the ports show many commands built from values.

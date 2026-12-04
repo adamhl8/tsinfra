@@ -1,6 +1,4 @@
-import type { ConvergePhase } from "#core/session/handlers/shared/converge.ts"
 import { formatCommandOutputLines } from "#report/format/details/command-output.ts"
-import { formatStepLogLines } from "#report/format/details/step-logs.ts"
 import { formatStepOptions } from "#report/format/details/step-options.ts"
 import {
   commandLineElements,
@@ -10,7 +8,7 @@ import {
 } from "#report/format/elements/commands.ts"
 import { headingElement } from "#report/format/elements/labels.ts"
 import { INDENT } from "#report/format/layout.ts"
-import type { Command, StepLog } from "#report/host-block.ts"
+import type { Command } from "#report/host-block.ts"
 import { getMaxWidth, padToWidth } from "#report/utils.ts"
 
 // Start a command's options and output rows under its text, past the prompt.
@@ -21,7 +19,7 @@ const COMMAND_TEXT_INDENT = " ".repeat(getMaxWidth([commandPromptElement()]))
  * options and what it printed, one level past its text. Starts a command's later lines with a continuation prompt under
  * its first prompt.
  */
-const formatCommandLines = (command: Command, toolWidth: number): string[] => {
+export const formatCommandLines = (command: Command, toolWidth: number): string[] => {
   const { toolName, options, output } = command
   // Pad every tool to `toolWidth`, so every prompt lines up, and leave the column out when no command has a tool.
   const toolColumn = toolWidth === 0 ? "" : `${padToWidth(toolName ? toolElement(toolName) : "", toolWidth)} `
@@ -39,51 +37,15 @@ const formatCommandLines = (command: Command, toolWidth: number): string[] => {
   return [...commandLines, ...optionsLines, ...outputLines]
 }
 
-/** A command's or a step log's lines, with the phase that recorded it, before they go under their headings. */
-interface PlacedLines {
-  phase: ConvergePhase | undefined
-  lines: string[]
-}
-
-/**
- * Formats each command's lines and each step log's lines, and places each log after the commands its `commandCount`
- * counts.
- */
-const formatPlacedLines = (commands: Command[], stepLogs: StepLog[], toolWidth: number): PlacedLines[] => {
-  const getLogLinesAtCommandCount = (commandCount: number): PlacedLines[] =>
-    stepLogs
-      .filter((stepLog) => stepLog.commandCount === commandCount)
-      .map((stepLog) => ({ phase: stepLog.phase, lines: formatStepLogLines(stepLog, toolWidth) }))
-
-  const commandLines = commands.flatMap((command, index) => [
-    { phase: command.phase, lines: formatCommandLines(command, toolWidth) },
-    ...getLogLinesAtCommandCount(index + 1),
-  ])
-
-  return [...getLogLinesAtCommandCount(0), ...commandLines]
-}
-
-/**
- * Indents placed lines under the commands heading. With phase headings, puts a heading wherever the phase changes, and
- * the lines in a phase one level past it.
- */
-const formatPhaseGroups = (placedLines: PlacedLines[], hasPhaseHeadings: boolean): string[] =>
-  placedLines.flatMap(({ phase, lines }, index) => {
-    if (!hasPhaseHeadings || phase === undefined) return lines.map((line) => `${INDENT}${line}`)
-
-    const isNewPhase = placedLines[index - 1]?.phase !== phase
-    const headingLines = isNewPhase ? [`${INDENT}${headingElement(phase)}`] : []
-    return [...headingLines, ...lines.map((line) => `${INDENT.repeat(2)}${line}`)]
-  })
-
-/**
- * Formats a step's commands under a `commands:` heading, in the order they ran, with `stepLogs` placed among them. Pads
- * the tools across every command, so the prompts line up across the phases.
- */
-export const formatCommands = (commands: Command[], hasPhaseHeadings: boolean, stepLogs: StepLog[]): string[] => {
+/** Returns the width of the widest tool among `commands`, or 0 when none has one. */
+export const getToolWidth = (commands: Command[]): number => {
   const tools = commands.flatMap(({ toolName }) => (toolName === undefined ? [] : [toolElement(toolName)]))
-  const toolWidth = getMaxWidth(tools)
-  const placedLines = formatPlacedLines(commands, stepLogs, toolWidth)
-  const phaseGroupLines = formatPhaseGroups(placedLines, hasPhaseHeadings)
-  return [headingElement("commands"), ...phaseGroupLines]
+  return getMaxWidth(tools)
+}
+
+/** Formats commands under a `commands:` heading, in the order they ran, with their tools padded so the prompts line up. */
+export const formatCommands = (commands: Command[]): string[] => {
+  const toolWidth = getToolWidth(commands)
+  const commandLines = commands.flatMap((command) => formatCommandLines(command, toolWidth))
+  return [headingElement("commands"), ...commandLines.map((line) => `${INDENT}${line}`)]
 }

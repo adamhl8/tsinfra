@@ -29,7 +29,7 @@ export const toHostFailureEntry = (failure: HostFailureRecord, hostRecord: HostR
     const name = toStepName(stepRecord)
     const stepFailureDetails = toStepFailureDetails(stepRecord)
     const details = [...stepFailureDetails, ...hintDetails]
-    return { status: "failed", kind: stepRecord.kind, name, details, error, from: 0 }
+    return { name, kind: stepRecord.kind, status: "failed", details, error, from: 0 }
   }
 
   const { kind, error } = failure
@@ -38,5 +38,5 @@ export const toHostFailureEntry = (failure: HostFailureRecord, hostRecord: HostR
   // Name a failure from work tsinfra did on the host after the host's target, because the kind already says what failed.
   const name: EntryName | undefined = kind === "host fn" ? undefined : { text: target, kind: "value" }
   const details = [...toUnownedFailureDetails(failure, preparationCommands), ...hintDetails]
-  return { status: "failed", kind, name, details, error, from: 0 }
+  return { name, kind, status: "failed", details, error, from: 0 }
 }

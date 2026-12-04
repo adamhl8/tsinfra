@@ -3,6 +3,8 @@ import { err, isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
 import type { StepNeeds } from "#core/session/handlers/options/step.ts"
+import type { ValidWaitOptions } from "#core/session/handlers/options/wait.ts"
+import { waitUntil } from "#core/session/handlers/shared/wait.ts"
 import type { ComparisonValues, ConvergeStepKind, ConvergeStepStatus } from "#core/session/step.ts"
 
 /**
@@ -14,11 +16,11 @@ export interface Comparison<V extends ComparisonValues = ComparisonValues> {
   values: V
 }
 
-/** The parts of `converge` that run commands, in order. */
-export type ConvergePhase = "before" | "fix" | "after"
+/** The parts of `converge` that run commands, which run in the order check, fix, then verify. */
+export type ConvergePhase = CheckPhase | "fix"
 
-/** The phases of `converge` that compare the host with what the step wants. */
-export type ComparePhase = Exclude<ConvergePhase, "fix">
+/** The phases of `converge` that run the check: once before the fix, and again after it. */
+export type CheckPhase = "check" | "verify"
 
 /**
  * What a step gives `converge`: how to read the host's state, how to compare it, how to fix it, and whether to compare
@@ -36,7 +38,8 @@ interface ConvergeSpec<HostDetails, V extends ComparisonValues> {
    * compared, so a fix can act on what differs.
    */
   fix: (hostDetails: HostDetails, comparison: Comparison<V>) => Promise<Result>
-  verify: boolean
+  /** Whether to compare again after the fix: once, or until it matches or the wait's time is up. */
+  verify: boolean | ValidWaitOptions
 }
 
 /** What one check read from the host, and how it compared. */
@@ -62,7 +65,7 @@ export const converge = async <HostDetails, V extends ComparisonValues>(
   const { startCheck, startFix, recordComparison, recordWaitingOn } = recorder
   const { needs, getHostDetails, compare, fix, verify } = spec
 
-  const check = async (phase: ComparePhase): Promise<Result<CheckResult<HostDetails, V>>> => {
+  const runCheck = async (phase: CheckPhase): Promise<Result<CheckResult<HostDetails, V>>> => {
     startCheck(phase)
     const hostDetails = await getHostDetails()
     if (isErr(hostDetails)) return hostDetails
@@ -82,22 +85,29 @@ export const converge = async <HostDetails, V extends ComparisonValues>(
     return "waiting"
   }
 
-  const before = await check("before")
-  if (isErr(before)) return err(FAILED_COMPARE_MESSAGE, before)
-  if (before.comparison.inSync) return "unchanged"
+  const checkResult = await runCheck("check")
+  if (isErr(checkResult)) return err(FAILED_COMPARE_MESSAGE, checkResult)
+  if (checkResult.comparison.inSync) return "unchanged"
   if (mode === "plan") return "changed"
 
   const openChangeResult = await savedStateManager.openChange(stepName)
   if (isErr(openChangeResult)) return openChangeResult
 
   startFix()
-  const fixResult = await fix(before.hostDetails, before.comparison)
+  const fixResult = await fix(checkResult.hostDetails, checkResult.comparison)
   if (isErr(fixResult)) return err("failed to run the fix", fixResult)
-  if (!verify) return "changed"
+  if (verify === false) return "changed"
 
-  const after = await check("after")
-  if (isErr(after)) return err(FAILED_COMPARE_MESSAGE, after)
-  if (!after.comparison.inSync) return err("the host's state still differs after the fix", undefined)
+  const verifyOnce = async (): Promise<Result<boolean>> => {
+    const verifyResult = await runCheck("verify")
+    if (isErr(verifyResult)) return err(FAILED_COMPARE_MESSAGE, verifyResult)
+    return verifyResult.comparison.inSync
+  }
+
+  // Fail the step when the time runs out, because a step that never matched didn't converge.
+  const isInSync = verify === true ? await verifyOnce() : await waitUntil(verifyOnce, verify)
+  if (isErr(isInSync)) return isInSync
+  if (!isInSync) return err("the host's state still differs after the fix", undefined)
 
   return "changed"
 }

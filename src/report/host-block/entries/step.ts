@@ -50,12 +50,12 @@ const toStatusReason = (stepRecord: FinishedStepRecord): StatusReason | undefine
 
 /** Returns the entry of a step that finished. */
 export const toFinishedStepEntry = (stepRecord: FinishedStepRecord, mode: Mode): FinishedStepEntry => {
-  const { status, kind } = stepRecord
+  const { kind, status } = stepRecord
 
   const name = toStepName(stepRecord)
   const reason = toStatusReason(stepRecord)
   const details = toStepDetails(stepRecord)
   const from = getEntryLevel(status, mode)
 
-  return { status, kind, name, reason, details, from }
+  return { name, kind, status, reason, details, from }
 }

@@ -14,6 +14,8 @@ import { tagWant, wantSchema } from "#core/session/handlers/ensure/want.ts"
 import type { EnvOptions } from "#core/session/handlers/options/command.ts"
 import type { HandlerOptions, NeedsOptions } from "#core/session/handlers/options/step.ts"
 import { needsOptionsSchema, NO_NEEDS } from "#core/session/handlers/options/step.ts"
+import type { WaitOptions } from "#core/session/handlers/options/wait.ts"
+import { waitOptionsSchema } from "#core/session/handlers/options/wait.ts"
 import type { ChangeHandlerReturn } from "#core/session/handlers/shared/change-step-result.ts"
 import { withChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { runChange } from "#core/session/handlers/shared/change.ts"
@@ -42,18 +44,27 @@ export interface EnsureOptions<T extends WantOf<T>> extends NeedsOptions, EnvOpt
    */
   fix: Fix<T>
   /**
-   * Runs the check again after the fix, and fails the step when it still fails. Defaults to true. Set it to false only
-   * for a fix whose effect nothing in the run can make visible, like one that needs a reboot.
+   * Runs the check again after the fix, and fails the step when it still fails. Defaults to true. A wait runs it again
+   * every `interval` until it matches or `timeout` passes, for a change that shows only a moment after the fix. Set it
+   * to false only for a fix whose effect nothing in the run can make visible, like one that needs a reboot.
    */
-  verify?: boolean
+  verify?: boolean | WaitOptions
 }
 
 // Validate the options at runtime too, because a script can get past the types, like with `as` or `@ts-ignore`.
 // Set the defaults in a pipe, because ArkType only allows a default on a required key.
 // Tag `want` with its kind in the same pipe, so later code switches on it instead of working the kind out again.
+// Declare the input side, because a wait's schema sets its own default.
 const ensureOptionsSchema = type
-  .declare<HandlerOptions<EnsureOptions<Want>>>()
-  .type(needsOptionsSchema.merge({ want: wantSchema, check: checkSchema, fix: fixSchema, "verify?": "boolean" }))
+  .declare<HandlerOptions<EnsureOptions<Want>>, { side: "in" }>()
+  .type(
+    needsOptionsSchema.merge({
+      want: wantSchema,
+      check: checkSchema,
+      fix: fixSchema,
+      "verify?": type("boolean").or(waitOptionsSchema),
+    }),
+  )
   // Refuse a command check for a record `want` before it runs, because a command's output has no keys.
   .narrow(({ want, check }, ctx) => {
     const isCommandForRecord = typeof check === "string" && getWantKind(want) === "record"
@@ -67,6 +78,9 @@ const ensureOptionsSchema = type
     return true
   })
   .pipe((options) => ({ verify: true, needs: NO_NEEDS, ...options, want: tagWant(options.want) }))
+
+/** The options after validation, with their defaults set and `want` tagged with its kind. */
+export type ValidEnsureOptions = typeof ensureOptionsSchema.infer
 
 export const handleEnsure = async (
   ctx: HandlerContext<"ensure">,

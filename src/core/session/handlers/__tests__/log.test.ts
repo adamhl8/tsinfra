@@ -21,10 +21,10 @@ const toEntryOrder = (entries: StepEntryRecord[]) =>
   entries.map((entry) => (entry.kind === "command" ? `$ ${entry.cmd}` : entry))
 
 /** Returns a converge step's entries in order, by the part they happened in, with one list for each check after the fix. */
-const toEntryOrderByPart = ({ before, fix, after }: ConvergeStepRecord) => ({
-  before: toEntryOrder(before?.entries ?? []),
+const toEntryOrderByPart = ({ check, fix, verify }: ConvergeStepRecord) => ({
+  check: toEntryOrder(check?.entries ?? []),
   fix: toEntryOrder(fix),
-  after: after.map(({ entries }) => toEntryOrder(entries)),
+  verify: verify.map(({ entries }) => toEntryOrder(entries)),
 })
 
 /** Returns the logs a step logged, without its commands. */
@@ -69,9 +69,9 @@ describe("h.log", () => {
     const [stepRecord] = getConvergeStepRecords(hostSession.hostRecord)
 
     expect(stepRecord && toEntryOrderByPart(stepRecord)).toStrictEqual({
-      before: ["$ echo a", { kind: "stepLog", logKind: "info", text: "between" }, "$ echo b"],
+      check: ["$ echo a", { kind: "stepLog", logKind: "info", text: "between" }, "$ echo b"],
       fix: [],
-      after: [],
+      verify: [],
     })
   })
 
@@ -96,9 +96,9 @@ describe("h.log", () => {
     const [stepRecord] = getConvergeStepRecords(hostSession.hostRecord)
 
     expect(stepRecord && toEntryOrderByPart(stepRecord)).toStrictEqual({
-      before: [`$ test -e '${marker}'`, { kind: "stepLog", logKind: "info", text: "exists: false" }],
+      check: [`$ test -e '${marker}'`, { kind: "stepLog", logKind: "info", text: "exists: false" }],
       fix: [{ kind: "stepLog", logKind: "warn", text: "making it" }, `$ touch '${marker}'`],
-      after: [[`$ test -e '${marker}'`, { kind: "stepLog", logKind: "info", text: "exists: true" }]],
+      verify: [[`$ test -e '${marker}'`, { kind: "stepLog", logKind: "info", text: "exists: true" }]],
     })
   })
 

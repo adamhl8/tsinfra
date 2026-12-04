@@ -1,6 +1,9 @@
+import prettyMilliseconds from "pretty-ms"
+
 import { RECORDED_STAND_INS } from "#core/recorder/records/step/options.ts"
 import type { RecordValue } from "#core/session/handlers/ensure/comparison/record.ts"
 import { isNestedList, isNestedSet } from "#core/session/handlers/ensure/comparison/record/nested-kinds.ts"
+import type { Milliseconds } from "#core/utils.ts"
 import type { Style } from "#styles.ts"
 import { styleCurrent, styleItalic, styleMuted, stylePlain, styleValue, styleWanted } from "#styles.ts"
 
@@ -108,8 +111,9 @@ export const changeElement = (got: Value | undefined, want: Value | undefined): 
 // Mute these, because each stands in for a value the record never holds.
 const OPTION_STAND_INS = new Set<string>(Object.values(RECORDED_STAND_INS))
 
-/** Formats an option's value as its lines, and a stand-in as a muted marker. */
-export const optionValueLineElements = (value: string | boolean): string[] => {
+/** Formats an option's value as its lines, a duration like `1m 30s`, and a stand-in as a muted marker. */
+export const stepOptionValueLineElements = (value: string | boolean | Milliseconds): string[] => {
+  if (typeof value === "number") return [styleValue(prettyMilliseconds(value))]
   if (typeof value === "boolean") return [applyValueRules(value, styleValue)]
   if (OPTION_STAND_INS.has(value)) return [styleMuted(value)]
   return value.split("\n").map((line) => applyValueRules(line, styleValue))

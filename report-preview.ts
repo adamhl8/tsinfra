@@ -161,6 +161,10 @@ const createScenarios = (dir: string): Scenario[] => {
       // input as a muted stand-in at `-vvv`.
       // Commands at `-vv`, with the tools that ran them and a tool call's options, and their phases, output, labels, and
       // the tool call's option values at `-vvv`.
+      // An `ensure` that waits for its fix to take effect: how many times it checked from `-v`, with its check's log once
+      // as a row, its wait's `timeout` and `interval` named by tsinfra from `-vv` and as durations at `-vvv`, two runs of
+      // repeated checks as one line each, with a check that differs between them, from `-vv`, and numbered check
+      // headings at `-vvv`.
       name: "elements",
       target: "@local",
       pass: "apply",
@@ -278,6 +282,39 @@ const createScenarios = (dir: string): Scenario[] => {
           env: { URL: "https://example.com", NOTES: "first line\nsecond line", EMPTY: "", PADDED: " padded" },
           secretEnv: { TOKEN: "s3cret-token" },
           input: "first line\nsecond line\n",
+        })
+
+        // Write a status command that counts its runs, so the checks after the fix print `waiting` 3 times, `starting` 3
+        // times, then `ready`.
+        const exporterStatus = marker("exporter-status")
+        const startCount = marker("start-count")
+        await bun.write(
+          exporterStatus,
+          `n=$(( $(cat '${startCount}' 2>/dev/null || echo 0) + 1 ))\necho "$n" > '${startCount}'\nif [ "$n" -ge 8 ]; then echo ready; elif [ "$n" -ge 5 ]; then echo starting; else echo waiting; fi\n`,
+        )
+        await h.ensure("Start the exporter", {
+          want: "ready",
+          check: async ({ read }) => {
+            h.log.info("checking the exporter")
+            return read(`sh '${exporterStatus}'`)
+          },
+          fix: "true",
+          verify: { timeout: 5000, interval: 100 },
+        })
+      },
+    },
+    {
+      // A wait whose time ran out, with how many times it checked at every level, and its checks from `-vv` as the first
+      // one, one line for the rest that repeated it, and the last one.
+      name: "timed-out-wait",
+      target: "@local",
+      pass: "apply",
+      fn: async (h) => {
+        await h.ensure("Start the exporter", {
+          want: "ready",
+          check: "echo waiting",
+          fix: "true",
+          verify: { timeout: 500, interval: 50 },
         })
       },
     },

@@ -24,7 +24,7 @@ const planHandlers = async (handlers: Record<string, string[]>) => {
   if (isErr(result)) return { changed: undefined, got: undefined, message: messageChain(result) }
 
   const stepRecord = getConvergeStepRecords(hostRecord).find(({ name }) => name === "File handlers")
-  const values = stepRecord?.before?.comparison?.values
+  const values = stepRecord?.check?.comparison?.values
   const got = values?.kind === "record" ? values.got : undefined
   return { changed: result.changed, got, message: undefined }
 }

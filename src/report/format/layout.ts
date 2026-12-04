@@ -14,7 +14,8 @@ export const COLUMN_GAP = "   "
  * Puts a gap before the status reason, so it reads apart from the name.
  */
 const layoutStatusLine = (statusLine: StatusLine): string => {
-  const { status, kind, name, reason } = statusLine
+  const { name, kind, status, reason } = statusLine
+  // Order the parts as a status line reads them, like `~ change: (ensure) Install git`.
   const lineParts = [status, kind, name].filter((part) => part !== undefined)
   const line = `${INDENT}${lineParts.join(" ")}`
   return reason === undefined ? line : `${line}${COLUMN_GAP}${reason}`

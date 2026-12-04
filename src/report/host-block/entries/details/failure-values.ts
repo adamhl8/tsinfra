@@ -13,12 +13,12 @@ const getCommandStderr = (commandRecord: CommandRecord): string | undefined => {
 }
 
 /**
- * Returns the stderr that can explain a step that still differs, from the entries of one part, the fix or the last
- * check. A part with one command shows that command's stderr, because it's clear what it relates to. A part with
- * several can't say which one matters, so it only gets a note. A command tsinfra wrote itself never counts, because its
- * code already handled what it printed.
+ * Returns the stderr that can explain a step that still differs, from the entries of one phase, the fix or the last
+ * verify attempt. A phase with one command shows that command's stderr, because it's clear what it relates to. A phase
+ * with several can't say which one matters, so it only gets a note. A command tsinfra wrote itself never counts,
+ * because its code already handled what it printed.
  */
-const toPartStderrDetails = (entries: StepEntryRecord[], phase: StillDiffersPhase): Detail[] => {
+const toPhaseStderrDetails = (entries: StepEntryRecord[], phase: StillDiffersPhase): Detail[] => {
   const commandRecords = entries.filter(
     (entry): entry is CommandRecord => entry.kind === "command" && entry.label === undefined,
   )
@@ -39,27 +39,30 @@ const toPartStderrDetails = (entries: StepEntryRecord[], phase: StillDiffersPhas
  * before the fix.
  */
 export const toFailureValuesDetails = (stepRecord: ConvergeStepRecord): Detail[] => {
-  const { kind, before, fix, after } = stepRecord
-  const lastCheck = after.at(-1)
-  const lastComparison = lastCheck?.comparison
+  const { kind, check, fix, verify } = stepRecord
+  const lastVerifyCheck = verify.at(-1)
+  const lastComparison = lastVerifyCheck?.comparison
 
-  if (lastCheck && lastComparison) {
+  if (lastVerifyCheck && lastComparison) {
     // Show nothing for a check that came back in sync, because a failure the script caught is what failed the step.
     if (lastComparison.inSync) return []
 
     // Look at what the fix did and what the last check saw, because the failure is about the state after the fix.
     // Leave out the check before the fix, because it ran earlier, so it can't explain that state.
-    const stderrDetails = [...toPartStderrDetails(fix, "fix"), ...toPartStderrDetails(lastCheck.entries, "after")]
+    const stderrDetails = [
+      ...toPhaseStderrDetails(fix, "fix"),
+      ...toPhaseStderrDetails(lastVerifyCheck.entries, "verify"),
+    ]
     return [...toComparisonValuesDetails(lastComparison.values, kind, 0), ...stderrDetails]
   }
 
-  const beforeComparison = before?.comparison
+  const checkComparison = check?.comparison
   // Show the state from before the fix only from level 1, because the error already says what went wrong.
   // Label it, because it may no longer be true.
-  if (beforeComparison && !beforeComparison.inSync) {
+  if (checkComparison && !checkComparison.inSync) {
     return [
       { kind: "note", note: { kind: "valuesBeforeFix" }, from: 1 },
-      ...toComparisonValuesDetails(beforeComparison.values, kind, 1),
+      ...toComparisonValuesDetails(checkComparison.values, kind, 1),
     ]
   }
 

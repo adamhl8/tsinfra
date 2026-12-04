@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "bun:test"
 import path from "node:path"
+import { performance } from "node:perf_hooks"
 
 import { makeTempDir } from "@adamhl8/configs/test"
 import bun from "bun"
@@ -9,15 +10,18 @@ import { attempt } from "ts-explicit-errors"
 
 import {
   castInvalid,
+  createCountingCheck,
   createSession,
   ensureOrMessage,
   getConvergeStepRecords,
   getFailureMessage,
+  getStepRecords,
   throwBoom,
 } from "#core/__tests__/session.ts"
+import type { HostRecord } from "#core/recorder/records/host.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import type { Want } from "#core/session/handlers/ensure/want.ts"
-import type { ChangeTools } from "#core/session/handlers/tools.ts"
+import type { ChangeTools, ReadTools } from "#core/session/handlers/tools.ts"
 import { getOwnValue } from "#utils.ts"
 
 // Read `key=value` lines into a record, the shape a record check returns.
@@ -577,7 +581,7 @@ describe("h.ensure with a record want", () => {
       fix: "true",
     })
 
-    expect([result, getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values]).toMatchObject([
+    expect([result, getConvergeStepRecords(hostSession.hostRecord)[0]?.check?.comparison?.values]).toMatchObject([
       { changed: true },
       { kind: "record", got: { port: "8080" }, unmet: { port: 8080 } },
     ])
@@ -634,7 +638,7 @@ describe("h.ensure with a record want", () => {
       secretEnv: { TOKEN: "s3cret-token" },
     })
     const [stepRecord] = getConvergeStepRecords(hostRecord)
-    const values = stepRecord?.before?.comparison?.values
+    const values = stepRecord?.check?.comparison?.values
     const unmet = values?.kind === "record" ? values.unmet : undefined
 
     expect(Object.entries(unmet ?? {})).toStrictEqual([["__proto__", "[MASKED]"]])
@@ -722,7 +726,7 @@ describe("h.ensure with a record want", () => {
       fix: "true",
     })
 
-    const values = getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values
+    const values = getConvergeStepRecords(hostSession.hostRecord)[0]?.check?.comparison?.values
     const difference: unknown =
       values?.kind === "record" ? { unmet: values.unmet, nestedExtra: values.nestedExtra } : undefined
 
@@ -739,7 +743,7 @@ describe("h.ensure with a record want", () => {
       fix: "true",
     })
 
-    expect([result, getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values]).toMatchObject([
+    expect([result, getConvergeStepRecords(hostSession.hostRecord)[0]?.check?.comparison?.values]).toMatchObject([
       { changed: true },
       { kind: "record", unmet: { a: null } },
     ])
@@ -1098,7 +1102,7 @@ describe("h.ensure with a record want", () => {
       secretEnv: { TOKEN: "s3cret-token" },
     })
 
-    const values = getConvergeStepRecords(hostSession.hostRecord)[0]?.before?.comparison?.values
+    const values = getConvergeStepRecords(hostSession.hostRecord)[0]?.check?.comparison?.values
 
     // Compare the set itself, because `toMatchObject` takes any two Sets as matching.
     expect(values?.kind === "record" ? values.got["tokens"] : undefined).toStrictEqual(new Set(["[MASKED]"]))
@@ -1283,6 +1287,89 @@ describe("h.ensure with verify: false", () => {
   })
 })
 
+/** Returns the checks after the fix of the host's first step, whether it finished or failed. */
+const getVerifyChecks = (hostRecord: HostRecord) => {
+  const [stepRecord] = getStepRecords(hostRecord)
+  return stepRecord?.isConvergeStep ? stepRecord.verify : []
+}
+
+describe("h.ensure with verify's wait", () => {
+  it("should check again until the check matches", async () => {
+    const { host: h, hostRecord } = await createSession()
+    const check = await createCountingCheck()
+
+    expect(
+      await ensureOrMessage(h, { want: "4", check, fix: "true", verify: { timeout: 5000, interval: 10 } }),
+    ).toMatchObject({ changed: true })
+    expect(getVerifyChecks(hostRecord).map(({ comparison }) => comparison?.values)).toStrictEqual([
+      { kind: "string", got: "2", want: "4" },
+      { kind: "string", got: "3", want: "4" },
+      { kind: "string", got: "4", want: "4" },
+    ])
+  })
+
+  it("should fail the step with the last check when the time runs out", async () => {
+    const { host: h, hostRecord } = await createSession()
+    const check = await createCountingCheck()
+    const startedAt = performance.now()
+
+    expect(
+      await ensureOrMessage(h, { want: "never", check, fix: "true", verify: { timeout: 100, interval: 10 } }),
+    ).toBe("the host's state still differs after the fix")
+    expect(performance.now() - startedAt).toBeGreaterThanOrEqual(100)
+
+    const verifyChecks = getVerifyChecks(hostRecord)
+
+    expect(verifyChecks.length).toBeGreaterThanOrEqual(3)
+    // Count the check before the fix too, because it ran first.
+    expect(verifyChecks.at(-1)?.comparison?.values).toStrictEqual({
+      kind: "string",
+      got: String(verifyChecks.length + 1),
+      want: "never",
+    })
+  })
+
+  it("should fail the step at once when a check fails", async () => {
+    const { host: h, hostRecord } = await createSession()
+    let checkCount = 0
+    const check = async ({ read }: ReadTools) => {
+      checkCount += 1
+      if (checkCount === 2) throwBoom()
+      return read("echo a")
+    }
+
+    expect(await ensureOrMessage(h, { want: "b", check, fix: "true", verify: { timeout: 5000, interval: 10 } })).toBe(
+      "failed to compare the host with what the step wants -> boom",
+    )
+    expect(getVerifyChecks(hostRecord)).toHaveLength(1)
+  })
+
+  it("should check once after the fix with verify: true", async () => {
+    const { host: h, hostRecord } = await createSession()
+    const check = await createCountingCheck()
+
+    expect(await ensureOrMessage(h, { want: "3", check, fix: "true", verify: true })).toBe(
+      "the host's state still differs after the fix",
+    )
+    expect(getVerifyChecks(hostRecord)).toHaveLength(1)
+  })
+
+  it("should check once in plan, without waiting", async () => {
+    const { host: h, hostRecord } = await createSession("plan")
+    const check = await createCountingCheck()
+
+    expect(
+      await ensureOrMessage(h, { want: "4", check, fix: "true", verify: { timeout: 5000, interval: 10 } }),
+    ).toMatchObject({ changed: true })
+    expect(getConvergeStepRecords(hostRecord)[0]?.check?.comparison?.values).toStrictEqual({
+      kind: "string",
+      got: "1",
+      want: "4",
+    })
+    expect(getVerifyChecks(hostRecord)).toHaveLength(0)
+  })
+})
+
 describe("h.ensure with needs", () => {
   it("should wait in plan without checking when a needed step would change", async () => {
     const hostSession = await createSession("plan")
@@ -1294,9 +1381,9 @@ describe("h.ensure with needs", () => {
     expect(getFinishedStepRecords(hostSession.hostRecord)[1]).toMatchObject({
       status: "waiting",
       waitingOn: ["Install brew packages"],
-      before: undefined,
+      check: undefined,
       fix: [],
-      after: [],
+      verify: [],
     })
   })
 
@@ -1338,9 +1425,9 @@ describe("h.ensure with needs", () => {
 
     expect(getFinishedStepRecords(hostSession.hostRecord)[1]).toMatchObject({
       status: "unchanged",
-      before: { entries: [{ kind: "command", cmd: "true" }] },
+      check: { entries: [{ kind: "command", cmd: "true" }] },
       fix: [],
-      after: [],
+      verify: [],
     })
   })
 })
@@ -1596,6 +1683,31 @@ describe("h.ensure with invalid input", () => {
       description: "whose fix is an empty command",
       options: { want: true, check: "true", fix: "" },
       message: "fix must be non-empty",
+    },
+    {
+      description: "whose wait has no timeout",
+      options: { want: true, check: "true", fix: "true", verify: { interval: 10 } },
+      message: "verify.timeout must be a number (was missing)",
+    },
+    {
+      description: "whose wait has a timeout of 0",
+      options: { want: true, check: "true", fix: "true", verify: { timeout: 0 } },
+      message: "verify.timeout must be positive",
+    },
+    {
+      description: "whose wait has a negative timeout",
+      options: { want: true, check: "true", fix: "true", verify: { timeout: -1 } },
+      message: "verify.timeout must be positive",
+    },
+    {
+      description: "whose wait has a timeout that isn't a whole number",
+      options: { want: true, check: "true", fix: "true", verify: { timeout: 1.5 } },
+      message: "verify.timeout must be an integer",
+    },
+    {
+      description: "whose wait has an interval of 0",
+      options: { want: true, check: "true", fix: "true", verify: { timeout: 1000, interval: 0 } },
+      message: "verify.interval must be positive",
     },
     {
       description: "whose needs holds something other than step results",

@@ -22,9 +22,11 @@ import {
 import { CONTENT_LIMIT_BYTES } from "#core/__tests__/content.ts"
 import {
   castInvalid,
+  createCountingCheck,
   createFakeSudoSession,
   createSession,
   createWrappedSession,
+  getStepRecords,
   loadHostDefinition,
   prepareAndRunHost,
   throwBoom,
@@ -689,9 +691,12 @@ describe("renderHostBlock for a dir step", () => {
         `  ~ change: (dir) ${dirPath}`,
         "      exists: false -> true",
         "      commands:",
-        "        $ <directory details script>",
-        "        $ <directory write script>",
-        "        $ <directory details script>",
+        "        check:",
+        "          $ <directory details script>",
+        "        fix:",
+        "          $ <directory write script>",
+        "        verify:",
+        "          $ <directory details script>",
       ].join("\n"),
     )
   })
@@ -2099,7 +2104,6 @@ describe("renderHostBlock and renderSummary for a step's logs", () => {
 })
 
 // Match what a command printed at -vvv, which starts past every tool and prompt.
-const COMMAND_OUTPUT_LINE = /^ {20}/v
 
 /** Applies an `ensure` whose check logs with `checkAndLog`, and whose fix logs before it makes the marker. */
 const applyMakeMarkerAndLog = async () => {
@@ -2122,40 +2126,20 @@ const applyMakeMarkerAndLog = async () => {
 }
 
 describe("renderHostBlock and renderSummary for a step's logs among its commands", () => {
-  it("should show every log in place among the commands with -vv, starting in the tool column", async () => {
+  it("should show every log in place among the commands, under its part's heading, with -vv, starting in the tool column", async () => {
     const { markerPath, hostRecord } = await applyMakeMarkerAndLog()
 
     expect(renderRecord(hostRecord, "apply", 2)?.split("\n")).toStrictEqual([
       "a",
       "  ~ change: (ensure) Make marker",
       "      commands:",
-      "        (log)     info: checked",
-      `        (inspect) $ test -e '${markerPath}'`,
-      "        (log)     info: making it",
-      `        (exec)    $ touch '${markerPath}'`,
-      "        (log)     info: checked",
-      `        (inspect) $ test -e '${markerPath}'`,
-      "        (log)     warning: found it",
-    ])
-  })
-
-  it("should show each log under the heading of the phase that logged it with -vvv", async () => {
-    const { markerPath, hostRecord } = await applyMakeMarkerAndLog()
-
-    const lines = renderRecord(hostRecord, "apply", 3)?.split("\n") ?? []
-    const linesWithoutOutput = lines.filter((line) => !COMMAND_OUTPUT_LINE.test(line))
-
-    expect(linesWithoutOutput).toStrictEqual([
-      "a",
-      "  ~ change: (ensure) Make marker",
-      "      commands:",
-      "        before:",
+      "        check:",
       "          (log)     info: checked",
       `          (inspect) $ test -e '${markerPath}'`,
       "        fix:",
       "          (log)     info: making it",
       `          (exec)    $ touch '${markerPath}'`,
-      "        after:",
+      "        verify:",
       "          (log)     info: checked",
       `          (inspect) $ test -e '${markerPath}'`,
       "          (log)     warning: found it",
@@ -2207,6 +2191,179 @@ describe("renderHostBlock and renderSummary for a step's logs among its commands
       "      commands:",
       "        (log) warning: the first line",
       "                       the second line",
+    ])
+  })
+})
+
+/** Returns a command that counts its runs in a temp file, and prints `waiting` until run `readyRun`, then `ready`. */
+const createReadyCommand = async (readyRun: number) => {
+  const counter = path.join(await makeTempDir(), "count")
+  return `n=$(( $(cat '${counter}' 2>/dev/null || echo 0) + 1 )); echo "$n" > '${counter}'; [ "$n" -ge ${readyRun} ] && echo ready || echo waiting`
+}
+
+/**
+ * Applies an `ensure` whose check logs, then runs a command that prints `waiting` twice after the fix, then `ready`, so
+ * its 2nd check after the fix matches the 1st. Pins the checks 29 seconds apart.
+ */
+const applyRepeatedChecks = async () => {
+  const command = await createReadyCommand(4)
+  const hostRecord = await runNamedHost(
+    "a",
+    async (h) => {
+      await h.ensure("Start", {
+        want: "ready",
+        check: async ({ read }) => {
+          h.log.info("checking")
+          h.log.warn("still starting")
+          return read(command)
+        },
+        fix: "true",
+        verify: { timeout: 5000, interval: 10 },
+      })
+    },
+    "apply",
+  )
+  // Pin each check's `startedAt`, so the note's span doesn't depend on how fast the checks ran.
+  const [stepRecord] = getStepRecords(hostRecord)
+  for (const [index, verifyCheck] of (stepRecord?.isConvergeStep ? stepRecord.verify : []).entries())
+    verifyCheck.startedAt = index * 29_000
+
+  return { command, hostRecord }
+}
+
+/** Applies an `ensure` whose check never matches, so it fails when its wait's time is up. */
+const applyTimedOutEnsure = async () => {
+  const hostRecord = await runNamedHost(
+    "a",
+    async (h) => {
+      await h.ensure("Start", {
+        want: "ready",
+        check: "echo waiting",
+        fix: "true",
+        verify: { timeout: 200, interval: 10 },
+      })
+    },
+    "apply",
+  )
+  const [stepRecord] = getStepRecords(hostRecord)
+  const checkCount = stepRecord?.isConvergeStep ? stepRecord.verify.length : 0
+  return { hostRecord, checkCount }
+}
+
+/** Applies an `ensure` whose counting check matches on its 4th run, so it checks 3 times after the fix. */
+const applyWaitedEnsure = async () => {
+  const check = await createCountingCheck()
+  const hostRecord = await runNamedHost(
+    "a",
+    async (h) => {
+      await h.ensure("Start", { want: "4", check, fix: "true", verify: { timeout: 5000, interval: 10 } })
+    },
+    "apply",
+  )
+  return { check, hostRecord }
+}
+
+describe("renderHostBlock for a step that waited for its fix to take effect", () => {
+  it("should number each verify attempt under verify with -vv, each whole when its output changed", async () => {
+    const { check, hostRecord } = await applyWaitedEnsure()
+
+    const lines = renderRecord(hostRecord, "apply", 2)?.split("\n") ?? []
+    const commandsLines = lines.slice(lines.indexOf("      commands:"))
+
+    expect(commandsLines).toStrictEqual([
+      "      commands:",
+      "        check:",
+      `          $ ${check}`,
+      "        fix:",
+      "          $ true",
+      "        verify:",
+      "          attempt 1:",
+      `            $ ${check}`,
+      "          attempt 2:",
+      `            $ ${check}`,
+      "          attempt 3:",
+      `            $ ${check}`,
+    ])
+  })
+
+  it("should show a verify attempt that matched the one before it as one line at the attempts' level with -vv", async () => {
+    const { command, hostRecord } = await applyRepeatedChecks()
+
+    expect(renderRecord(hostRecord, "apply", 2)?.split("\n")).toStrictEqual([
+      "a",
+      "  ~ change: (ensure) Start",
+      "      options: verify { timeout, interval }",
+      "      got:  waiting",
+      "      want: ready",
+      "      3 verify attempts over 58s",
+      "      commands:",
+      "        check:",
+      "          (log)  info: checking",
+      "          (log)  warning: still starting",
+      `          (read) $ ${command}`,
+      "        fix:",
+      "                 $ true",
+      "        verify:",
+      "          attempt 1:",
+      "            (log)  info: checking",
+      "            (log)  warning: still starting",
+      `            (read) $ ${command}`,
+      "          same as the verify attempt before, 1 more time",
+      "          attempt 3:",
+      "            (log)  info: checking",
+      "            (log)  warning: still starting",
+      `            (read) $ ${command}`,
+    ])
+  })
+
+  it("should show a repeated verify attempt's logs once under the step with -v, and count its warning once", async () => {
+    const { hostRecord } = await applyRepeatedChecks()
+
+    expect(renderRecord(hostRecord, "apply", 1)?.split("\n")).toStrictEqual([
+      "a",
+      "  ~ change: (ensure) Start",
+      "      got:  waiting",
+      "      want: ready",
+      "      3 verify attempts over 58s",
+      "      (log) info: checking",
+      "      (log) warning: still starting",
+    ])
+    expect(renderRecordsSummary([hostRecord], "apply", 1)).toBe("a   1 change, 1 warning")
+  })
+
+  it("should show how many verify attempts a failed step made at every level", async () => {
+    const { hostRecord, checkCount } = await applyTimedOutEnsure()
+
+    expect(renderRecord(hostRecord, "apply")?.split("\n")).toStrictEqual([
+      "a",
+      "  ! failed: (ensure) Start",
+      "      the host's state still differs after the fix",
+      "        got:  waiting",
+      "        want: ready",
+      expect.stringMatching(new RegExp(`^ {8}${checkCount} verify attempts over \\d+ms$`, "v")),
+    ])
+  })
+
+  it("should end with the last verify attempt when every attempt matched the one before it", async () => {
+    const { hostRecord, checkCount } = await applyTimedOutEnsure()
+
+    const lines = renderRecord(hostRecord, "apply", 2)?.split("\n") ?? []
+    const commandsLines = lines.slice(lines.indexOf("        commands:"))
+
+    // Make sure the left-out checks need the plural `times`.
+    expect(checkCount).toBeGreaterThan(3)
+    expect(commandsLines).toStrictEqual([
+      "        commands:",
+      "          check:",
+      "            $ echo waiting",
+      "          fix:",
+      "            $ true",
+      "          verify:",
+      "            attempt 1:",
+      "              $ echo waiting",
+      `            same as the verify attempt before, ${checkCount - 2} more times`,
+      `            attempt ${checkCount}:`,
+      "              $ echo waiting",
     ])
   })
 })
@@ -2428,57 +2585,27 @@ describe("renderHostBlock for what a command printed", () => {
     ])
   })
 
-  it("should group a step's commands under a heading for each phase with -vvv", async () => {
-    const filePath = path.join(await makeTempDir(), "hostname")
-    const hostSession = await createSession("apply")
-    await hostSession.host.ensure("Set the hostname", {
-      want: "web1",
-      check: `cat '${filePath}' 2>/dev/null || true`,
-      fix: `printf web1 > '${filePath}'`,
-    })
-
-    expect(renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n").slice(4)).toStrictEqual([
-      "      commands:",
-      "        before:",
-      `          $ cat '${filePath}' 2>/dev/null || true`,
-      "              output:",
-      "                exit: 0",
-      "        fix:",
-      `          $ printf web1 > '${filePath}'`,
-      "              output:",
-      "                exit: 0",
-      "        after:",
-      `          $ cat '${filePath}' 2>/dev/null || true`,
-      "              output:",
-      "                exit:   0",
-      "                stdout: web1",
-    ])
-  })
-
   it("should show only the phases that ran", async () => {
     const hostSession = await createSession("apply")
     await attempt(async () => hostSession.host.ensure("Set it", { want: true, check: "false", fix: "exit 1" }))
 
-    expect(renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n").slice(-9)).toStrictEqual([
+    expect(renderRecord(hostSession.hostRecord, "apply", 2)?.split("\n").slice(-5)).toStrictEqual([
       "        commands:",
-      "          before:",
+      "          check:",
       "            $ false",
-      "                output:",
-      "                  exit: 1",
       "          fix:",
       "            $ exit 1",
-      "                output:",
-      "                  exit: 1",
     ])
   })
 
-  it("should leave the phases out with -vv", async () => {
+  it("should head a step that was already right with its one check's phase with -vv", async () => {
     const hostSession = await createSession("apply")
     await hostSession.host.ensure("Check it", { want: true, check: "true", fix: "true" })
 
     expect(renderRecord(hostSession.hostRecord, "apply", 2)?.split("\n").slice(2)).toStrictEqual([
       "      commands:",
-      "        $ true",
+      "        check:",
+      "          $ true",
     ])
   })
 
@@ -2488,7 +2615,7 @@ describe("renderHostBlock for what a command printed", () => {
 
     expect(renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n").slice(2, 7)).toStrictEqual([
       "      commands:",
-      "        before:",
+      "        check:",
       "          $ echo hi",
       "          > true",
       "              output:",
@@ -2540,7 +2667,7 @@ describe("renderHostBlock for what a command printed", () => {
 })
 
 describe("renderHostBlock for a step's commands", () => {
-  it("should list a step's commands under a commands heading with -vv, after its other details", async () => {
+  it("should list a step's commands under a commands heading with -vv, a heading for each part, after its other details", async () => {
     const filePath = path.join(await makeTempDir(), "hostname")
     const hostSession = await createSession("apply")
     await hostSession.host.ensure("Set the hostname", {
@@ -2555,9 +2682,12 @@ describe("renderHostBlock for a step's commands", () => {
       "      got:  ''",
       "      want: web1",
       "      commands:",
-      `        $ cat '${filePath}' 2>/dev/null || true`,
-      `        $ printf web1 > '${filePath}'`,
-      `        $ cat '${filePath}' 2>/dev/null || true`,
+      "        check:",
+      `          $ cat '${filePath}' 2>/dev/null || true`,
+      "        fix:",
+      `          $ printf web1 > '${filePath}'`,
+      "        verify:",
+      `          $ cat '${filePath}' 2>/dev/null || true`,
     ])
   })
 
@@ -2589,7 +2719,8 @@ describe("renderHostBlock for a step's commands", () => {
     expect(renderRecord(hostSession.hostRecord, "plan", 2)?.split("\n").slice(2)).toStrictEqual([
       "      content: new file, 2 bytes",
       "      commands:",
-      "        $ <file details script>",
+      "        check:",
+      "          $ <file details script>",
     ])
   })
 
@@ -2615,8 +2746,10 @@ describe("renderHostBlock for a step's commands", () => {
       "        got:  exit code 1",
       "        want: exit code 0",
       "        commands:",
-      "          $ false",
-      `          $ ${NEEDS_PASSWORD_CMD}`,
+      "          check:",
+      "            $ false",
+      "          fix:",
+      `            $ ${NEEDS_PASSWORD_CMD}`,
       SUDO_OPTION_HINT,
     ])
   })
@@ -2674,18 +2807,21 @@ describe("renderHostBlock for a tool call's tool", () => {
 
     expect(renderRecord(hostRecord, "apply", 2)?.split("\n").slice(4)).toStrictEqual([
       "      commands:",
-      `               $ cat '${filePath}' 2>/dev/null || true`,
-      `        (exec) $ printf web1 > '${filePath}'`,
-      `               $ cat '${filePath}' 2>/dev/null || true`,
+      "        check:",
+      `                 $ cat '${filePath}' 2>/dev/null || true`,
+      "        fix:",
+      `          (exec) $ printf web1 > '${filePath}'`,
+      "        verify:",
+      `                 $ cat '${filePath}' 2>/dev/null || true`,
     ])
   })
 
-  it("should line up the tool column across a step's phases with -vvv", async () => {
+  it("should line up each command's output under its text, past the tool column, with -vvv", async () => {
     const { filePath, hostRecord } = await setHostnameWithExec()
 
     expect(renderRecord(hostRecord, "apply", 3)?.split("\n").slice(4)).toStrictEqual([
       "      commands:",
-      "        before:",
+      "        check:",
       `                 $ cat '${filePath}' 2>/dev/null || true`,
       "                     output:",
       "                       exit: 0",
@@ -2693,7 +2829,7 @@ describe("renderHostBlock for a tool call's tool", () => {
       `          (exec) $ printf web1 > '${filePath}'`,
       "                     output:",
       "                       exit: 0",
-      "        after:",
+      "        verify:",
       `                 $ cat '${filePath}' 2>/dev/null || true`,
       "                     output:",
       "                       exit:   0",
@@ -2841,15 +2977,18 @@ describe("renderHostBlock for a step's options", () => {
       `  = unchanged: (file) ${oldPath}`,
       "      options: sudo",
       "      commands:",
-      "        $ <file details script>",
+      "        check:",
+      "          $ <file details script>",
       `  ~ change: (file) ${newPath}`,
       "      options: sudo",
       "      content: new file, 2 bytes",
       "      commands:",
-      "        $ <file details script>",
+      "        check:",
+      "          $ <file details script>",
       "  = unchanged: (ensure) Install git",
       "      commands:",
-      "        $ true",
+      "        check:",
+      "          $ true",
     ])
   })
 
@@ -2876,7 +3015,8 @@ describe("renderHostBlock for a step's options", () => {
       "a",
       "  ~ change: (ensure) Install brew packages",
       "      commands:",
-      "        $ false",
+      "        check:",
+      "          $ false",
       `  ? waiting: (file) ${newPath}   needs 'Install brew packages'`,
       "      options: sudo",
       "  ? waiting: (ensure) Install fish   needs 'Install brew packages'",
@@ -2907,6 +3047,26 @@ describe("renderHostBlock for a step's options", () => {
       "a",
       "  · observed: (read) true",
       "      options: env { URL, PORT }, secretEnv { TOKEN }",
+    ])
+  })
+
+  it("should show a wait's timeout and interval as entries of verify, each as a duration", async () => {
+    const hostSession = await createSession("plan")
+    await hostSession.host.ensure("Start", { want: true, check: "true", fix: "true", verify: { timeout: 30_000 } })
+
+    expect(renderRecord(hostSession.hostRecord, "plan", 2)?.split("\n")).toStrictEqual([
+      "a",
+      "  = unchanged: (ensure) Start",
+      "      options: verify { timeout, interval }",
+      "      commands:",
+      "        check:",
+      "          $ true",
+    ])
+    expect(renderRecord(hostSession.hostRecord, "plan", 3)?.split("\n").slice(2, 6)).toStrictEqual([
+      "      options:",
+      "        verify:",
+      "          timeout:  30s",
+      "          interval: 2s",
     ])
   })
 

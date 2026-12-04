@@ -4,8 +4,10 @@ import type {
   HostBlock,
   HostBlockEntry,
   PieceLevels,
-  StepLog,
+  StepEntry,
+  StepEntries,
   StepOption,
+  VerifyAttempt,
 } from "#report/host-block.ts"
 import type { Verbosity } from "#report/verbosity.ts"
 
@@ -31,15 +33,37 @@ const keepShownCommandPieces = (command: Command, verbosity: Verbosity): Command
   return { ...command, options, output }
 }
 
-/** Returns `stepLog` with its `amongCommands` piece only when it shows at `verbosity`. */
-const keepShownStepLogPieces = (stepLog: StepLog, verbosity: Verbosity): StepLog => {
-  const amongCommands = keepShown(stepLog.amongCommands, verbosity)
-  return { ...stepLog, amongCommands }
+/**
+ * Keeps a step entry when it shows at `verbosity`: a command always, with only its pieces that show, and a step log
+ * when it shows.
+ */
+const keepShownStepEntry = (stepEntry: StepEntry, verbosity: Verbosity): StepEntry[] => {
+  if (stepEntry.kind === "command") return [keepShownCommandPieces(stepEntry, verbosity)]
+  return isShownAt(stepEntry, verbosity) ? [stepEntry] : []
+}
+
+/** Returns `verifyAttempt` with only the entries that show at `verbosity`. */
+const keepShownInVerifyAttempt = (verifyAttempt: VerifyAttempt, verbosity: Verbosity): VerifyAttempt => {
+  const entries = verifyAttempt.entries.flatMap((entry) => keepShownStepEntry(entry, verbosity))
+  return { ...verifyAttempt, entries }
+}
+
+/** Returns `stepEntries` with only the entries that show at `verbosity`, in each phase of a converge step's. */
+const keepShownInStepEntries = (stepEntries: StepEntries, verbosity: Verbosity): StepEntries => {
+  if (!stepEntries.isConvergeStep) {
+    const entries = stepEntries.entries.flatMap((entry) => keepShownStepEntry(entry, verbosity))
+    return { ...stepEntries, entries }
+  }
+
+  const check = stepEntries.check.flatMap((entry) => keepShownStepEntry(entry, verbosity))
+  const fix = stepEntries.fix.flatMap((entry) => keepShownStepEntry(entry, verbosity))
+  const verify = stepEntries.verify.map((verifyAttempt) => keepShownInVerifyAttempt(verifyAttempt, verbosity))
+  return { ...stepEntries, check, fix, verify }
 }
 
 /**
- * Returns `detail` with only the pieces inside it that show at `verbosity`: an option's values, the step logs and where
- * each shows, a commands detail's phase headings, and what a command printed.
+ * Returns `detail` with only the pieces inside it that show at `verbosity`: an option's values, the step logs, and what
+ * a command printed.
  */
 const keepShownInDetail = (detail: Detail, verbosity: Verbosity): Detail => {
   if (detail.kind === "stepOptions") {
@@ -48,15 +72,18 @@ const keepShownInDetail = (detail: Detail, verbosity: Verbosity): Detail => {
   }
 
   if (detail.kind === "stepLogs") {
-    const shownStepLogs = detail.stepLogs.filter((stepLog) => isShownAt(stepLog, verbosity))
-    const stepLogs = shownStepLogs.map((stepLog) => keepShownStepLogPieces(stepLog, verbosity))
+    const stepLogs = detail.stepLogs.filter((stepLog) => isShownAt(stepLog, verbosity))
     return { ...detail, stepLogs }
+  }
+
+  if (detail.kind === "stepEntries") {
+    const stepEntries = keepShownInStepEntries(detail.stepEntries, verbosity)
+    return { ...detail, stepEntries }
   }
 
   if (detail.kind === "commands") {
     const commands = detail.commands.map((command) => keepShownCommandPieces(command, verbosity))
-    const phaseHeadings = keepShown(detail.phaseHeadings, verbosity)
-    return { ...detail, commands, phaseHeadings }
+    return { ...detail, commands }
   }
 
   return detail

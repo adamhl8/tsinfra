@@ -279,10 +279,10 @@ describe("SessionRecorder masking", () => {
       secretEnv: { TOKEN: SECRET },
     })
     const comparison: Comparison = { inSync: false, values: { kind: "string", got: "old", want: SECRET } }
-    stepRecorder.startCheck("before")
+    stepRecorder.startCheck("check")
     stepRecorder.recordComparison(comparison)
 
-    expect([getRunningConvergeStep(hostRecord)?.before?.comparison, comparison.values]).toStrictEqual([
+    expect([getRunningConvergeStep(hostRecord)?.check?.comparison, comparison.values]).toStrictEqual([
       { inSync: false, values: { kind: "string", got: "old", want: "[MASKED]" } },
       { kind: "string", got: "old", want: SECRET },
     ])
@@ -314,30 +314,30 @@ describe("SessionRecorder masking", () => {
 describe("ConvergeStepRecorder", () => {
   it("should record each check after the fix as its own check, with its own commands and comparison", async () => {
     const { hostRecord, stepRecorder, stepShell } = startConvergeStepWithShell()
-    stepRecorder.startCheck("before")
+    stepRecorder.startCheck("check")
     await stepShell.exec("echo before")
     stepRecorder.recordComparison(OUT_OF_SYNC)
     stepRecorder.startFix()
     await stepShell.exec("echo fix")
-    stepRecorder.startCheck("after")
+    stepRecorder.startCheck("verify")
     await stepShell.exec("echo first")
     stepRecorder.recordComparison(OUT_OF_SYNC)
-    stepRecorder.startCheck("after")
+    stepRecorder.startCheck("verify")
     await stepShell.exec("echo second")
     stepRecorder.recordComparison(IN_SYNC)
 
     const stepRecord = getRunningConvergeStep(hostRecord)
-    const startTimes = stepRecord?.after.map(({ startedAt }) => startedAt) ?? []
+    const startTimes = stepRecord?.verify.map(({ startedAt }) => startedAt) ?? []
 
     expect({
-      before: stepRecord?.before && toPlainCheck(stepRecord.before),
+      check: stepRecord?.check && toPlainCheck(stepRecord.check),
       fix: stepRecord && toCmds(stepRecord.fix),
-      after: stepRecord?.after.map(toPlainCheck),
+      verify: stepRecord?.verify.map(toPlainCheck),
       startTimes,
     }).toStrictEqual({
-      before: { cmds: ["echo before"], comparison: OUT_OF_SYNC },
+      check: { cmds: ["echo before"], comparison: OUT_OF_SYNC },
       fix: ["echo fix"],
-      after: [
+      verify: [
         { cmds: ["echo first"], comparison: OUT_OF_SYNC },
         { cmds: ["echo second"], comparison: IN_SYNC },
       ],
@@ -348,7 +348,7 @@ describe("ConvergeStepRecorder", () => {
   it("should drop a command a converge step runs before it starts a check", async () => {
     const { hostRecord, stepRecorder, stepShell } = startConvergeStepWithShell()
     await stepShell.exec("echo early")
-    stepRecorder.startCheck("before")
+    stepRecorder.startCheck("check")
     await stepShell.exec("echo checked")
 
     expect(getStepCommandsOf(hostRecord.runningStep)?.map(({ cmd }) => cmd)).toStrictEqual(["echo checked"])
@@ -356,14 +356,14 @@ describe("ConvergeStepRecorder", () => {
 
   it("should record no comparison during the fix", () => {
     const { hostRecord, stepRecorder } = startConvergeStepWithShell()
-    stepRecorder.startCheck("before")
+    stepRecorder.startCheck("check")
     stepRecorder.recordComparison(OUT_OF_SYNC)
     stepRecorder.startFix()
     stepRecorder.recordComparison(IN_SYNC)
 
     const stepRecord = getRunningConvergeStep(hostRecord)
 
-    expect([stepRecord?.before?.comparison, stepRecord?.after]).toStrictEqual([OUT_OF_SYNC, []])
+    expect([stepRecord?.check?.comparison, stepRecord?.verify]).toStrictEqual([OUT_OF_SYNC, []])
   })
 
   it("should mask what a step waited on", () => {

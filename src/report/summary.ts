@@ -5,7 +5,8 @@ import type { Mode } from "#mode.ts"
 import { planReminderElement } from "#report/format/elements/asides.ts"
 import { statusTextElement, warningCountElement } from "#report/format/elements/summary.ts"
 import { COLUMN_GAP } from "#report/format/layout.ts"
-import type { EntryStatus, HostBlock, StatusLineEntry } from "#report/host-block.ts"
+import type { Detail, EntryStatus, HostBlock, StatusLineEntry, StepLog } from "#report/host-block.ts"
+import { flattenStepEntries } from "#report/host-block.ts"
 import { getMaxWidth, padToWidth } from "#report/utils.ts"
 import { countOf } from "#utils.ts"
 
@@ -32,12 +33,20 @@ export const hasFailed = (hostBlock: HostBlock): boolean => hasStatus(hostBlock,
  */
 export const hasDrift = (hostBlock: HostBlock): boolean => hasStatus(hostBlock, DRIFT_STATUSES)
 
+/** Returns the step logs a shown detail holds: the rows under the step, or the ones among its commands. */
+const getStepLogs = (detail: Detail): StepLog[] => {
+  if (detail.kind === "stepLogs") return detail.stepLogs
+  if (detail.kind !== "stepEntries") return []
+
+  return flattenStepEntries(detail.stepEntries).filter((entry) => entry.kind === "stepLog")
+}
+
 /**
  * Returns how many distinct `warn` step logs a step's shown details hold, so one it logged before and after the fix
  * counts once, wherever it shows.
  */
 const countWarnStepLogs = (statusLineEntry: StatusLineEntry): number => {
-  const stepLogs = statusLineEntry.details.flatMap((detail) => (detail.kind === "stepLogs" ? detail.stepLogs : []))
+  const stepLogs = statusLineEntry.details.flatMap((detail) => getStepLogs(detail))
   const warningTexts = stepLogs.flatMap(({ logKind, text }) => (logKind === "warn" ? [text] : []))
   return new Set(warningTexts).size
 }

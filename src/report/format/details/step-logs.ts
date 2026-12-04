@@ -14,11 +14,10 @@ export const formatStepLogLines = (stepLog: StepLog, tagWidth: number): string[]
   layoutRowsInOwnColumn([formatLogRow(stepLog, tagWidth)])
 
 /**
- * Formats the step logs that show as rows under the step, each distinct one once, in the order it was first logged. A
- * check that logs the same thing before and after the fix shows it once.
+ * Formats step logs as rows under the step, each distinct one once, in the order it was first logged. A check that logs
+ * the same thing before and after the fix shows it once.
  */
 export const formatStepLogRows = (stepLogs: StepLog[]): string[] => {
-  const rowLogs = stepLogs.filter(({ amongCommands }) => amongCommands === undefined)
-  const distinctLogs = uniqueWith(rowLogs, isSameLog)
+  const distinctLogs = uniqueWith(stepLogs, isSameLog)
   return distinctLogs.flatMap((stepLog) => formatStepLogLines(stepLog, 0))
 }

@@ -1,7 +1,6 @@
-import type { UndefinedOnPartial } from "type-fest"
+import type { IsNever, UndefinedOnPartial } from "type-fest"
 
-import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
-import type { Want } from "#core/session/handlers/ensure/want.ts"
+import type { ValidEnsureOptions } from "#core/session/handlers/ensure.ts"
 import type { FileOptions } from "#core/session/handlers/file.ts"
 import type { LinkOptions } from "#core/session/handlers/link.ts"
 import type { InputOptions, MaskOptions } from "#core/session/handlers/options/command.ts"
@@ -35,7 +34,7 @@ interface RecordableOptions
     StepShellOptions,
     Pick<FileOptions, "secret" | "overwrite">,
     Pick<LinkOptions, "force">,
-    Pick<EnsureOptions<Want>, "verify">,
+    Partial<Pick<ValidEnsureOptions, "verify">>,
     InputOptions,
     MaskOptions {
   /** `validate`'s command, which the handler builds from the function the script passed. */
@@ -59,3 +58,22 @@ export type StepOptionsRecord = {
     ? (typeof RECORDED_STAND_INS)[K]
     : RecordableOptions[K]
 }
+
+/** The part of an option's recorded value that holds entries, or `never` for an option with none. */
+type RecordedEntries<K extends keyof StepOptionsRecord> = Extract<StepOptionsRecord[K], object>
+
+/** The options whose entries tsinfra names, because their keys are literal, not an index signature's. */
+type TsinfraEntryOptionName = {
+  [K in keyof StepOptionsRecord]-?: IsNever<RecordedEntries<K>> extends true
+    ? never
+    : string extends keyof RecordedEntries<K>
+      ? never
+      : K
+}[keyof StepOptionsRecord]
+
+/**
+ * The options whose entries tsinfra names, like a wait's `timeout`. The script names any other option's entries, like
+ * the variables of `env`. Check it against `StepOptionsRecord`, so an option whose entries tsinfra names fails to
+ * compile until it's here.
+ */
+export const TSINFRA_ENTRY_OPTIONS = { verify: true } as const satisfies Record<TsinfraEntryOptionName, true>

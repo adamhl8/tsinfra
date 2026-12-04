@@ -252,3 +252,24 @@ describe("h.ensure's fix", () => {
     expect(ensureWant).type.toBeCallableWith({ a: "1" }, async ({ read }: ReadTools) => ({ a: await read("echo 1") }))
   })
 })
+
+describe("h.ensure's verify", () => {
+  it("should take a wait with a timeout", () => {
+    expect(h.ensure).type.toBeCallableWith("Start", {
+      want: true,
+      check: "true",
+      fix: "true",
+      verify: { timeout: 30_000 },
+    })
+    expect(h.ensure).type.toBeCallableWith("Start", { want: true, check: "true", fix: "true", verify: true })
+  })
+
+  it("should refuse a wait with an interval but no timeout", () => {
+    expect(h.ensure).type.not.toBeCallableWith("Start", {
+      want: true,
+      check: "true",
+      fix: "true",
+      verify: { interval: 1000 },
+    })
+  })
+})

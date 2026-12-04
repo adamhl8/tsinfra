@@ -3,7 +3,7 @@ import type { CheckRecord, StepEntryRecord } from "#core/recorder/records/step.t
 import { createConvergeStepRecord } from "#core/recorder/records/step.ts"
 import type { CreatedStep, StepRecorder } from "#core/recorder/session-recorder/step-recorder.ts"
 import { createStepRecorder } from "#core/recorder/session-recorder/step-recorder.ts"
-import type { ComparePhase, Comparison } from "#core/session/handlers/shared/converge.ts"
+import type { CheckPhase, Comparison } from "#core/session/handlers/shared/converge.ts"
 import type { ConvergeStepKind, ConvergeStepStatus } from "#core/session/step.ts"
 
 /** What a converge step's code records through: what every step records, and its checks, its fix, and what it waited on. */
@@ -12,7 +12,7 @@ export interface ConvergeStepRecorder extends StepRecorder {
    * Records a new check, as the check before the fix or the next check after it, and records the commands and logs that
    * follow in it.
    */
-  startCheck: (phase: ComparePhase) => void
+  startCheck: (phase: CheckPhase) => void
   /** Records the commands and logs that follow in the fix. */
   startFix: () => void
   /** Records what the running check found. */
@@ -38,8 +38,8 @@ export const createConvergeStep = (
     ...createStepRecorder(stepRecord, mask),
     startCheck: (phase) => {
       const checkRecord: CheckRecord = { startedAt: Date.now(), entries: [], comparison: undefined }
-      if (phase === "before") stepRecord.before = checkRecord
-      else stepRecord.after.push(checkRecord)
+      if (phase === "check") stepRecord.check = checkRecord
+      else stepRecord.verify.push(checkRecord)
       runningCheck = checkRecord
       runningEntries = checkRecord.entries
     },

@@ -175,7 +175,7 @@ await h.ensure("Reboot to load ZFS", {
 
 ## Waiting for a change to take effect
 
-Some commands return before their change shows. `launchctl bootout` returns before the job is gone, so a `bootstrap` straight after it fails with an I/O error, and `launchctl bootstrap` returns before the job is running. The check after the fix would then see the old state and fail the step. Wait at the end of the fix, until the state is what you want or a time limit passes:
+Some commands return before their change shows. `launchctl bootstrap` returns before the job is running, so the check after the fix would see the old state and fail the step. `verify` takes a wait, which checks again until the job is running or the time is up (see [Steps](./steps.md#fix)). `launchctl bootout` returns before the job is gone too, so a `bootstrap` straight after it fails with an I/O error. That wait is between the fix's own commands, so the fix loops itself:
 
 ```ts
 import type { Inspect } from "tsinfra"
@@ -190,9 +190,9 @@ const readJobState = async (inspect: Inspect) => {
   return /^\tstate = (.+)$/m.exec(stdout)?.[1] ?? "unknown"
 }
 
-const waitForJobState = async (inspect: Inspect, state: string) => {
+const waitForJobGone = async (inspect: Inspect) => {
   const deadline = Date.now() + 30_000
-  while ((await readJobState(inspect)) !== state && Date.now() < deadline) await Bun.sleep(500)
+  while ((await readJobState(inspect)) !== "not loaded" && Date.now() < deadline) await Bun.sleep(500)
 }
 
 await h.ensure(`Run ${label}`, {
@@ -201,18 +201,18 @@ await h.ensure(`Run ${label}`, {
   fix: async ({ exec, inspect }) => {
     if ((await readJobState(inspect)) !== "not loaded") {
       await exec(`launchctl bootout "${job}"`)
-      await waitForJobState(inspect, "not loaded")
+      await waitForJobGone(inspect)
     }
     await exec(`launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/${label}.plist"`)
-    await waitForJobState(inspect, "running")
   },
+  verify: { timeout: 30_000 },
 })
 ```
 
-A built-in way to wait is planned (see [Waiting for a fix to take effect](./roadmap.md#waiting-for-a-fix-to-take-effect)).
+A built-in way to wait inside a fix is planned (see [Waiting inside a fix](./roadmap.md#waiting-inside-a-fix)).
 
-- **Wait in the fix, not the check.** The check also runs in `plan`, so a wait there slows every `plan`.
-- **Stop waiting without throwing.** When time runs out, the check after the fix fails the step with what it found, like `got: spawn scheduled`, which says more than a timeout error.
+- **Wait with `verify`, not in the check.** The check also runs in `plan`, so a wait there slows every `plan`.
+- **Stop the loop in the fix without throwing.** When its time runs out, the next command fails with its own error, or the check after the fix fails the step with what it found.
 - **Check that it's running, not that it's loaded.** launchd keeps a `KeepAlive` job loaded while it crashes on every start, so a check for loaded passes on a broken job. On systemd, check `systemctl is-active`, not `is-enabled`.
 
 ## A config file an app owns
