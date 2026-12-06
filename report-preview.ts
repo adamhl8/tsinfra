@@ -102,7 +102,7 @@ const createScenarios = (dir: string): Scenario[] => {
         const fish = await h.ensure("Install fish", { needs: [brew], ...touchStep("fish") })
         await h.ensure("Install editor plugins", { needs: [brew, fish], ...touchStep("editor") })
         await h.file(marker("sudo-conf"), "a\n", { needs: [brew], sudo: true })
-        await h.run("Prune docker", "true", { after: "always" })
+        await h.run("Prune docker", { after: "always", command: "true" })
       },
     },
     {
@@ -111,7 +111,7 @@ const createScenarios = (dir: string): Scenario[] => {
       target: "@local",
       pass: "plan",
       fn: async (h) => {
-        await h.run("Prune docker", "true", { after: "always" })
+        await h.run("Prune docker", { after: "always", command: "true" })
       },
     },
     {
@@ -137,8 +137,8 @@ const createScenarios = (dir: string): Scenario[] => {
             await exec(`touch '${keyPath}'`)
           },
         })
-        await h.run("Restart sonarr", "true", { after: [apiKey] })
-        await h.run("Prune docker", "true", { after: "always" })
+        await h.run("Restart sonarr", { after: [apiKey], command: "true" })
+        await h.run("Prune docker", { after: "always", command: "true" })
         h.log.info("Debian 11, so the Incus setup is skipped")
         h.log.warn("the old unit is still there\nremove it by hand")
         await h.ensure("Install git", { want: true, check: "true", fix: "true" })

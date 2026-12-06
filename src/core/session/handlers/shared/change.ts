@@ -7,7 +7,7 @@ import type { ChangeTools } from "#core/session/handlers/tools.ts"
 import { nonEmptyStringSchema } from "#core/session/step.ts"
 
 /**
- * A run's command, or a step's fix: a command, or a function that runs several commands by calling `exec`. A function
+ * A run's `command`, or a step's fix: a command, or a function that runs several commands by calling `exec`. A function
  * gets its tools, then `TExtra`, which only a fix uses, for what its check found.
  */
 export type Change<TExtra extends unknown[] = []> = string | ChangeFunction<TExtra>

@@ -386,7 +386,7 @@ describe("h.link with other steps", () => {
     const hostSession = await createSession("plan")
     const link = await hostSession.host.link(linkPath, target)
 
-    expect(await runOrMessage(hostSession.host, "true", { after: [link] })).toMatchObject({ changed: true })
+    expect(await runOrMessage(hostSession.host, { after: [link], command: "true" })).toMatchObject({ changed: true })
     expect(await linkOrMessage(hostSession.host, `${linkPath}2`, target, { needs: [link] })).toMatchObject({
       changed: true,
     })
@@ -471,7 +471,7 @@ describe("h.link targetAttributes in apply", () => {
     const link = await hostSession.host.link(linkPath, target, { targetAttributes: { mode: "600" } })
 
     expect(link.changed).toBe(true)
-    expect(await runOrMessage(hostSession.host, "true", { after: [link] })).toMatchObject({ changed: true })
+    expect(await runOrMessage(hostSession.host, { after: [link], command: "true" })).toMatchObject({ changed: true })
     expect((await lstat(linkPath)).ino).toBe(ino)
   })
 

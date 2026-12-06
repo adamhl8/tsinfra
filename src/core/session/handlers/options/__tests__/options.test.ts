@@ -95,14 +95,14 @@ describe("env and secretEnv", () => {
     const filePath = path.join(await makeTempDir(), "out")
     const env = { FILE: filePath, V: "v" }
 
-    await h.run("Write V", 'printf %s "$V" > "$FILE"', { after: "always", env })
-    await h.run(
-      "Append V",
-      async ({ exec }) => {
+    await h.run("Write V", { after: "always", command: 'printf %s "$V" > "$FILE"', env })
+    await h.run("Append V", {
+      after: "always",
+      command: async ({ exec }) => {
         await exec('printf %s "$V" >> "$FILE"')
       },
-      { after: "always", env },
-    )
+      env,
+    })
 
     expect(await Bun.file(filePath).text()).toBe("vv")
   })
@@ -110,13 +110,13 @@ describe("env and secretEnv", () => {
   it("should give a tool call's env over the step's secretEnv for that call only, and keep the step's secret masked", async () => {
     const hostSession = await createSession("apply")
     const outputs: string[] = []
-    await hostSession.host.run(
-      "Print the token",
-      async ({ exec }) => {
+    await hostSession.host.run("Print the token", {
+      after: "always",
+      command: async ({ exec }) => {
         outputs.push(await exec('printf %s "$TOKEN"', { env: { TOKEN: "plain" } }), await exec('printf "%s" "$TOKEN"'))
       },
-      { after: "always", secretEnv: { TOKEN: SECRET } },
-    )
+      secretEnv: { TOKEN: SECRET },
+    })
 
     expect({
       outputs,
@@ -127,13 +127,12 @@ describe("env and secretEnv", () => {
 
   it("should mask a tool call's secret in its record, and in a later step", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run(
-      "Print the token",
-      async ({ exec }) => {
+    await hostSession.host.run("Print the token", {
+      after: "always",
+      command: async ({ exec }) => {
         await exec('printf %s "$TOKEN"', { secretEnv: { TOKEN: SECRET } })
       },
-      { after: "always" },
-    )
+    })
     await hostSession.host.read(PRINT_SECRET)
 
     expect({
@@ -260,14 +259,13 @@ describe("maskOutput", () => {
 describe("tool calls", () => {
   it("should record a tool call on its command, with input as <content>", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run(
-      "Call the tools",
-      async ({ exec, inspect }) => {
+    await hostSession.host.run("Call the tools", {
+      after: "always",
+      command: async ({ exec, inspect }) => {
         await exec("cat >/dev/null", { input: "x", maskOutput: true })
         await inspect("true")
       },
-      { after: "always" },
-    )
+    })
 
     expect(getRecordedToolCalls(hostSession)).toStrictEqual([
       {
@@ -290,13 +288,12 @@ describe("tool calls", () => {
 
   it("should record each of two calls run at once with its own options", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run(
-      "Call at once",
-      async ({ exec }) => {
+    await hostSession.host.run("Call at once", {
+      after: "always",
+      command: async ({ exec }) => {
         await Promise.all([exec("cat >/dev/null", { input: "x" }), exec("true", { maskOutput: true })])
       },
-      { after: "always" },
-    )
+    })
 
     expect(getRecordedToolCalls(hostSession)).toStrictEqual([
       {
@@ -309,16 +306,15 @@ describe("tool calls", () => {
   it("should give each of two calls run at once only its own variables", async () => {
     const hostSession = await createSession("apply")
     let outputs: string[] = []
-    await hostSession.host.run(
-      "Call at once",
-      async ({ exec }) => {
+    await hostSession.host.run("Call at once", {
+      after: "always",
+      command: async ({ exec }) => {
         outputs = await Promise.all([
           exec('printf %s "$V"', { env: { V: "a" } }),
           exec('printf "%s" "$V"', { env: { V: "b" } }),
         ])
       },
-      { after: "always" },
-    )
+    })
 
     expect({ outputs, toolCalls: getRecordedToolCalls(hostSession) }).toStrictEqual({
       outputs: ["a", "b"],

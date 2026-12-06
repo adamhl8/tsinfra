@@ -48,7 +48,7 @@ describe("open changes in apply", () => {
   it("should write nothing in plan", async () => {
     const hostSession = await createSession("plan")
     const marker = await hostSession.host.ensure("Make marker", makeMarker(await createMarkerPath()))
-    await hostSession.host.run("Restart", "true", { after: [marker] })
+    await hostSession.host.run("Restart", { after: [marker], command: "true" })
 
     expect(await readOpenChanges(hostSession)).toBeUndefined()
   })
@@ -56,7 +56,7 @@ describe("open changes in apply", () => {
   it("should open a change before a fix, and record a run that follows it", async () => {
     const hostSession = await createSession("apply")
     const marker = await hostSession.host.ensure("Make marker", makeMarker(await createMarkerPath()))
-    await hostSession.host.run("Restart", "true", { after: [marker] })
+    await hostSession.host.run("Restart", { after: [marker], command: "true" })
 
     expect(await readOpenChanges(hostSession)).toStrictEqual({ "Make marker": ["Restart"], Restart: [] })
   })
@@ -64,7 +64,7 @@ describe("open changes in apply", () => {
   it("should leave a failed run open, and off the steps it follows", async () => {
     const hostSession = await createSession("apply")
     const marker = await hostSession.host.ensure("Make marker", makeMarker(await createMarkerPath()))
-    await getStepFailure(async () => hostSession.host.run("Restart", "exit 1", { after: [marker] }))
+    await getStepFailure(async () => hostSession.host.run("Restart", { after: [marker], command: "exit 1" }))
 
     expect(await readOpenChanges(hostSession)).toStrictEqual({ "Make marker": [], Restart: [] })
   })
@@ -79,7 +79,7 @@ describe("open changes in apply", () => {
   it("should open an always run's change, and record it on no other step", async () => {
     const hostSession = await createSession("apply")
     await hostSession.host.ensure("Make marker", makeMarker(await createMarkerPath()))
-    await hostSession.host.run("Prune", "true", { after: "always" })
+    await hostSession.host.run("Prune", { after: "always", command: "true" })
 
     expect(await readOpenChanges(hostSession)).toStrictEqual({ "Make marker": [], Prune: [] })
   })
@@ -112,7 +112,9 @@ describe("open changes in apply", () => {
     const savedStatePath = await breakStateDirectory(hostSession.home)
 
     expect(
-      await getStepFailure(async () => hostSession.host.run("Restart", `touch '${markerPath}'`, { after: "always" })),
+      await getStepFailure(async () =>
+        hostSession.host.run("Restart", { after: "always", command: `touch '${markerPath}'` }),
+      ),
     ).toStartWith(`failed to write the saved state to '${savedStatePath}' -> `)
     expect(await bun.file(markerPath).exists()).toBe(false)
   })
@@ -127,7 +129,7 @@ describe("open changes in apply", () => {
     const breakThenMark = `rm -rf '${stateDirectory}' && touch '${stateDirectory}' '${commandMarkerPath}'`
 
     expect(
-      await getStepFailure(async () => hostSession.host.run("Restart", breakThenMark, { after: [marker] })),
+      await getStepFailure(async () => hostSession.host.run("Restart", { after: [marker], command: breakThenMark })),
     ).toStartWith(`failed to write the saved state to '${savedStatePath}' -> `)
     expect(await bun.file(commandMarkerPath).exists()).toBe(true)
   })
@@ -155,11 +157,11 @@ describe("changes still open from an earlier apply", () => {
     const loadedHost = loadTestHost()
     const marker = makeMarker(await createMarkerPath())
     const firstApply = await prepareSession(loadedHost, "apply")
-    await firstApply.host.run("Reload", "true", { after: "always" })
+    await firstApply.host.run("Reload", { after: "always", command: "true" })
     const hostSession = await prepareSession(loadedHost, "apply")
     const inSync = await hostSession.host.ensure("Make marker", { ...marker, want: false })
 
-    expect(await hostSession.host.run("Reload", "exit 1", { after: [inSync] })).toStrictEqual({
+    expect(await hostSession.host.run("Reload", { after: [inSync], command: "exit 1" })).toStrictEqual({
       name: "Reload",
       kind: "run",
       changed: true,
@@ -206,7 +208,7 @@ describe("runs triggered by open changes", () => {
     const hostSession = await prepareSession(loadedHost, "apply")
     const madeMarker = await hostSession.host.ensure("Make marker", marker)
     const madeOther = await hostSession.host.ensure("Make other", makeMarker(await createMarkerPath()))
-    await hostSession.host.run("Restart", "true", { after: [madeMarker, madeOther] })
+    await hostSession.host.run("Restart", { after: [madeMarker, madeOther], command: "true" })
 
     expect(getStatus(hostSession, "Restart")).toBe("ran")
   })
@@ -214,13 +216,13 @@ describe("runs triggered by open changes", () => {
   it("should mark a run after an always run ranAlways, though an earlier apply never reached it", async () => {
     const loadedHost = loadTestHost()
     const firstApply = await prepareSession(loadedHost, "apply")
-    await firstApply.host.run("Prune", "true", { after: "always" })
+    await firstApply.host.run("Prune", { after: "always", command: "true" })
 
     expect(await readOpenChanges(firstApply)).toStrictEqual({ Prune: [] })
 
     const hostSession = await prepareSession(loadedHost, "apply")
-    const prune = await hostSession.host.run("Prune", "true", { after: "always" })
-    await hostSession.host.run("Restart", "true", { after: [prune] })
+    const prune = await hostSession.host.run("Prune", { after: "always", command: "true" })
+    await hostSession.host.run("Restart", { after: [prune], command: "true" })
 
     expect(getStatus(hostSession, "Restart")).toBe("ranAlways")
   })
@@ -229,9 +231,12 @@ describe("runs triggered by open changes", () => {
     const { loadedHost, marker } = await loadHostWithMarker()
     const firstApply = await prepareSession(loadedHost, "apply")
     const firstMarker = await firstApply.host.ensure("Make marker", marker)
-    await getStepFailure(async () => firstApply.host.run("Restart", "exit 1", { after: [firstMarker] }))
+    await getStepFailure(async () => firstApply.host.run("Restart", { after: [firstMarker], command: "exit 1" }))
     const hostSession = await prepareSession(loadedHost, "apply")
-    await hostSession.host.run("Restart", "true", { after: [await hostSession.host.ensure("Make marker", marker)] })
+    await hostSession.host.run("Restart", {
+      after: [await hostSession.host.ensure("Make marker", marker)],
+      command: "true",
+    })
 
     expect(getStatus(hostSession, "Restart")).toBe("ranFromOpenChanges")
     expect(await readOpenChanges(hostSession)).toStrictEqual({ "Make marker": ["Restart"], Restart: [] })
@@ -241,7 +246,10 @@ describe("runs triggered by open changes", () => {
     const { loadedHost, marker } = await loadHostWithMarker()
     await (await prepareSession(loadedHost, "apply")).host.ensure("Make marker", marker)
     const hostSession = await prepareSession(loadedHost, "apply")
-    await hostSession.host.run("Restart", "true", { after: [await hostSession.host.ensure("Make marker", marker)] })
+    await hostSession.host.run("Restart", {
+      after: [await hostSession.host.ensure("Make marker", marker)],
+      command: "true",
+    })
 
     expect(getStatus(hostSession, "Restart")).toBe("ranFromOpenChanges")
   })
@@ -249,9 +257,15 @@ describe("runs triggered by open changes", () => {
   it("should not trigger a run the open change already lists", async () => {
     const { loadedHost, marker } = await loadHostWithMarker()
     const firstApply = await prepareSession(loadedHost, "apply")
-    await firstApply.host.run("Restart", "true", { after: [await firstApply.host.ensure("Make marker", marker)] })
+    await firstApply.host.run("Restart", {
+      after: [await firstApply.host.ensure("Make marker", marker)],
+      command: "true",
+    })
     const hostSession = await prepareSession(loadedHost, "apply")
-    await hostSession.host.run("Restart", "true", { after: [await hostSession.host.ensure("Make marker", marker)] })
+    await hostSession.host.run("Restart", {
+      after: [await hostSession.host.ensure("Make marker", marker)],
+      command: "true",
+    })
 
     expect(getStatus(hostSession, "Restart")).toBe("resume")
   })
@@ -259,11 +273,14 @@ describe("runs triggered by open changes", () => {
   it("should trigger only the run an earlier apply didn't reach, of two after one step", async () => {
     const { loadedHost, marker } = await loadHostWithMarker()
     const firstApply = await prepareSession(loadedHost, "apply")
-    await firstApply.host.run("Reload", "true", { after: [await firstApply.host.ensure("Make marker", marker)] })
+    await firstApply.host.run("Reload", {
+      after: [await firstApply.host.ensure("Make marker", marker)],
+      command: "true",
+    })
     const hostSession = await prepareSession(loadedHost, "apply")
     const madeMarker = await hostSession.host.ensure("Make marker", marker)
-    await hostSession.host.run("Reload", "true", { after: [madeMarker] })
-    await hostSession.host.run("Restart", "true", { after: [madeMarker] })
+    await hostSession.host.run("Reload", { after: [madeMarker], command: "true" })
+    await hostSession.host.run("Restart", { after: [madeMarker], command: "true" })
 
     expect([getStatus(hostSession, "Reload"), getStatus(hostSession, "Restart")]).toStrictEqual([
       "resume",
@@ -274,12 +291,16 @@ describe("runs triggered by open changes", () => {
   it("should trigger a run after a run an earlier apply ran", async () => {
     const { loadedHost, marker } = await loadHostWithMarker()
     const firstApply = await prepareSession(loadedHost, "apply")
-    await firstApply.host.run("Reload", "true", { after: [await firstApply.host.ensure("Make marker", marker)] })
-    const hostSession = await prepareSession(loadedHost, "apply")
-    const reload = await hostSession.host.run("Reload", "true", {
-      after: [await hostSession.host.ensure("Make marker", marker)],
+    await firstApply.host.run("Reload", {
+      after: [await firstApply.host.ensure("Make marker", marker)],
+      command: "true",
     })
-    await hostSession.host.run("Restart", "true", { after: [reload] })
+    const hostSession = await prepareSession(loadedHost, "apply")
+    const reload = await hostSession.host.run("Reload", {
+      after: [await hostSession.host.ensure("Make marker", marker)],
+      command: "true",
+    })
+    await hostSession.host.run("Restart", { after: [reload], command: "true" })
 
     expect([getStatus(hostSession, "Reload"), getStatus(hostSession, "Restart")]).toStrictEqual([
       "resume",
@@ -291,13 +312,15 @@ describe("runs triggered by open changes", () => {
     const loadedHost = loadTestHost()
     const markerPath = await createMarkerPath()
     const firstApply = await prepareSession(loadedHost, "apply")
-    await firstApply.host.run("Restart", "true", {
+    await firstApply.host.run("Restart", {
       after: [await firstApply.host.ensure("Make marker", makeMarker(markerPath))],
+      command: "true",
     })
     await rm(markerPath)
     const hostSession = await prepareSession(loadedHost, "apply")
-    await hostSession.host.run("Restart", "true", {
+    await hostSession.host.run("Restart", {
       after: [await hostSession.host.ensure("Make marker", makeMarker(markerPath))],
+      command: "true",
     })
 
     expect(getStatus(hostSession, "Restart")).toBe("ran")
@@ -307,7 +330,10 @@ describe("runs triggered by open changes", () => {
     const { loadedHost, marker } = await loadHostWithMarker()
     await (await prepareSession(loadedHost, "apply")).host.ensure("Make marker", marker)
     const hostSession = await prepareSession(loadedHost, "plan")
-    await hostSession.host.run("Restart", "true", { after: [await hostSession.host.ensure("Make marker", marker)] })
+    await hostSession.host.run("Restart", {
+      after: [await hostSession.host.ensure("Make marker", marker)],
+      command: "true",
+    })
 
     expect(getStatus(hostSession, "Restart")).toBe("ranFromOpenChanges")
     expect(await readOpenChanges(hostSession)).toStrictEqual({ "Make marker": [] })
@@ -316,9 +342,15 @@ describe("runs triggered by open changes", () => {
   it("should not show a run the open change already lists in plan", async () => {
     const { loadedHost, marker } = await loadHostWithMarker()
     const firstApply = await prepareSession(loadedHost, "apply")
-    await firstApply.host.run("Restart", "true", { after: [await firstApply.host.ensure("Make marker", marker)] })
+    await firstApply.host.run("Restart", {
+      after: [await firstApply.host.ensure("Make marker", marker)],
+      command: "true",
+    })
     const hostSession = await prepareSession(loadedHost, "plan")
-    await hostSession.host.run("Restart", "true", { after: [await hostSession.host.ensure("Make marker", marker)] })
+    await hostSession.host.run("Restart", {
+      after: [await hostSession.host.ensure("Make marker", marker)],
+      command: "true",
+    })
 
     expect(getStatus(hostSession, "Restart")).toBe("resume")
   })
@@ -327,13 +359,15 @@ describe("runs triggered by open changes", () => {
     const loadedHost = loadTestHost()
     const markerPath = await createMarkerPath()
     const firstApply = await prepareSession(loadedHost, "apply")
-    await firstApply.host.run("Restart", "true", {
+    await firstApply.host.run("Restart", {
       after: [await firstApply.host.ensure("Make marker", makeMarker(markerPath))],
+      command: "true",
     })
     await rm(markerPath)
     const hostSession = await prepareSession(loadedHost, "plan")
-    await hostSession.host.run("Restart", "true", {
+    await hostSession.host.run("Restart", {
       after: [await hostSession.host.ensure("Make marker", makeMarker(markerPath))],
+      command: "true",
     })
 
     expect(getStatus(hostSession, "Restart")).toBe("ran")

@@ -21,7 +21,6 @@ import { handleRead } from "#core/session/handlers/read.ts"
 import type { RunOptions } from "#core/session/handlers/run.ts"
 import { handleRun } from "#core/session/handlers/run.ts"
 import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
-import type { Change } from "#core/session/handlers/shared/change.ts"
 import type { InspectResult } from "#core/session/handlers/tools.ts"
 import { createLog } from "#core/session/log.ts"
 import { createScriptBoundary } from "#core/session/script-boundary.ts"
@@ -96,13 +95,13 @@ export interface Host<O extends HostOptions = HostOptions> extends Record<StepKi
     <T extends WantOf<T>>(name: string, options: EnsureOptions<T>): Promise<ChangeStepResult<"ensure">>
   }
   /**
-   * Runs `cmd`, a command or a function given `exec`, when a step in `after` changed, or on every pass with `after:
+   * Runs `command`, a command or a function given `exec`, when a step in `after` changed, or on every pass with `after:
    * "always"`. It doesn't read the host's state, so it never counts as drift. In `plan` it never runs, and reports
    * changed when it would.
    *
    * A failing command fails the host and throws.
    */
-  run: (name: string, cmd: Change, options: RunOptions) => Promise<ChangeStepResult<"run">>
+  run: (name: string, options: RunOptions) => Promise<ChangeStepResult<"run">>
 }
 
 /**
@@ -130,8 +129,7 @@ export const createHostSession = (sessionSetup: SessionSetup, mode: Mode): Host 
     dir: async (path, options) => callStep(path, "dir", async (ctx) => handleDir(ctx, path, options), options),
     ensure: async <T extends WantOf<T>>(stepName: string, options: EnsureOptions<T>) =>
       callStep(stepName, "ensure", async (ctx) => handleEnsure(ctx, options), options),
-    run: async (stepName, cmd, options) =>
-      callStep(stepName, "run", async (ctx) => handleRun(ctx, cmd, options), options),
+    run: async (stepName, options) => callStep(stepName, "run", async (ctx) => handleRun(ctx, options), options),
   }
 
   return host

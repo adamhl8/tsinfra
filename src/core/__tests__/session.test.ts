@@ -82,7 +82,7 @@ describe("step results", () => {
   it("should give the script only what ChangeStepResult declares", async () => {
     const hostSession = await createSession("plan")
     const ensureResult = await hostSession.host.ensure("Change", { want: true, check: "false", fix: "true" })
-    const runResult = await hostSession.host.run("Follow up", "true", { after: [ensureResult] })
+    const runResult = await hostSession.host.run("Follow up", { after: [ensureResult], command: "true" })
 
     expect([ensureResult, runResult]).toStrictEqual([
       { name: "Change", kind: "ensure", changed: true },
@@ -152,13 +152,12 @@ describe("h inside a step", () => {
 
   it("should fail the host when a run function calls h.run", async () => {
     const { host: h } = await createSession()
-    const result = await runOrMessage(
-      h,
-      async () => {
-        await h.run("Inner", "true", { after: "always" })
+    const result = await runOrMessage(h, {
+      after: "always",
+      command: async () => {
+        await h.run("Inner", { after: "always", command: "true" })
       },
-      { after: "always" },
-    )
+    })
 
     expect(result).toBe("failed to run the step -> 'run' can't run while run step 'Make marker' is running")
   })
@@ -217,7 +216,9 @@ describe("step names", () => {
     const hostSession = await createSession("apply")
     await ensureOrMessage(hostSession.host, { want: true, check: "true", fix: "true" })
 
-    expect(await runOrMessage(hostSession.host, `touch '${marker}'`, { after: "always" })).toBe(DUPLICATE_ENSURE_NAME)
+    expect(await runOrMessage(hostSession.host, { after: "always", command: `touch '${marker}'` })).toBe(
+      DUPLICATE_ENSURE_NAME,
+    )
     expect(await bun.file(marker).exists()).toBe(false)
     expect(toPlainRecords(hostSession.hostRecord)).toStrictEqual([
       { name: "Make marker", kind: "ensure", status: "unchanged", commands: ["true"] },
@@ -229,7 +230,7 @@ describe("step names", () => {
     const { host: h } = await createSession("plan")
     await ensureOrMessage(h, { want: true, check: "true", fix: "true" })
 
-    expect(await runOrMessage(h, "true", { after: "always" })).toBe(DUPLICATE_ENSURE_NAME)
+    expect(await runOrMessage(h, { after: "always", command: "true" })).toBe(DUPLICATE_ENSURE_NAME)
   })
 
   it("should fail a link on a path an earlier file step has", async () => {
@@ -266,14 +267,16 @@ describe("step names", () => {
     const { host: h, home } = await createSession("plan")
     await h.file("~/app.conf", "a\n")
 
-    expect(await h.run(path.join(home, "app.conf"), "true", { after: "always" })).toMatchObject({ kind: "run" })
+    expect(await h.run(path.join(home, "app.conf"), { after: "always", command: "true" })).toMatchObject({
+      kind: "run",
+    })
   })
 
   it("should fail a run named the way an earlier path step wrote its path", async () => {
     const { host: h } = await createSession("plan")
     await h.file("~/app.conf", "a\n")
 
-    const runResult = await attempt(async () => h.run("~/app.conf", "true", { after: "always" }))
+    const runResult = await attempt(async () => h.run("~/app.conf", { after: "always", command: "true" }))
 
     expect(toPlainResult(runResult)).toBe(
       "an earlier file step has the same name, and step names must be unique in a host script",
@@ -393,7 +396,10 @@ describe("step records", () => {
 
   it("should record a run that wasn't triggered as unchanged, with no commands", async () => {
     const hostSession = await createSession()
-    await runOrMessage(hostSession.host, "true", { after: [{ name: "Stay right", kind: "ensure", changed: false }] })
+    await runOrMessage(hostSession.host, {
+      after: [{ name: "Stay right", kind: "ensure", changed: false }],
+      command: "true",
+    })
 
     expect(toPlainRecords(hostSession.hostRecord)).toStrictEqual([
       { name: "Make marker", kind: "run", status: "unchanged", commands: [] },
@@ -402,7 +408,7 @@ describe("step records", () => {
 
   it("should record an always run as ranAlways, without running it in plan", async () => {
     const hostSession = await createSession("plan")
-    await runOrMessage(hostSession.host, "true", { after: "always" })
+    await runOrMessage(hostSession.host, { after: "always", command: "true" })
 
     expect(toPlainRecords(hostSession.hostRecord)).toStrictEqual([
       { name: "Make marker", kind: "run", status: "ranAlways", commands: [] },
@@ -465,13 +471,12 @@ describe("step records", () => {
 
   it("should keep commands in call order when they run at once", async () => {
     const hostSession = await createSession()
-    await runOrMessage(
-      hostSession.host,
-      async ({ exec }) => {
+    await runOrMessage(hostSession.host, {
+      after: "always",
+      command: async ({ exec }) => {
         await Promise.all([exec("sleep 0.1; echo a"), exec("echo b")])
       },
-      { after: "always" },
-    )
+    })
 
     expect(toPlainRecords(hostSession.hostRecord)[0]?.commands).toStrictEqual(["sleep 0.1; echo a", "echo b"])
   })
@@ -657,7 +662,7 @@ describe("what a converging step records", () => {
   it.each([
     ["a read", async (h: Host) => h.read("true")],
     ["an inspect", async (h: Host) => h.inspect("true")],
-    ["a run", async (h: Host) => h.run("Run", "true", { after: "always" })],
+    ["a run", async (h: Host) => h.run("Run", { after: "always", command: "true" })],
   ])("should record the commands of %s in one list", async (_, callStep) => {
     const hostSession = await createSession()
     await callStep(hostSession.host)

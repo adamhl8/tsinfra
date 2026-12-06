@@ -66,14 +66,14 @@ const formatVerboseBlock = async (fn: HostFunction) => renderRecord(await runNam
 
 const changeAndRun = async (h: Host) => {
   const unit = await h.ensure("Write the unit", { want: true, check: "false", fix: "true" })
-  await h.run("Reload systemd", "true", { after: [unit] })
-  await h.run("Prune", "true", { after: "always" })
+  await h.run("Reload systemd", { after: [unit], command: "true" })
+  await h.run("Prune", { after: "always", command: "true" })
 }
 
 const stayRight = async (h: Host) => {
   const caddy = await h.ensure("Install Caddy", { want: true, check: "true", fix: "true" })
   await h.read("true")
-  await h.run("Reload systemd", "true", { after: [caddy] })
+  await h.run("Reload systemd", { after: [caddy], command: "true" })
 }
 
 const failVerify = async (h: Host) => {
@@ -2155,14 +2155,13 @@ describe("renderHostBlock and renderSummary for a step's logs among its commands
   it("should show a run's logs among its commands", async () => {
     const hostSession = await createSession("apply")
     const { host: h } = hostSession
-    await h.run(
-      "Restart",
-      async ({ exec }) => {
+    await h.run("Restart", {
+      after: "always",
+      command: async ({ exec }) => {
         await exec("true")
         h.log.info("restarted")
       },
-      { after: "always" },
-    )
+    })
 
     expect(renderRecord(hostSession.hostRecord, "apply", 2)?.split("\n").slice(2)).toStrictEqual([
       "      commands:",
@@ -2174,16 +2173,15 @@ describe("renderHostBlock and renderSummary for a step's logs among its commands
   it("should give a step that only logged a commands heading with -vv, with its logs under it", async () => {
     const hostSession = await createSession("apply")
     const { host: h } = hostSession
-    await h.run(
-      "Say hi",
-      async () => {
+    await h.run("Say hi", {
+      after: "always",
+      command: async () => {
         h.log.warn("the first line\nthe second line")
         // Await something, because a run function returns a promise.
         // The lint fix strips `async` from a function without an `await`.
         await Promise.resolve()
       },
-      { after: "always" },
-    )
+    })
 
     expect(renderRecord(hostSession.hostRecord, "apply", 2)?.split("\n")).toStrictEqual([
       "a",
@@ -2530,14 +2528,13 @@ const createSudoPaths = async () => {
 describe("renderHostBlock for what a command printed", () => {
   it("should show each command's exit code under it with -vvv", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run(
-      "Check it",
-      async ({ exec, inspect }) => {
+    await hostSession.host.run("Check it", {
+      after: "always",
+      command: async ({ exec, inspect }) => {
         await exec("true")
         await inspect("exit 3")
       },
-      { after: "always" },
-    )
+    })
 
     expect(renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n")).toStrictEqual([
       "a",
@@ -2554,7 +2551,10 @@ describe("renderHostBlock for what a command printed", () => {
 
   it("should show stdout and stderr after the exit code, lined up, with later lines under the first", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run("Print it", String.raw`printf '  one\ntwo  \n\n'; echo oops >&2`, { after: "always" })
+    await hostSession.host.run("Print it", {
+      after: "always",
+      command: String.raw`printf '  one\ntwo  \n\n'; echo oops >&2`,
+    })
 
     expect(renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n").slice(4)).toStrictEqual([
       "            output:",
@@ -2624,7 +2624,7 @@ describe("renderHostBlock for what a command printed", () => {
 
   it("should leave the exit codes out with -vv", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run("Check it", "true", { after: "always" })
+    await hostSession.host.run("Check it", { after: "always", command: "true" })
 
     expect(renderRecord(hostSession.hostRecord, "apply", 2)?.split("\n").slice(2)).toStrictEqual([
       "      commands:",
@@ -2655,7 +2655,7 @@ describe("renderHostBlock for what a command printed", () => {
     // Stand in for a transport that can't reach the host, so no command runs at all.
     // oxlint-disable-next-line typescript/require-await - a transport returns a promise, and this one fails without awaiting
     const hostSession = await createWrappedSession("apply", () => async () => err("the connection dropped", undefined))
-    await attempt(async () => hostSession.host.run("Check it", "true", { after: "always" }))
+    await attempt(async () => hostSession.host.run("Check it", { after: "always", command: "true" }))
 
     expect(renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n").slice(3)).toStrictEqual([
       "        commands:",
@@ -2693,7 +2693,7 @@ describe("renderHostBlock for a step's commands", () => {
 
   it("should leave the commands out with -v", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run("Say hi", "echo hi", { after: "always" })
+    await hostSession.host.run("Say hi", { after: "always", command: "echo hi" })
 
     expect(renderRecord(hostSession.hostRecord, "apply", 1)?.split("\n")).toStrictEqual([
       "a",
@@ -2726,7 +2726,7 @@ describe("renderHostBlock for a step's commands", () => {
 
   it("should start a multi-line command's later lines with a continuation prompt", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run("Say hi twice", "echo hi\necho hi", { after: "always" })
+    await hostSession.host.run("Say hi twice", { after: "always", command: "echo hi\necho hi" })
 
     expect(renderRecord(hostSession.hostRecord, "apply", 2)?.split("\n").slice(2)).toStrictEqual([
       "      commands:",
@@ -2756,8 +2756,9 @@ describe("renderHostBlock for a step's commands", () => {
 
   it("should show a secret in a command's text as [MASKED]", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run("Check the token", 'test "$TOKEN" = s3cret-value', {
+    await hostSession.host.run("Check the token", {
       after: "always",
+      command: 'test "$TOKEN" = s3cret-value',
       secretEnv: { TOKEN: "s3cret-value" },
     })
 
@@ -2784,14 +2785,13 @@ const setHostnameWithExec = async () => {
 describe("renderHostBlock for a tool call's tool", () => {
   it("should start a tool call's command with its tool, padded so the prompts line up", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run(
-      "Check it",
-      async ({ exec, inspect }) => {
+    await hostSession.host.run("Check it", {
+      after: "always",
+      command: async ({ exec, inspect }) => {
         await exec("true")
         await inspect("true")
       },
-      { after: "always" },
-    )
+    })
 
     expect(renderRecord(hostSession.hostRecord, "apply", 2)?.split("\n")).toStrictEqual([
       "a",
@@ -2839,13 +2839,12 @@ describe("renderHostBlock for a tool call's tool", () => {
 
   it("should start a tool call's later command lines with a continuation prompt past its tool", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run(
-      "Say hi",
-      async ({ exec }) => {
+    await hostSession.host.run("Say hi", {
+      after: "always",
+      command: async ({ exec }) => {
         await exec("echo hi\ntrue")
       },
-      { after: "always" },
-    )
+    })
 
     expect(renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n").slice(2)).toStrictEqual([
       "      commands:",
@@ -2860,13 +2859,12 @@ describe("renderHostBlock for a tool call's tool", () => {
 
 const runCatWithInput = async () => {
   const hostSession = await createSession("apply")
-  await hostSession.host.run(
-    "Check it",
-    async ({ exec }) => {
+  await hostSession.host.run("Check it", {
+    after: "always",
+    command: async ({ exec }) => {
       await exec("cat >/dev/null", { input: "x", maskOutput: true })
     },
-    { after: "always" },
-  )
+  })
   return hostSession.hostRecord
 }
 
@@ -2920,13 +2918,12 @@ describe("renderHostBlock for a tool call's options", () => {
 
   it("should name a tool call's variables with -vv, and show their values, each secret masked, with -vvv", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run(
-      "Check it",
-      async ({ exec }) => {
+    await hostSession.host.run("Check it", {
+      after: "always",
+      command: async ({ exec }) => {
         await exec('test -n "$URL$TOKEN"', { env: { URL: "u" }, secretEnv: { TOKEN: "t0ken" } })
       },
-      { after: "always" },
-    )
+    })
 
     expect(
       ([2, 3] as const).map((verbosity) =>
@@ -2949,13 +2946,12 @@ describe("renderHostBlock for a tool call's options", () => {
 
   it("should show no options for a tool call given only defaults", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run(
-      "Check it",
-      async ({ exec }) => {
+    await hostSession.host.run("Check it", {
+      after: "always",
+      command: async ({ exec }) => {
         await exec("true", { maskOutput: false })
       },
-      { after: "always" },
-    )
+    })
 
     expect(renderRecord(hostSession.hostRecord, "apply", 2)?.split("\n").slice(2)).toStrictEqual([
       "      commands:",

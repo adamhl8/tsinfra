@@ -15,7 +15,7 @@ export const runNamedHost = async (name: string, fn: HostFunction, mode: Mode) =
   prepareAndRunHost(loadHostDefinition(host({ name, target: "@local" }, fn)), mode)
 
 export const runOnce = async (h: Host) => {
-  await h.run("Prune", "true", { after: "always" })
+  await h.run("Prune", { after: "always", command: "true" })
 }
 
 export const failRead = async (h: Host) => {
@@ -60,7 +60,7 @@ export const resumeAfterFailedApply = async (mode: Mode, restartCommand = "true"
   return runAfterApply(async (h, isFirstApply) => {
     const madeMarker = await h.ensure("Make marker", marker)
     if (isFirstApply) throwBoom()
-    await h.run("Restart", restartCommand, { after: [madeMarker] })
+    await h.run("Restart", { after: [madeMarker], command: restartCommand })
   }, mode)
 }
 
@@ -69,7 +69,7 @@ export const resumeAfterRunCompleted = async (mode: Mode) => {
   const marker = await createMarker()
   return runAfterApply(async (h, isFirstApply) => {
     const madeMarker = await h.ensure("Make marker", marker)
-    await h.run("Restart", "true", { after: [madeMarker] })
+    await h.run("Restart", { after: [madeMarker], command: "true" })
     if (isFirstApply) throwBoom()
   }, mode)
 }

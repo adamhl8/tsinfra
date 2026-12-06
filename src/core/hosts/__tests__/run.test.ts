@@ -118,7 +118,7 @@ describe("runHost", () => {
           check: `test -f '${marker}'`,
           fix: `touch '${marker}'`,
         })
-        await h.run("Restart", "true", { after: [madeMarker] })
+        await h.run("Restart", { after: [madeMarker], command: "true" })
       }),
     )
 

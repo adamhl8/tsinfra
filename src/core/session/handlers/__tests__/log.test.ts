@@ -106,14 +106,13 @@ describe("h.log", () => {
     const hostSession = await createSession("apply")
     const { host: h } = hostSession
 
-    await h.run(
-      "Follow up",
-      async ({ exec }) => {
+    await h.run("Follow up", {
+      after: "always",
+      command: async ({ exec }) => {
         await exec("true")
         h.log.info("ran")
       },
-      { after: "always" },
-    )
+    })
 
     const [stepRecord] = getFinishedStepRecords(hostSession.hostRecord)
 

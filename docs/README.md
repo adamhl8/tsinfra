@@ -122,7 +122,7 @@ export default host({ name: "sonarr", target: "sonarr.lan" }, async (h) => {
     Bun.file(new URL("../files/sonarr.service", import.meta.url)),
     { sudo: true },
   )
-  await h.run("Reload systemd", "sudo systemctl daemon-reload", { after: [unit] })
+  await h.run("Reload systemd", { after: [unit], command: "sudo systemctl daemon-reload" })
 
   await h.ensure("Start Sonarr", {
     want: "active",

@@ -75,7 +75,7 @@ export default host({ name: "sonarr", target: "sonarr.lan", sudo: true }, async 
   })
 
   const unit = await h.file("/etc/systemd/system/sonarr.service", sonarrUnit, { sudo: true })
-  await h.run("Reload systemd", "sudo systemctl daemon-reload", { after: [unit] })
+  await h.run("Reload systemd", { after: [unit], command: "sudo systemctl daemon-reload" })
 
   await h.ensure("Start Sonarr", {
     want: "active",
@@ -205,7 +205,7 @@ Plain control flow is fine, except for deciding whether a change is needed. That
 ```ts
 // don't: plan can't verify this, and it never counts as drift
 const docker = await h.inspect("command -v docker")
-if (docker.exitCode !== 0) await h.run("Install docker", installDocker, { after: "always" })
+if (docker.exitCode !== 0) await h.run("Install docker", { after: "always", command: installDocker })
 
 // do
 await h.ensure("Install docker", { want: true, check: "command -v docker", fix: installDocker })
@@ -486,7 +486,7 @@ await h.file("/srv/sonarr/config.xml", sonarrConfig, { needs: [data], user: "son
 ### `run`
 
 ```ts
-h.run(name: string, cmd: string | ((tools: ChangeTools) => Promise<void>), options: RunOptions): Promise<ChangeStepResult>
+h.run(name: string, options: RunOptions): Promise<ChangeStepResult>
 ```
 
 Runs a command with no check, for work that something in the run triggers.
@@ -494,22 +494,22 @@ Runs a command with no check, for work that something in the run triggers.
 - `after`: when to run
   - An array of change step results: run when any of them changed, or when an apply that didn't finish left the run to do
   - `"always"`: run on every `apply`
+- `command`: a command, or an async function given `{ exec, inspect }` that runs several commands. It only runs in `apply`.
 - `env`, `secretEnv`: see [Values and secrets](#values-and-secrets)
 
 ```ts
 const unit = await h.file("/etc/systemd/system/sonarr.service", sonarrUnit, { sudo: true })
-await h.run("Reload systemd", "sudo systemctl daemon-reload", { after: [unit] })
+await h.run("Reload systemd", { after: [unit], command: "sudo systemctl daemon-reload" })
 
-await h.run("Prune docker", "docker system prune -f", { after: "always" })
+await h.run("Prune docker", { after: "always", command: "docker system prune -f" })
 
-await h.run(
-  "Update the stack",
-  async ({ exec }) => {
+await h.run("Update the stack", {
+  after: [compose],
+  command: async ({ exec }) => {
     await exec("docker compose pull")
     await exec("docker compose up -d")
   },
-  { after: [compose] },
-)
+})
 ```
 
 - `plan` never runs it, and shows it as `> triggered` when it would run.

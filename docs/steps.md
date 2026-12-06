@@ -39,11 +39,7 @@ interface Host<O extends HostOptions = HostOptions> {
   file(path: string, content: string | Uint8Array | Blob, options?: FileOptions): Promise<ChangeStepResult>
   link(path: string, target: string, options?: LinkOptions): Promise<ChangeStepResult>
   ensure<T extends WantOf<T>>(name: string, options: EnsureOptions<T>): Promise<ChangeStepResult>
-  run(
-    name: string,
-    cmd: string | ((tools: ChangeTools) => Promise<void>),
-    options: RunOptions,
-  ): Promise<ChangeStepResult>
+  run(name: string, options: RunOptions): Promise<ChangeStepResult>
 }
 
 // What the script is given about the host besides its steps, known before it runs. It's frozen.
@@ -110,7 +106,7 @@ type ChangeStepResult<K extends ChangeStepKind = ChangeStepKind> = {
 }
 ```
 
-`changed` is what lets a script react to a step, as in `h.run(..., { after: [unit] })`. In plan mode it means "would change", so the follow-up shows up in the plan as a `>` line exactly when it would run for real.
+`changed` is what lets a script react to a step, as in `h.run("Reload systemd", { after: [unit], command: "sudo systemctl daemon-reload" })`. In plan mode it means "would change", so the follow-up shows up in the plan as a `>` line exactly when it would run for real.
 
 Scripts only see `changed`. They cannot tell a real change from a would-be one, so they cannot branch on the mode and make the plan differ from what `apply` does. The output shows each step's full status: unchanged, changed, would change, waiting, or failed.
 
@@ -134,7 +130,7 @@ The wrong shape for a change is a read, an `if`, and a `run`:
 
 ```ts
 const docker = await h.inspect("command -v docker")
-if (docker.exitCode !== 0) await h.run("Install docker", installDocker, { after: "always" })
+if (docker.exitCode !== 0) await h.run("Install docker", { after: "always", command: installDocker })
 ```
 
 It mostly works. `plan` runs the inspect and shows the run when docker is missing. What it loses is the check after the fix, the drift exit code, and the step's status line in verbose output when docker is already there. Nothing looks broken, which is why the table matters. The same step as an `ensure`:
@@ -178,7 +174,7 @@ Everything that runs on the host takes one command at a time, so you never have 
 Two shapes follow from that:
 
 - **Computing a value** (a step's `check`) takes a command, or a function given `read` and `inspect` that returns the value. The function calls them as many times as it needs. It also runs during `plan`, so it must not change what the script manages.
-- **Changing the host** (a step's `fix`, and `run`) takes a command, or a function given `exec` and `inspect`. The function calls `exec` once per command that changes the host. It only runs in `apply`.
+- **Changing the host** (a step's `fix`, and a run's `command`) takes a command, or a function given `exec` and `inspect`. The function calls `exec` once per command that changes the host. It only runs in `apply`.
 
 **Let commands print.** Don't add `-q`, `--quiet`, or `>/dev/null` just because nothing reads a command's output. tsinfra records every command's output under its step, and the report shows none of it by default, so quieting a command only hides it from `-vvv` and from a failure's error, which is when you'd want it. Keep a quiet flag only where it changes the output a script uses, like `docker compose ps -q` printing only container IDs.
 
@@ -239,7 +235,7 @@ await h.ensure("Install brew packages", {
 })
 ```
 
-`h.run` and an `ensure`'s command strings don't take it, because a command string has no options of its own. An `ensure`'s `check` and `fix` share one options object, so one `input` couldn't say which command it's for. A check or fix function reaches `input` through its tools. A `sudo` in the command passes the input on to the program it runs (see [Transport](./transport.md#input)).
+A run's and an `ensure`'s command strings don't take it, because a command string has no options of its own. An `ensure`'s `check` and `fix` share one options object, so one `input` couldn't say which command it's for. A check or fix function reaches `input` through its tools. A `sudo` in the command passes the input on to the program it runs (see [Transport](./transport.md#input)).
 
 The record never holds the input, because it can be a secret, and it can be large. A read or inspect shows it in its options as `<content>` (see [CLI](./cli.md#output)). A tool call shows its options under its command, with `input` as `<content>`.
 
@@ -1020,7 +1016,7 @@ await h.ensure("Start the exporter", {
 
   ```ts
   const unit = await h.file("/etc/systemd/system/sonarr.service", sonarrUnit, { sudo: true })
-  await h.run("Reload systemd", "sudo systemctl daemon-reload", { after: [unit] })
+  await h.run("Reload systemd", { after: [unit], command: "sudo systemctl daemon-reload" })
   await h.ensure("Start Sonarr", {
     want: "active",
     check: "systemctl is-active sonarr",
@@ -1037,10 +1033,11 @@ await h.ensure("Start the exporter", {
 ```ts
 type RunOptions = EnvOptions & {
   after: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "run">[] | "always" // run when any of these changed, or "always" on every pass
+  command: string | ((tools: ChangeTools) => Promise<void>) // a command, or a function that calls exec once per command
 }
 ```
 
-A step with no check: one command, or a function given `exec` for one action that takes several commands. `env` and `secretEnv` reach the command, or each `exec` in the function. Write `sudo` inside the command where it's needed. The function can log with `h.log`, and the log shows under the run (see [Logs](#logs)).
+A step with no check. Its `command` is one command, or a function given `exec` for one action that takes several commands. `env` and `secretEnv` reach the command, or each `exec` in the function. Write `sudo` inside the command where it's needed. The function can log with `h.log`, and the log shows under the run (see [Logs](#logs)).
 
 A run is for work that something in this run triggers, not the host's state. There are two kinds, and both go in `after`, which is required, so a forgotten trigger is a type error:
 
@@ -1051,8 +1048,8 @@ A run is for work that something in this run triggers, not the host's state. The
 const unit = await h.file("/etc/systemd/system/sonarr.service", sonarrUnit, { sudo: true })
 const timer = await h.file("/etc/systemd/system/sonarr-backup.timer", backupTimer, { sudo: true })
 
-await h.run("Reload systemd", "sudo systemctl daemon-reload", { after: [unit, timer] })
-await h.run("Prune docker", "docker system prune -f", { after: "always" })
+await h.run("Reload systemd", { after: [unit, timer], command: "sudo systemctl daemon-reload" })
+await h.run("Prune docker", { after: "always", command: "docker system prune -f" })
 ```
 
 `after` only takes results from steps that can change the host, so a value from `h.read` cannot be a trigger. A step that only runs on some code paths goes in the same `if` as the run that follows it, so the run never refers to a step that didn't happen.
@@ -1079,22 +1076,21 @@ A condition based on a fact, like the CPU architecture, is an `if` around the `r
 Two actions are usually two runs, each with its own name in the output. The function form is for one action that takes several commands under one trigger:
 
 ```ts
-await h.run(
-  "Update the stack",
-  async ({ exec }) => {
+await h.run("Update the stack", {
+  after: [compose],
+  command: async ({ exec }) => {
     await exec("docker compose pull")
     await exec("docker compose up -d")
   },
-  { after: [compose] },
-)
+})
 ```
 
 A function that takes `h` shares steps between hosts:
 
 ```ts
 const updateComposeStack = async (h: Host, after: ChangeStepResult[]) => {
-  await h.run("Pull images", "docker compose pull", { after })
-  await h.run("Start the stack", "docker compose up -d", { after })
+  await h.run("Pull images", { after, command: "docker compose pull" })
+  await h.run("Start the stack", { after, command: "docker compose up -d" })
 }
 
 await updateComposeStack(h, [compose])
@@ -1105,13 +1101,12 @@ The same works for steps with a check, as in `aptPackage(h, "caddy")`. Functions
 Anything that can be checked should be an `ensure`, not a `run`. `after` keeps a check out of the trigger, but one can still hide in a run function:
 
 ```ts
-await h.run(
-  "Set up sonarr",
-  async ({ exec }) => {
+await h.run("Set up sonarr", {
+  after: "always",
+  command: async ({ exec }) => {
     if ((await exec("id -u sonarr || true")) === "") await exec("sudo useradd --system sonarr")
   },
-  { after: "always" },
-)
+})
 ```
 
 It works, but it never counts as drift, and `plan` shows it whether or not anything would change. Nothing can stop it, because a function can run any code.

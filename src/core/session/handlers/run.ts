@@ -7,6 +7,7 @@ import type { EnvOptions } from "#core/session/handlers/options/command.ts"
 import type { HandlerOptions } from "#core/session/handlers/options/step.ts"
 import type { ChangeHandlerReturn, ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { changeStepResultSchema, withChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
+import type { Change } from "#core/session/handlers/shared/change.ts"
 import { changeSchema, runChange } from "#core/session/handlers/shared/change.ts"
 import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
 import type { StepStatusOf } from "#core/session/step.ts"
@@ -26,11 +27,14 @@ export interface RunOptions extends EnvOptions {
    * for upkeep with no trigger. In `plan` a run never runs, and reports changed when it would, so the plan shows it.
    */
   after: RunTrigger
+  /** A command, or a function that runs several commands by calling `exec`. It only runs in `apply`. */
+  command: Change
 }
 
 // Validate the options at runtime too, because a script can get past the types, like with `as` or `@ts-ignore`.
 const runOptionsSchema = type.declare<HandlerOptions<RunOptions>>().type({
   after: runTriggerSchema,
+  command: changeSchema,
 })
 
 /** The statuses a run's trigger gives it, before `withChangeStepResult` can make an `unchanged` one `resume`. */
@@ -67,17 +71,15 @@ const evaluateTrigger = (ctx: HandlerContext<"run">, options: RunOptions): Trigg
 
 export const handleRun = async (
   ctx: HandlerContext<"run">,
-  change: unknown,
   options: unknown,
 ): Promise<Result<ChangeHandlerReturn<"run">>> => {
   const { name: stepName, kind } = ctx.step
   const { mode, savedStateManager } = ctx.session
 
-  const validChange = validateInput(change, changeSchema, { inputLabel: "command", givenTo: kind })
-  if (isErr(validChange)) return validChange
-
   const validOptions = validateInput(options, runOptionsSchema, { inputLabel: "options", givenTo: kind })
   if (isErr(validOptions)) return validOptions
+
+  const { after, command } = validOptions
 
   const triggerStatus = evaluateTrigger(ctx, validOptions)
   if (triggerStatus === "unchanged") return withChangeStepResult(ctx, triggerStatus)
@@ -87,12 +89,11 @@ export const handleRun = async (
   const openChangeResult = await savedStateManager.openChange(stepName)
   if (isErr(openChangeResult)) return openChangeResult
 
-  const changeResult = await runChange(ctx, validChange)
+  const changeResult = await runChange(ctx, command)
   if (isErr(changeResult)) return err("failed to run the step", changeResult)
 
   // Record the run on the open changes it followed, so a later apply knows it already ran after them.
   // Fail the step when that fails, because the run then triggers again next time, which is safe.
-  const { after } = validOptions
   if (after !== "always") {
     const followedStepNames = after.map(({ name }) => name)
     const followUpRecord = await savedStateManager.recordFollowUp(stepName, followedStepNames)

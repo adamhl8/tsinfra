@@ -231,7 +231,7 @@ describe("h.dir with other steps", () => {
   it("should trigger a run that follows it when it makes the directory", async () => {
     const hostSession = await createSession("apply")
     const madeDir = await hostSession.host.dir(await createNestedPath())
-    await hostSession.host.run("Restart", "true", { after: [madeDir] })
+    await hostSession.host.run("Restart", { after: [madeDir], command: "true" })
 
     expect(getFinishedStepRecords(hostSession.hostRecord)[1]).toMatchObject({ name: "Restart", status: "ran" })
   })

@@ -37,7 +37,6 @@ import type { WantOf } from "#core/session/handlers/ensure/want.ts"
 import type { ReadOptions } from "#core/session/handlers/read.ts"
 import type { RunOptions } from "#core/session/handlers/run.ts"
 import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
-import type { Change } from "#core/session/handlers/shared/change.ts"
 import type { Transport } from "#core/transport.ts"
 import { LOCAL_TARGET } from "#core/transport.ts"
 import type { Mode } from "#mode.ts"
@@ -278,7 +277,7 @@ export const loadHostThatStopsBeforeRun = (options: StopsBeforeRunOptions) => {
     host({ name: "a", target, ...hostOptions }, async (h) => {
       const changeResult = await change(h)
       if (isFirstApply) throwBoom()
-      await h.run("Restart", runCommand, { after: [changeResult] })
+      await h.run("Restart", { after: [changeResult], command: runCommand })
     }),
   )
 
@@ -323,8 +322,8 @@ export const linkOrMessage = async (h: Host, ...linkArgs: Parameters<Host["link"
 }
 
 /** Runs `h.run` and returns its result, or the thrown error's message chain. */
-export const runOrMessage = async (h: Host, cmd: Change, options: RunOptions) => {
-  const result = await attempt(async () => h.run("Make marker", cmd, options))
+export const runOrMessage = async (h: Host, options: RunOptions) => {
+  const result = await attempt(async () => h.run("Make marker", options))
   return isErr(result) ? messageChain(result) : result
 }
 

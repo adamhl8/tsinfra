@@ -49,7 +49,7 @@ In a container, `apply`, then `plan` expecting exit 0.
 
 ## Checking a whole config with `run`
 
-A fragment that only makes sense with the rest of a config is checked after it's in place, like `h.run("Reload nginx", "nginx -t && systemctl reload nginx", { after: [site] })`. A `run` with `after: "always"` that runs `sshd -t` checks the live config on every `apply`, which catches a config that a new version of the tool no longer accepts. `validate` is for a file that must never be broken, even for a moment.
+A fragment that only makes sense with the rest of a config is checked after it's in place, like `h.run("Reload nginx", { after: [site], command: "nginx -t && systemctl reload nginx" })`. A `run` with `after: "always"` that runs `sshd -t` checks the live config on every `apply`, which catches a config that a new version of the tool no longer accepts. `validate` is for a file that must never be broken, even for a moment.
 
 ## Removing a path with `ensure`
 
@@ -287,7 +287,7 @@ const askpass =
         secretEnv: { HOMEBREW_SUDO_PASSWORD: sudoPassword },
       }
 
-await h.run("Upgrade casks", "brew upgrade --cask", { after: "always", ...askpass })
+await h.run("Upgrade casks", { after: "always", command: "brew upgrade --cask", ...askpass })
 ```
 
 - **The helper holds no secret.** It only prints the variable, which `secretEnv` sets for that one step.
