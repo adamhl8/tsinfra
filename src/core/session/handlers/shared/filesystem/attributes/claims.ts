@@ -34,7 +34,7 @@ const toPathAttributeClaims = (ctx: HandlerContext, options: FileAttributeOption
  * different attributes of one path.
  */
 export const claimPathAttributes = (ctx: HandlerContext, path: string, options: FileAttributeOptions): Result => {
-  const { pathAttributeClaims } = ctx.session.stepHistory
+  const { pathAttributeClaims } = ctx.host.stepHistory
 
   const earlierClaims = pathAttributeClaims.get(path) ?? []
   const claims = toPathAttributeClaims(ctx, options)

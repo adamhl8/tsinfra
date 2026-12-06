@@ -35,8 +35,8 @@ export const handleDir = async (
   path: unknown,
   options: unknown = {},
 ): Promise<Result<ChangeHandlerReturn<"dir">>> => {
+  const { home } = ctx.host.facts
   const { kind, shell } = ctx.step
-  const { home } = ctx.session.facts
 
   const absolutePath = validateHostPath(path, home, { inputLabel: "path", givenTo: kind })
   if (isErr(absolutePath)) return absolutePath

@@ -2,7 +2,7 @@ import type { HostOptions } from "#core/hosts/host.ts"
 import type { HostFacts } from "#core/hosts/prepare/host-details/facts.ts"
 import type { HostMeta } from "#core/hosts/prepare/host-meta.ts"
 import { createCallStep } from "#core/session/call-step.ts"
-import type { SessionSetup } from "#core/session/context.ts"
+import type { CliContext, HostSetup } from "#core/session/context.ts"
 import type { DirOptions } from "#core/session/handlers/dir.ts"
 import { handleDir } from "#core/session/handlers/dir.ts"
 import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
@@ -25,7 +25,6 @@ import type { InspectResult } from "#core/session/handlers/tools.ts"
 import { createLog } from "#core/session/log.ts"
 import { createScriptBoundary } from "#core/session/script-boundary.ts"
 import type { StepKind } from "#core/session/step.ts"
-import type { Mode } from "#mode.ts"
 
 // Extend `Record<StepKind, unknown>` so a step kind with no method fails to compile.
 /**
@@ -109,11 +108,11 @@ export interface Host<O extends HostOptions = HostOptions> extends Record<StepKi
  * `sessionRecorder`, where the script can't see it. Every method goes through the script boundary, which is the only
  * code that throws.
  */
-export const createHostSession = (sessionSetup: SessionSetup, mode: Mode): Host => {
-  const { meta, facts, sessionRecorder } = sessionSetup
+export const createHost = (cliContext: CliContext, hostSetup: HostSetup): Host => {
+  const { meta, facts, sessionRecorder } = hostSetup
   const scriptBoundary = createScriptBoundary(sessionRecorder)
   const log = createLog(sessionRecorder, scriptBoundary)
-  const callStep = createCallStep(sessionSetup, mode, scriptBoundary)
+  const callStep = createCallStep(cliContext, hostSetup, scriptBoundary)
 
   const host: Host = {
     meta,

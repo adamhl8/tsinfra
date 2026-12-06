@@ -59,8 +59,9 @@ export const converge = async <HostDetails, V extends ComparisonValues>(
   ctx: HandlerContext<ConvergeStepKind>,
   spec: ConvergeSpec<HostDetails, V>,
 ): Promise<Result<ConvergeStepStatus>> => {
+  const { mode } = ctx.cli
+  const { savedStateManager, stepHistory } = ctx.host
   const { name: stepName, recorder } = ctx.step
-  const { mode, savedStateManager, stepHistory } = ctx.session
   const { changedNames } = stepHistory
   const { startCheck, startFix, recordComparison, recordWaitingOn } = recorder
   const { needs, getHostDetails, compare, fix, verify } = spec

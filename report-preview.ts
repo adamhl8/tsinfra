@@ -516,7 +516,7 @@ const previewPass = async (pass: PreviewPass, verbosity: Verbosity) => {
     const printedHostBlocks: PrintedHostBlock[] = []
     for (const hostEntry of hostEntries) {
       // oxlint-disable-next-line no-await-in-loop - hosts run one at a time, the same as the CLI
-      printedHostBlocks.push(printHostBlock(await runHost(hostEntry, mode), mode, verbosity))
+      printedHostBlocks.push(printHostBlock(await runHost({ mode }, hostEntry), mode, verbosity))
     }
     if (pass === "apply") {
       printedHostBlocks.push(

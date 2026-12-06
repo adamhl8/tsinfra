@@ -55,8 +55,8 @@ export const handleLink = async (
   target: unknown,
   options: unknown = {},
 ): Promise<Result<ChangeHandlerReturn<"link">>> => {
+  const { home } = ctx.host.facts
   const { kind, shell } = ctx.step
-  const { home } = ctx.session.facts
   const { recordOptions } = ctx.step.recorder
 
   const absolutePath = validateHostPath(path, home, { inputLabel: "path", givenTo: kind })

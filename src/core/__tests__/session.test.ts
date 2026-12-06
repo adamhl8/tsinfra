@@ -45,7 +45,7 @@ const toPlainRecords = (hostRecord: HostRecord) =>
     commands: getStepCommands(stepRecord).map(({ cmd }) => cmd),
   }))
 
-describe("createHostSession", () => {
+describe("createHost", () => {
   it("should throw the first failure again without running anything once the host has failed", async () => {
     const file = path.join(await makeTempDir(), "ran")
     const hostSession = await createSession()

@@ -10,8 +10,8 @@ import type { Result } from "ts-explicit-errors"
 import { isErr, messageChain } from "ts-explicit-errors"
 
 import {
-  buildLocalSessionSetup,
-  buildSessionSetupOn,
+  buildLocalHostSetup,
+  buildHostSetupOn,
   createSession,
   createSessionOn,
   fileOrMessage,
@@ -21,12 +21,12 @@ import {
 import { SSHD_TARGET, startSshd, stopSshd } from "#core/__tests__/sshd.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import type { Host } from "#core/session.ts"
-import type { SessionSetup } from "#core/session/context.ts"
+import type { HostSetup } from "#core/session/context.ts"
 import { closeConnections } from "#core/transport.ts"
 
 // `setup.sh` gives this user this password.
 const PASSWORD = "it's tsinfra"
-// Find the helper in the real home, because preparation writes it before the test preload swaps the session's `home`.
+// Find the helper in the real home, because preparation writes it before the test preload swaps the host's `home`.
 const ASKPASS_HELPER_PATH = path.join(os.homedir(), ".tsinfra", "askpass.sh")
 
 // Print the password from a variable the step sets, like the helper in the recipe for a program that runs sudo itself.
@@ -47,8 +47,7 @@ const writeAppAskpassHelper = async (h: Host, env: Record<string, string> = {}) 
 }
 
 /** Returns why preparing a host failed as its message chain, or `prepared`. */
-const toPreparationMessage = (sessionSetup: Result<SessionSetup>) =>
-  isErr(sessionSetup) ? messageChain(sessionSetup) : "prepared"
+const toPreparationMessage = (hostSetup: Result<HostSetup>) => (isErr(hostSetup) ? messageChain(hostSetup) : "prepared")
 
 describe("a user whose sudo needs a password", () => {
   it("should write a root-only file with the password from host(), and keep it off the record", async () => {
@@ -87,13 +86,13 @@ describe("a user whose sudo needs a password", () => {
   })
 
   it("should fail in preparation with only its own message for a wrong password from host()", async () => {
-    expect(toPreparationMessage(await buildLocalSessionSetup({ sudo: { password: "wrong" } }))).toBe(
+    expect(toPreparationMessage(await buildLocalHostSetup({ sudo: { password: "wrong" } }))).toBe(
       "incorrect sudo password",
     )
   })
 
   it("should fail in preparation with sudo: true and no password", async () => {
-    expect(toPreparationMessage(await buildLocalSessionSetup({ sudo: true }))).toBe(
+    expect(toPreparationMessage(await buildLocalHostSetup({ sudo: true }))).toBe(
       "needs a sudo password: set up passwordless sudo, or pass sudo: { password } to host() -> exited with code 1: sudo: a password is required",
     )
   })
@@ -139,7 +138,7 @@ describe("a user whose sudo needs a password, over ssh", () => {
   })
 
   it("should fail in preparation with only its own message for a wrong password from host()", async () => {
-    expect(toPreparationMessage(await buildSessionSetupOn(SSHD_TARGET, { sudo: { password: "wrong" } }))).toBe(
+    expect(toPreparationMessage(await buildHostSetupOn(SSHD_TARGET, { sudo: { password: "wrong" } }))).toBe(
       "incorrect sudo password",
     )
   })

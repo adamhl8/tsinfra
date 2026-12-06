@@ -6,7 +6,7 @@ import path from "node:path"
 import { createSession, loadHostDefinition, prepareAndRunHost, readOrMessage } from "#core/__tests__/session.ts"
 import { host } from "#core/hosts/host.ts"
 
-// Find the helper in the real home, because preparation writes it before the test preload swaps the session's `home`.
+// Find the helper in the real home, because preparation writes it before the test preload swaps the host's `home`.
 const ASKPASS_HELPER_PATH = path.join(os.homedir(), ".tsinfra", "askpass.sh")
 
 describe("a user with passwordless sudo", () => {

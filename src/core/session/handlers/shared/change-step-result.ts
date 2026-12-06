@@ -45,8 +45,8 @@ export const withChangeStepResult = <K extends ChangeStepKind>(
   ctx: HandlerContext<K>,
   handlerStatus: Result<StepStatusOf<K>>,
 ): Result<ChangeHandlerReturn<K>> => {
+  const { savedStateManager, stepHistory } = ctx.host
   const { name: stepName, kind } = ctx.step
-  const { savedStateManager, stepHistory } = ctx.session
   const { changedNames, ranAlwaysNames } = stepHistory
   if (isErr(handlerStatus)) return handlerStatus
 

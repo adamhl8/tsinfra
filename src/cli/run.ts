@@ -8,6 +8,7 @@ import { discoverHostScripts } from "#core/hosts/discover.ts"
 import { loadHosts, selectHosts } from "#core/hosts/load.ts"
 import { finishHosts, initializeHosts } from "#core/hosts/prepare.ts"
 import { runHost } from "#core/hosts/run.ts"
+import type { CliContext } from "#core/session/context.ts"
 import { closeConnections } from "#core/transport.ts"
 import { renderHostBlock } from "#report.ts"
 import { toShownHostBlock } from "#report/filter.ts"
@@ -33,6 +34,7 @@ export const runTsinfra = async (commandLine: CommandLine): Promise<Result<numbe
 
   const hostEntries = await finishHosts(hostInitializations)
 
+  const cliContext: CliContext = { mode: commandLine.mode }
   const reportOptions = { verbosity: commandLine.verbosity }
   const hostBlocks: HostBlock[] = []
   const shownHostBlocks: HostBlock[] = []
@@ -40,7 +42,7 @@ export const runTsinfra = async (commandLine: CommandLine): Promise<Result<numbe
   for (const hostEntry of hostEntries) {
     const stopHostProgress = showHostProgress(hostEntry.hostRecord, commandLine.mode)
     // oxlint-disable-next-line no-await-in-loop - hosts run one at a time until there's a parallel option
-    const hostRecord = await runHost(hostEntry, commandLine.mode)
+    const hostRecord = await runHost(cliContext, hostEntry)
     stopHostProgress()
 
     const hostBlock = toHostBlock(hostRecord, commandLine.mode)

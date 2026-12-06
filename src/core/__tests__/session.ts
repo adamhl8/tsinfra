@@ -30,8 +30,8 @@ import { getStepCommands } from "#core/recorder/records/step.ts"
 import { createSessionRecorder } from "#core/recorder/session-recorder.ts"
 import { savedStateFileSchema } from "#core/saved-state/schema.ts"
 import type { Host } from "#core/session.ts"
-import { createHostSession } from "#core/session.ts"
-import type { SessionSetup } from "#core/session/context.ts"
+import { createHost } from "#core/session.ts"
+import type { HostSetup } from "#core/session/context.ts"
 import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
 import type { WantOf } from "#core/session/handlers/ensure/want.ts"
 import type { ReadOptions } from "#core/session/handlers/read.ts"
@@ -120,19 +120,18 @@ export const getPreparationFailure = (hostRecord: HostRecord): Error => {
   return failure.error
 }
 
-/** Prepares one host the way a run does, and returns its context, or why it couldn't be prepared. */
-const prepareSessionSetup = async (loadedHost: LoadedHost): Promise<Result<SessionSetup>> => {
+/** Prepares one host the way a run does, and returns its setup, or why it couldn't be prepared. */
+const prepareHostSetup = async (loadedHost: LoadedHost): Promise<Result<HostSetup>> => {
   const hostEntry = await prepareHostEntry(loadedHost)
-  return hostEntry.preparation === "prepared" ? hostEntry.sessionSetup : getPreparationFailure(hostEntry.hostRecord)
+  return hostEntry.preparation === "prepared" ? hostEntry.hostSetup : getPreparationFailure(hostEntry.hostRecord)
 }
 
-/** Prepares a host 'a' on `target`, and returns its context, or why it couldn't be prepared. */
-export const buildSessionSetupOn = async (target: string, hostOptions?: TestHostOptions) =>
-  prepareSessionSetup(loadTestHost(target, hostOptions))
+/** Prepares a host 'a' on `target`, and returns its setup, or why it couldn't be prepared. */
+export const buildHostSetupOn = async (target: string, hostOptions?: TestHostOptions) =>
+  prepareHostSetup(loadTestHost(target, hostOptions))
 
 /** Prepares a host 'a' on `@local`. */
-export const buildLocalSessionSetup = async (hostOptions?: TestHostOptions) =>
-  buildSessionSetupOn(LOCAL_TARGET, hostOptions)
+export const buildLocalHostSetup = async (hostOptions?: TestHostOptions) => buildHostSetupOn(LOCAL_TARGET, hostOptions)
 
 /** A test's view of a prepared host: the `Host` its function would get, and the record its session fills in. */
 interface TestSession {
@@ -158,14 +157,14 @@ const preparePreparedHostEntry = async (loadedHost: LoadedHost) => {
   const hostEntry = await prepareHostEntry(loadedHost)
   if (hostEntry.preparation === "failed") throw getPreparationFailure(hostEntry.hostRecord)
 
-  const { hostRecord, sessionSetup } = hostEntry
-  return { hostRecord, sessionSetup }
+  const { hostRecord, hostSetup } = hostEntry
+  return { hostRecord, hostSetup }
 }
 
 /** Prepares `loadedHost` the way a run does, and creates its session. */
 export const prepareSession = async (loadedHost: LoadedHost, mode: Mode): Promise<TestSession> => {
-  const { sessionSetup, hostRecord } = await preparePreparedHostEntry(loadedHost)
-  return { host: createHostSession(sessionSetup, mode), hostRecord, home: sessionSetup.facts.home }
+  const { hostSetup, hostRecord } = await preparePreparedHostEntry(loadedHost)
+  return { host: createHost({ mode }, hostSetup), hostRecord, home: hostSetup.facts.home }
 }
 
 /** Creates a session for a host 'a' on `target`. */
@@ -181,9 +180,9 @@ export const createSession = async (mode: Mode = "apply", hostOptions?: TestHost
  * host this machine isn't, like a Linux one.
  */
 export const createSessionWithFacts = async (mode: Mode, facts: Partial<HostFacts>): Promise<TestSession> => {
-  const { sessionSetup, hostRecord } = await preparePreparedHostEntry(loadTestHost())
-  const hostFacts = Object.freeze({ ...sessionSetup.facts, ...facts })
-  return { host: createHostSession({ ...sessionSetup, facts: hostFacts }, mode), hostRecord, home: hostFacts.home }
+  const { hostSetup, hostRecord } = await preparePreparedHostEntry(loadTestHost())
+  const hostFacts = Object.freeze({ ...hostSetup.facts, ...facts })
+  return { host: createHost({ mode }, { ...hostSetup, facts: hostFacts }), hostRecord, home: hostFacts.home }
 }
 
 /** Writes a shell script named `name` into `binDir`, to stand in for a command on `PATH`. */
@@ -195,7 +194,7 @@ export const writeFakeTool = async (binDir: string, name: string, body: string) 
 
 /**
  * Creates a session for a host 'a' on `@local` where each command goes through `wrapTransport` first. Prepares the host
- * the way a run does, then builds its details again for the final transport, because the context holds none. Gives the
+ * the way a run does, then builds its details again for the final transport, because the setup holds none. Gives the
  * session a second session recorder on the same record, over the wrapped transport.
  */
 export const createWrappedSession = async (
@@ -203,7 +202,7 @@ export const createWrappedSession = async (
   wrapTransport: (transport: Transport) => Transport,
 ): Promise<TestSession> => {
   const loadedHost = loadTestHost()
-  const { sessionSetup, hostRecord } = await preparePreparedHostEntry(loadedHost)
+  const { hostSetup, hostRecord } = await preparePreparedHostEntry(loadedHost)
 
   // Record this second preparation on a recorder of its own, because the session's record already has the first.
   const { name, target, options } = loadedHost
@@ -216,12 +215,12 @@ export const createWrappedSession = async (
     hostRecord,
     options,
     wrapTransport(hostDetails.transport),
-    sessionSetup.meta,
+    hostSetup.meta,
   )
   return {
-    host: createHostSession({ ...sessionSetup, sessionRecorder }, mode),
+    host: createHost({ mode }, { ...hostSetup, sessionRecorder }),
     hostRecord,
-    home: sessionSetup.facts.home,
+    home: hostSetup.facts.home,
   }
 }
 
@@ -253,8 +252,8 @@ export const createFakeSudoSession = async (mode: Mode) => {
 
 /** Prepares `loadedHost` once, and returns the home its saved state goes under, which later preparations reuse. */
 export const getPreparedHome = async (loadedHost: LoadedHost) => {
-  const { sessionSetup } = await preparePreparedHostEntry(loadedHost)
-  return sessionSetup.facts.home
+  const { hostSetup } = await preparePreparedHostEntry(loadedHost)
+  return hostSetup.facts.home
 }
 
 /** What a test passes to `loadHostThatStopsBeforeRun`. */
@@ -289,7 +288,7 @@ export const loadHostThatStopsBeforeRun = (options: StopsBeforeRunOptions) => {
 
 /** Prepares one host and runs it, for a test that only cares about its report. */
 export const prepareAndRunHost = async (loadedHost: LoadedHost, mode: Mode) =>
-  runHost(await prepareHostEntry(loadedHost), mode)
+  runHost({ mode }, await prepareHostEntry(loadedHost))
 
 /** Reads `cmd` and returns its output, or the thrown error's message chain. */
 export const readOrMessage = async (h: Host, cmd: string, options?: ReadOptions) => {

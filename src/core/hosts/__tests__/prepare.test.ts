@@ -99,26 +99,26 @@ describe("initializeHosts and finishHosts", () => {
 
 describe("initializeHosts and finishHosts with saved state", () => {
   it("should read no saved state for a host with none, and keep the read off preparation's record", async () => {
-    const { sessionSetup, hostRecord } = await preparePreparedHost(createLocalHost())
+    const { hostSetup, hostRecord } = await preparePreparedHost(createLocalHost())
 
-    expect(sessionSetup.savedStateManager.isOpen("Caddyfile")).toBe(false)
+    expect(hostSetup.savedStateManager.isOpen("Caddyfile")).toBe(false)
     expect(hostRecord.preparationCommands.some(({ cmd }) => cmd.includes(".tsinfra/state"))).toBe(false)
   })
 
   it("should read the saved state an earlier preparation of the host left", async () => {
     const loadedHost = createLocalHost()
-    const { sessionSetup: firstContext } = await preparePreparedHost(loadedHost)
-    await firstContext.savedStateManager.openChange("Caddyfile")
+    const { hostSetup: firstSetup } = await preparePreparedHost(loadedHost)
+    await firstSetup.savedStateManager.openChange("Caddyfile")
 
-    const { sessionSetup: secondContext } = await preparePreparedHost(loadedHost)
+    const { hostSetup: secondSetup } = await preparePreparedHost(loadedHost)
 
-    expect(secondContext.savedStateManager.isOpen("Caddyfile")).toBe(true)
+    expect(secondSetup.savedStateManager.isOpen("Caddyfile")).toBe(true)
   })
 
   it("should fail preparation, naming the file, when the saved state isn't saved state tsinfra wrote", async () => {
     const loadedHost = createLocalHost()
-    const { sessionSetup } = await preparePreparedHost(loadedHost)
-    const savedStatePath = toSavedStatePath(sessionSetup.facts.home, "a")
+    const { hostSetup } = await preparePreparedHost(loadedHost)
+    const savedStatePath = toSavedStatePath(hostSetup.facts.home, "a")
     await bun.write(savedStatePath, "{")
 
     const { hostRecord } = await prepareOne(loadedHost)

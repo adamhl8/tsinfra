@@ -46,8 +46,8 @@ type TriggerStatus = Exclude<StepStatusOf<"run">, "resume">
  * in `after` has an open change missing this run, and `unchanged` otherwise.
  */
 const evaluateTrigger = (ctx: HandlerContext<"run">, options: RunOptions): TriggerStatus => {
+  const { savedStateManager, stepHistory } = ctx.host
   const { name: stepName } = ctx.step
-  const { savedStateManager, stepHistory } = ctx.session
   const { changedNames, ranAlwaysNames } = stepHistory
   const { after } = options
   if (after === "always") return "ranAlways"
@@ -73,8 +73,9 @@ export const handleRun = async (
   ctx: HandlerContext<"run">,
   options: unknown,
 ): Promise<Result<ChangeHandlerReturn<"run">>> => {
+  const { mode } = ctx.cli
+  const { savedStateManager } = ctx.host
   const { name: stepName, kind } = ctx.step
-  const { mode, savedStateManager } = ctx.session
 
   const validOptions = validateInput(options, runOptionsSchema, { inputLabel: "options", givenTo: kind })
   if (isErr(validOptions)) return validOptions

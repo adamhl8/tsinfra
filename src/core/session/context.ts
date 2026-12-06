@@ -9,12 +9,48 @@ import type { Shell } from "#core/transport/shell.ts"
 import type { Mode } from "#mode.ts"
 
 /**
- * What a step's handler is given: what's built for the step, and what every step of the session shares. `K` keeps a
- * step's kind in its type, so a script can't give a run's result to `needs`.
+ * What a step's handler is given, from the widest scope to the narrowest: what every host of the run shares, what every
+ * step on the host shares, and what's built for the step. `K` keeps a step's kind in its type, so a script can't give a
+ * run's result to `needs`.
  */
 export interface HandlerContext<K extends StepKind = StepKind> {
+  cli: CliContext
+  host: HostContext
   step: StepContext<K>
-  session: SessionContext
+}
+
+/** What the command line gives every host of a run. */
+export interface CliContext {
+  /** Whether the run only reads the host, or changes it too. */
+  mode: Mode
+}
+
+/** What every step on a host shares, built once for its session. */
+export interface HostContext {
+  /** What preparation read from the host, like the SSH user's home directory. */
+  facts: HostFacts
+  /**
+   * The host's saved state, which says whether a step's change is still open, and which a follow-up opens its own
+   * change in and records itself on.
+   */
+  savedStateManager: SavedStateManager
+  stepHistory: StepHistory
+}
+
+/** What's been noted about the host's steps so far, which a later step checks. */
+interface StepHistory {
+  /**
+   * The names of the change steps that changed in this pass. A result's `changed` is the script's value instead, which
+   * a change still open from an earlier apply also makes true.
+   */
+  changedNames: Set<string>
+  /** The names of the runs in `changedNames` that run on every pass, so a run that follows only them does too. */
+  ranAlwaysNames: Set<string>
+  /**
+   * The claims steps made on each path's attributes, by its resolved path, so two steps can't set one differently. A
+   * file's and a directory's are under their own path, and a link's `targetAttributes` are under its target.
+   */
+  pathAttributeClaims: Map<string, PathAttributeClaim[]>
 }
 
 /** What's built for each step, from its name, its kind, and its options. */
@@ -35,37 +71,8 @@ interface StepTools {
   changeTools: ChangeTools
 }
 
-/** What every step of a host's session shares, built once for the session. */
-export interface SessionContext {
-  mode: Mode
-  /** What preparation read from the host, like the SSH user's home directory. */
-  facts: HostFacts
-  /**
-   * The host's saved state, which says whether a step's change is still open, and which a follow-up opens its own
-   * change in and records itself on.
-   */
-  savedStateManager: SavedStateManager
-  stepHistory: StepHistory
-}
-
-/** What the session has noted about its steps so far, which a later step checks. */
-interface StepHistory {
-  /**
-   * The names of the change steps that changed in this pass. A result's `changed` is the script's value instead, which
-   * a change still open from an earlier apply also makes true.
-   */
-  changedNames: Set<string>
-  /** The names of the runs in `changedNames` that run on every pass, so a run that follows only them does too. */
-  ranAlwaysNames: Set<string>
-  /**
-   * The claims steps made on each path's attributes, by its resolved path, so two steps can't set one differently. A
-   * file's and a directory's are under their own path, and a link's `targetAttributes` are under its target.
-   */
-  pathAttributeClaims: Map<string, PathAttributeClaim[]>
-}
-
-/** What preparation gives a host's session, set up before any script runs. */
-export interface SessionSetup {
+/** What preparation sets up for a host's session, before its script runs. */
+export interface HostSetup {
   meta: HostMeta
   facts: HostFacts
   /** The host's saved state, read when it was prepared. */

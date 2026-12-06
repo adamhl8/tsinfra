@@ -2,7 +2,7 @@ import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
 
 import { createStepNameClaims } from "#core/session/call-step/step-names.ts"
-import type { HandlerContext, SessionContext, SessionSetup } from "#core/session/context.ts"
+import type { CliContext, HandlerContext, HostContext, HostSetup } from "#core/session/context.ts"
 import type { StepShellOptions } from "#core/session/handlers/options/step.ts"
 import { stepShellOptionsSchema } from "#core/session/handlers/options/step.ts"
 import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
@@ -11,7 +11,6 @@ import { execCommand, inspectCommand } from "#core/session/handlers/tools.ts"
 import type { CallOrFail, ScriptBoundary } from "#core/session/script-boundary.ts"
 import type { HandlerReturn, StepKind } from "#core/session/step.ts"
 import { getNamedBy, nonEmptyStringSchema } from "#core/session/step.ts"
-import type { Mode } from "#mode.ts"
 
 /** Returns the tools a step's functions are given, running each call's command on its own shell from `getToolShell`. */
 const createTools = (callOrFail: CallOrFail, getToolShell: GetToolShell) => {
@@ -26,19 +25,18 @@ const createTools = (callOrFail: CallOrFail, getToolShell: GetToolShell) => {
   return { readTools, changeTools }
 }
 
-/** Returns the function that runs each of one host's steps, with what the steps of its session share. */
-export const createCallStep = (sessionSetup: SessionSetup, mode: Mode, scriptBoundary: ScriptBoundary) => {
-  const { facts, savedStateManager, sessionRecorder } = sessionSetup
+/** Returns the function that runs each of one host's steps, with what its steps share. */
+export const createCallStep = (cliContext: CliContext, hostSetup: HostSetup, scriptBoundary: ScriptBoundary) => {
+  const { facts, savedStateManager, sessionRecorder } = hostSetup
   const { home } = facts
   const { getStepShells, startStep, failStep } = sessionRecorder
   const { callOrFail } = scriptBoundary
 
   const claimStepName = createStepNameClaims(home)
 
-  // Share `stepHistory` across the session's steps, because a step checks whether the steps it follows or needs changed.
+  // Share `stepHistory` across the host's steps, because a step checks whether the steps it follows or needs changed.
   // A run also checks whether the steps it follows run on every pass, and a path step checks what earlier ones set.
-  const session: SessionContext = {
-    mode,
+  const hostContext: HostContext = {
     facts,
     savedStateManager,
     stepHistory: { changedNames: new Set(), ranAlwaysNames: new Set(), pathAttributeClaims: new Map() },
@@ -83,8 +81,9 @@ export const createCallStep = (sessionSetup: SessionSetup, mode: Mode, scriptBou
       const { stepShell, getToolShell } = getStepShells(validOptions, stepRecorder)
       const tools = createTools(callOrFail, getToolShell)
       const ctx: HandlerContext<K> = {
+        cli: cliContext,
+        host: hostContext,
         step: { name: validName, kind, shell: stepShell, tools, recorder: stepRecorder },
-        session,
       }
 
       const handlerReturn = await handler(ctx)

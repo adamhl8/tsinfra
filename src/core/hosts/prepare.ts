@@ -14,18 +14,18 @@ import { createHostRecord } from "#core/recorder/records/host.ts"
 import { createSessionRecorder } from "#core/recorder/session-recorder.ts"
 import type { SavedStateManager } from "#core/saved-state.ts"
 import { createSavedStateManager } from "#core/saved-state.ts"
-import type { SessionSetup } from "#core/session/context.ts"
+import type { HostSetup } from "#core/session/context.ts"
 import { createShell } from "#core/transport/shell.ts"
 
 /** A host after preparation: ready to run its function, or failed, with the record that says why. */
 export type HostEntry = PreparedHostEntry | FailedHostEntry
 
-/** A host that's ready to run: its function, its record, and the context its session is built from. */
+/** A host that's ready to run: its function, its record, and its setup. */
 interface PreparedHostEntry {
   preparation: "prepared"
   hostFn: HostFunction
   hostRecord: HostRecord
-  sessionSetup: SessionSetup
+  hostSetup: HostSetup
 }
 
 /** A host whose preparation failed, so its function never runs. Its record holds why. */
@@ -37,7 +37,7 @@ interface FailedHostEntry {
 /** How the part of preparation that runs for every host at once, before any password prompt, went for a host. */
 type HostInitialization = InitializedHost | FailedInitialization
 
-/** A host that's initialized, so it only needs its password prompt, if any, and its session context. */
+/** A host that's initialized, so it only needs its password prompt, if any, and its setup. */
 interface InitializedHost {
   initialization: "initialized"
   loadedHost: LoadedHost
@@ -77,8 +77,7 @@ const initializeHost = async (loadedHost: LoadedHost): Promise<HostInitializatio
 
 /**
  * Finishes preparing an initialized host: prompts for its sudo password when it has no transport yet, then builds its
- * session context. Hand the session a recorder on the host's final transport, which ends preparation's part of the
- * record.
+ * setup. Hand the session a recorder on the host's final transport, which ends preparation's part of the record.
  */
 const finishHost = async (initializedHost: InitializedHost): Promise<Result<PreparedHostEntry>> => {
   const { loadedHost, hostRecord, hostDetails, savedStateManager } = initializedHost
@@ -88,8 +87,8 @@ const finishHost = async (initializedHost: InitializedHost): Promise<Result<Prep
   const { facts, transport, sudoPassword } = readyHostDetails
   const meta = createHostMeta(loadedHost.name, sudoPassword)
   const sessionRecorder = createSessionRecorder(hostRecord, loadedHost.options, transport, meta)
-  const sessionSetup: SessionSetup = { meta, facts, savedStateManager, sessionRecorder }
-  return { preparation: "prepared", hostFn: loadedHost.fn, hostRecord, sessionSetup }
+  const hostSetup: HostSetup = { meta, facts, savedStateManager, sessionRecorder }
+  return { preparation: "prepared", hostFn: loadedHost.fn, hostRecord, hostSetup }
 }
 
 /**
