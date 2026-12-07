@@ -3,8 +3,6 @@ import { err, isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
 import type { StepNeeds } from "#core/session/handlers/options/step.ts"
-import type { ValidWaitOptions } from "#core/session/handlers/options/wait.ts"
-import { waitUntil } from "#core/session/handlers/shared/wait.ts"
 import type { ComparisonValues, ConvergeStepKind, ConvergeStepStatus } from "#core/session/step.ts"
 
 /**
@@ -38,9 +36,15 @@ interface ConvergeSpec<HostDetails, V extends ComparisonValues> {
    * compared, so a fix can act on what differs.
    */
   fix: (hostDetails: HostDetails, comparison: Comparison<V>) => Promise<Result>
-  /** Whether to compare again after the fix: once, or until it matches or the wait's time is up. */
-  verify: boolean | ValidWaitOptions
+  /** Whether to compare again after the fix: once for `true`, or as often as a `VerifyUntil` runs the check. */
+  verify: boolean | VerifyUntil
 }
+
+/** Runs `verifyOnce` as often as the step waits for the check to match after the fix, and returns whether it matched. */
+export type VerifyUntil = (verifyOnce: VerifyOnce) => Promise<Result<boolean>>
+
+/** Runs the check after the fix once, and returns whether it matched. */
+type VerifyOnce = () => Promise<Result<boolean>>
 
 /** What one check read from the host, and how it compared. */
 interface CheckResult<HostDetails, V extends ComparisonValues> {
@@ -99,14 +103,14 @@ export const converge = async <HostDetails, V extends ComparisonValues>(
   if (isErr(fixResult)) return err("failed to run the fix", fixResult)
   if (verify === false) return "changed"
 
-  const verifyOnce = async (): Promise<Result<boolean>> => {
+  const verifyOnce: VerifyOnce = async () => {
     const verifyResult = await runCheck("verify")
     if (isErr(verifyResult)) return err(FAILED_COMPARE_MESSAGE, verifyResult)
     return verifyResult.comparison.inSync
   }
 
-  // Fail the step when the time runs out, because a step that never matched didn't converge.
-  const isInSync = verify === true ? await verifyOnce() : await waitUntil(verifyOnce, verify)
+  // Fail the step when the check never matched, because it didn't converge.
+  const isInSync = verify === true ? await verifyOnce() : await verify(verifyOnce)
   if (isErr(isInSync)) return isInSync
   if (!isInSync) return err("the host's state still differs after the fix", undefined)
 
