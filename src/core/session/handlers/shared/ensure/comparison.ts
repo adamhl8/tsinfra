@@ -3,23 +3,26 @@ import { type } from "arktype"
 import type { Result } from "ts-explicit-errors"
 import { err, isErr } from "ts-explicit-errors"
 
-import type { BooleanComparisonValues, ExitComparisonValues } from "#core/session/handlers/ensure/comparison/boolean.ts"
+import type { Comparison } from "#core/session/handlers/shared/converge.ts"
+import type {
+  BooleanComparisonValues,
+  ExitComparisonValues,
+} from "#core/session/handlers/shared/ensure/comparison/boolean.ts"
 import {
   booleanWantSchema,
   compareBooleans,
   compareExitCode,
-} from "#core/session/handlers/ensure/comparison/boolean.ts"
-import type { ListComparisonValues } from "#core/session/handlers/ensure/comparison/list.ts"
-import { compareLists, listWantSchema, toListItems } from "#core/session/handlers/ensure/comparison/list.ts"
-import type { RecordComparisonValues } from "#core/session/handlers/ensure/comparison/record.ts"
-import { compareRecords, recordWantSchema } from "#core/session/handlers/ensure/comparison/record.ts"
-import type { SetComparisonValues } from "#core/session/handlers/ensure/comparison/set.ts"
-import { compareSets, setWantSchema } from "#core/session/handlers/ensure/comparison/set.ts"
-import type { StringComparisonValues } from "#core/session/handlers/ensure/comparison/string.ts"
-import { compareStrings, stringWantSchema } from "#core/session/handlers/ensure/comparison/string.ts"
-import type { HostCheckDetails } from "#core/session/handlers/ensure/host-check-details.ts"
-import type { TaggedWant, WantKind } from "#core/session/handlers/ensure/want.ts"
-import type { Comparison } from "#core/session/handlers/shared/converge.ts"
+} from "#core/session/handlers/shared/ensure/comparison/boolean.ts"
+import type { ListComparisonValues } from "#core/session/handlers/shared/ensure/comparison/list.ts"
+import { compareLists, listWantSchema, toListItems } from "#core/session/handlers/shared/ensure/comparison/list.ts"
+import type { RecordComparisonValues } from "#core/session/handlers/shared/ensure/comparison/record.ts"
+import { compareRecords, recordWantSchema } from "#core/session/handlers/shared/ensure/comparison/record.ts"
+import type { SetComparisonValues } from "#core/session/handlers/shared/ensure/comparison/set.ts"
+import { compareSets, setWantSchema } from "#core/session/handlers/shared/ensure/comparison/set.ts"
+import type { StringComparisonValues } from "#core/session/handlers/shared/ensure/comparison/string.ts"
+import { compareStrings, stringWantSchema } from "#core/session/handlers/shared/ensure/comparison/string.ts"
+import type { HostCheckDetails } from "#core/session/handlers/shared/ensure/host-details.ts"
+import type { TaggedWant, WantKind } from "#core/session/handlers/shared/ensure/want.ts"
 import type { CommandOutput } from "#core/transport.ts"
 import { createCommandExitError, describeType } from "#core/utils.ts"
 

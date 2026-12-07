@@ -20,7 +20,7 @@ import {
 } from "#core/__tests__/session.ts"
 import type { HostRecord } from "#core/recorder/records/host.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
-import type { Want } from "#core/session/handlers/ensure/want.ts"
+import type { Want } from "#core/session/handlers/shared/ensure/want.ts"
 import type { ChangeTools, ReadTools } from "#core/session/handlers/tools.ts"
 import { getOwnValue } from "#utils.ts"
 

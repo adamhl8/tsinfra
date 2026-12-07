@@ -3,7 +3,8 @@ import { err, isErr } from "ts-explicit-errors"
 
 import { getExitCode } from "#cli/exit-code.ts"
 import type { CommandLine } from "#cli/program.ts"
-import { clearProgress, formatPreparingProgress, printProgress, showHostProgress } from "#cli/progress.ts"
+import { createProgressDisplay } from "#cli/progress.ts"
+import { createTerminal } from "#cli/terminal.ts"
 import { discoverHostScripts } from "#core/hosts/discover.ts"
 import { loadHosts, selectHosts } from "#core/hosts/load.ts"
 import { finishHosts, initializeHosts } from "#core/hosts/prepare.ts"
@@ -27,23 +28,24 @@ export const runTsinfra = async (commandLine: CommandLine): Promise<Result<numbe
   const selectedHosts = selectHosts(loadedHosts, commandLine.hosts)
   if (isErr(selectedHosts)) return err("failed to pick hosts", selectedHosts)
 
-  printProgress(formatPreparingProgress(selectedHosts.length))
+  const progressDisplay = createProgressDisplay(commandLine.mode)
+  progressDisplay.showPreparing(selectedHosts.length)
   const hostInitializations = await initializeHosts(selectedHosts)
   // Clear the progress line before finishing, because a sudo password prompt can start there.
-  clearProgress()
+  progressDisplay.clear()
 
   const hostEntries = await finishHosts(hostInitializations)
 
-  const cliContext: CliContext = { mode: commandLine.mode }
+  const cliContext: CliContext = { mode: commandLine.mode, terminal: createTerminal(progressDisplay) }
   const reportOptions = { verbosity: commandLine.verbosity }
   const hostBlocks: HostBlock[] = []
   const shownHostBlocks: HostBlock[] = []
 
   for (const hostEntry of hostEntries) {
-    const stopHostProgress = showHostProgress(hostEntry.hostRecord, commandLine.mode)
+    progressDisplay.showHost(hostEntry.hostRecord)
     // oxlint-disable-next-line no-await-in-loop - hosts run one at a time until there's a parallel option
     const hostRecord = await runHost(cliContext, hostEntry)
-    stopHostProgress()
+    progressDisplay.clear()
 
     const hostBlock = toHostBlock(hostRecord, commandLine.mode)
     hostBlocks.push(hostBlock)

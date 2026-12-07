@@ -1,6 +1,6 @@
 import { type } from "arktype"
 
-import type { IsRecordWant, Want } from "#core/session/handlers/ensure/want.ts"
+import type { IsRecordWant, Want } from "#core/session/handlers/shared/ensure/want.ts"
 import type { ReadTools } from "#core/session/handlers/tools.ts"
 import { nonEmptyStringSchema } from "#core/session/step.ts"
 

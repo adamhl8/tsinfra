@@ -25,13 +25,15 @@ import { runHost } from "#core/hosts/run.ts"
 import type { HostRecord } from "#core/recorder/records/host.ts"
 import { createHostRecord } from "#core/recorder/records/host.ts"
 import { createConvergeStepRecord, createDirectStepRecord } from "#core/recorder/records/step.ts"
-import type { RecordWant } from "#core/session/handlers/ensure/comparison/record.ts"
+import type { CliContext } from "#core/session/context.ts"
+import type { RecordWant } from "#core/session/handlers/shared/ensure/comparison/record.ts"
 import {
   GROUP_DIRECTORY_MODE,
   PRIVATE_FILE_MODE,
   PUBLIC_FILE_MODE,
 } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
 import type { ReadTools } from "#core/session/handlers/tools.ts"
+import type { Terminal } from "#core/terminal.ts"
 import { runLocal } from "#core/transport/local.ts"
 import type { Mode } from "#mode.ts"
 import { renderHostBlock } from "#report.ts"
@@ -513,10 +515,19 @@ const previewPass = async (pass: PreviewPass, verbosity: Verbosity) => {
     )
     const hostInitializations = await initializeHosts(loadedHosts)
     const hostEntries = await finishHosts(hostInitializations)
+    // Give the hosts a terminal that can't prompt, because no pass has a step that asks a person yet.
+    const terminal: Terminal = {
+      canPrompt: false,
+      // oxlint-disable-next-line typescript/require-await - a terminal's `borrow` returns a promise
+      borrow: async () => () => {
+        /* empty */
+      },
+    }
+    const cliContext: CliContext = { mode, terminal }
     const printedHostBlocks: PrintedHostBlock[] = []
     for (const hostEntry of hostEntries) {
       // oxlint-disable-next-line no-await-in-loop - hosts run one at a time, the same as the CLI
-      printedHostBlocks.push(printHostBlock(await runHost({ mode }, hostEntry), mode, verbosity))
+      printedHostBlocks.push(printHostBlock(await runHost(cliContext, hostEntry), mode, verbosity))
     }
     if (pass === "apply") {
       printedHostBlocks.push(

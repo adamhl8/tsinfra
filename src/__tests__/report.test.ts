@@ -4,7 +4,7 @@ import path from "node:path"
 import process from "node:process"
 
 import { makeTempDir } from "@adamhl8/configs/test"
-import bun from "bun"
+import bun, { sleep } from "bun"
 import { attempt, err } from "ts-explicit-errors"
 
 import {
@@ -38,7 +38,7 @@ import type { HostRecord } from "#core/recorder/records/host.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import type { Host } from "#core/session.ts"
 import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
-import type { Want, WantOf } from "#core/session/handlers/ensure/want.ts"
+import type { Want, WantOf } from "#core/session/handlers/shared/ensure/want.ts"
 import type { Exec, ReadTools } from "#core/session/handlers/tools.ts"
 import type { Mode } from "#mode.ts"
 import { renderHostBlock, renderStepKindAndName } from "#report.ts"
@@ -2229,23 +2229,38 @@ const applyRepeatedChecks = async () => {
   return { command, hostRecord }
 }
 
-/** Applies an `ensure` whose check never matches, so it fails when its wait's time is up. */
+/** The timeout of the wait in `applyTimedOutEnsure`, which its last verify attempt sleeps past. */
+const TIMED_OUT_WAIT_MS = 1000
+
+/**
+ * Applies an `ensure` whose check never matches, so it fails when its wait's time is up. Ends the wait at its 4th
+ * verify attempt, however fast the host runs commands, and pins the attempts 2 seconds apart.
+ */
 const applyTimedOutEnsure = async () => {
+  let checkCount = 0
   const hostRecord = await runNamedHost(
     "a",
     async (h) => {
       await h.ensure("Start", {
         want: "ready",
-        check: "echo waiting",
+        check: async ({ read }) => {
+          checkCount += 1
+          // Sleep past the deadline on the 5th check, because the 1st is the check before the fix.
+          if (checkCount === 5) await sleep(TIMED_OUT_WAIT_MS)
+          return read("echo waiting")
+        },
         fix: "true",
-        verify: { timeout: 200, interval: 10 },
+        verify: { timeout: TIMED_OUT_WAIT_MS, interval: 10 },
       })
     },
     "apply",
   )
+  // Pin each check's `startedAt`, so the note's span doesn't depend on how fast the checks ran.
   const [stepRecord] = getStepRecords(hostRecord)
-  const checkCount = stepRecord?.isConvergeStep ? stepRecord.verify.length : 0
-  return { hostRecord, checkCount }
+  for (const [index, verifyCheck] of (stepRecord?.isConvergeStep ? stepRecord.verify : []).entries())
+    verifyCheck.startedAt = index * 2000
+
+  return hostRecord
 }
 
 /** Applies an `ensure` whose counting check matches on its 4th run, so it checks 3 times after the fix. */
@@ -2330,7 +2345,7 @@ describe("renderHostBlock for a step that waited for its fix to take effect", ()
   })
 
   it("should show how many verify attempts a failed step made at every level", async () => {
-    const { hostRecord, checkCount } = await applyTimedOutEnsure()
+    const hostRecord = await applyTimedOutEnsure()
 
     expect(renderRecord(hostRecord, "apply")?.split("\n")).toStrictEqual([
       "a",
@@ -2338,30 +2353,28 @@ describe("renderHostBlock for a step that waited for its fix to take effect", ()
       "      the host's state still differs after the fix",
       "        got:  waiting",
       "        want: ready",
-      expect.stringMatching(new RegExp(`^ {8}${checkCount} verify attempts over \\d+ms$`, "v")),
+      "        4 verify attempts over 6s",
     ])
   })
 
   it("should end with the last verify attempt when every attempt matched the one before it", async () => {
-    const { hostRecord, checkCount } = await applyTimedOutEnsure()
+    const hostRecord = await applyTimedOutEnsure()
 
     const lines = renderRecord(hostRecord, "apply", 2)?.split("\n") ?? []
     const commandsLines = lines.slice(lines.indexOf("        commands:"))
 
-    // Make sure the left-out checks need the plural `times`.
-    expect(checkCount).toBeGreaterThan(3)
     expect(commandsLines).toStrictEqual([
       "        commands:",
       "          check:",
-      "            $ echo waiting",
+      "            (read) $ echo waiting",
       "          fix:",
-      "            $ true",
+      "                   $ true",
       "          verify:",
       "            attempt 1:",
-      "              $ echo waiting",
-      `            same as the verify attempt before, ${checkCount - 2} more times`,
-      `            attempt ${checkCount}:`,
-      "              $ echo waiting",
+      "              (read) $ echo waiting",
+      "            same as the verify attempt before, 2 more times",
+      "            attempt 4:",
+      "              (read) $ echo waiting",
     ])
   })
 })

@@ -1,10 +1,10 @@
 import { type } from "arktype"
 import { isEmpty, isPlainObject } from "remeda"
 
-import type { RecordDifference } from "#core/session/handlers/ensure/comparison/record/difference.ts"
-import { toRecordDifference } from "#core/session/handlers/ensure/comparison/record/difference.ts"
-import { findRecordValueProblem } from "#core/session/handlers/ensure/comparison/record/validation.ts"
 import type { Comparison } from "#core/session/handlers/shared/converge.ts"
+import type { RecordDifference } from "#core/session/handlers/shared/ensure/comparison/record/difference.ts"
+import { toRecordDifference } from "#core/session/handlers/shared/ensure/comparison/record/difference.ts"
+import { findRecordValueProblem } from "#core/session/handlers/shared/ensure/comparison/record/validation.ts"
 
 /**
  * A value a record `want` holds at a key: a `RecordPrimitive`, or a nested list of record values, a nested set of

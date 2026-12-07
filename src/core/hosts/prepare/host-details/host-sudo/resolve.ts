@@ -1,5 +1,3 @@
-import process from "node:process"
-
 import type { Result } from "ts-explicit-errors"
 import { err, isErr } from "ts-explicit-errors"
 
@@ -8,6 +6,7 @@ import {
   checkSudoPassword,
   INCORRECT_SUDO_PASSWORD_MESSAGE,
 } from "#core/hosts/prepare/host-details/host-sudo/check-password.ts"
+import { isInteractiveTerminal } from "#core/terminal.ts"
 import type { Shell } from "#core/transport/shell.ts"
 
 // Use `-n`, so sudo fails instead of asking, and `-k`, so it ignores cached credentials.
@@ -37,10 +36,7 @@ export const resolveHostSudo = async (shell: Shell, sudo: HostSudo): Promise<Res
   if (sudo) {
     const sudoCheck = await shell.exec(CHECK_PASSWORDLESS_SUDO_COMMAND, { label: "passwordless sudo check" })
     if (isErr(sudoCheck)) {
-      // Check stderr too, because the prompt goes there, and a run with stderr redirected would wait on a prompt nobody
-      // sees.
-      const canPrompt = process.stdin.isTTY && process.stderr.isTTY
-      if (!canPrompt) return err(NEEDS_SUDO_PASSWORD_MESSAGE, sudoCheck)
+      if (!isInteractiveTerminal()) return err(NEEDS_SUDO_PASSWORD_MESSAGE, sudoCheck)
 
       return { kind: "needsPassword" }
     }

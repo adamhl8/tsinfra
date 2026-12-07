@@ -1,9 +1,13 @@
 import { isEmpty, mapValues } from "remeda"
 
-import type { RecordValue, RecordWant } from "#core/session/handlers/ensure/comparison/record.ts"
-import type { NonRecordValue } from "#core/session/handlers/ensure/comparison/record/difference.ts"
-import { isNestedRecord } from "#core/session/handlers/ensure/comparison/record/nested-kinds.ts"
-import type { IndexSignatureKey, LiteralKey, Simplify } from "#core/session/handlers/ensure/comparison/record/utils.ts"
+import type { RecordValue, RecordWant } from "#core/session/handlers/shared/ensure/comparison/record.ts"
+import type { NonRecordValue } from "#core/session/handlers/shared/ensure/comparison/record/difference.ts"
+import { isNestedRecord } from "#core/session/handlers/shared/ensure/comparison/record/nested-kinds.ts"
+import type {
+  IndexSignatureKey,
+  LiteralKey,
+  Simplify,
+} from "#core/session/handlers/shared/ensure/comparison/record/utils.ts"
 
 /**
  * `want`'s shape with a mark for each value, so each literal key is optional. A key only the host has is typed only

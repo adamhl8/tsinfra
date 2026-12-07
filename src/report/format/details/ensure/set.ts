@@ -1,5 +1,5 @@
-import type { EnsureComparisonValues } from "#core/session/handlers/ensure/comparison.ts"
-import type { RecordPrimitive } from "#core/session/handlers/ensure/comparison/record.ts"
+import type { EnsureComparisonValues } from "#core/session/handlers/shared/ensure/comparison.ts"
+import type { RecordPrimitive } from "#core/session/handlers/shared/ensure/comparison/record.ts"
 import type { DetailRows } from "#report/format/details.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
 import { isPastLineLimit } from "#report/format/details/diff/limits.ts"

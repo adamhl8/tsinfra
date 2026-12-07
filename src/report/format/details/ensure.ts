@@ -1,6 +1,6 @@
 import { isEmpty } from "remeda"
 
-import type { EnsureComparisonValues } from "#core/session/handlers/ensure/comparison.ts"
+import type { EnsureComparisonValues } from "#core/session/handlers/shared/ensure/comparison.ts"
 import type { DetailRows } from "#report/format/details.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
 import { formatListDiff } from "#report/format/details/diff/list.ts"

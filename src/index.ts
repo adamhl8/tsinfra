@@ -2,20 +2,24 @@ export type { HostConfig, HostDefinition, HostFunction, HostOptions } from "#cor
 export { host } from "#core/hosts/host.ts"
 export type { Arch, HostFacts, OsRelease, Platform } from "#core/hosts/prepare/host-details/facts.ts"
 export type { DirOptions } from "#core/session/handlers/dir.ts"
-export type { Check, CheckFunction } from "#core/session/handlers/ensure/check.ts"
+export type { Check, CheckFunction } from "#core/session/handlers/shared/ensure/check.ts"
 export type { EnsureOptions } from "#core/session/handlers/ensure.ts"
-export type { BooleanDifference, BooleanWant } from "#core/session/handlers/ensure/comparison/boolean.ts"
-export type { ListDifference, ListWant } from "#core/session/handlers/ensure/comparison/list.ts"
-export type { RecordPrimitive, RecordValue, RecordWant } from "#core/session/handlers/ensure/comparison/record.ts"
-export type { RecordDifference } from "#core/session/handlers/ensure/comparison/record/difference.ts"
+export type { BooleanDifference, BooleanWant } from "#core/session/handlers/shared/ensure/comparison/boolean.ts"
+export type { ListDifference, ListWant } from "#core/session/handlers/shared/ensure/comparison/list.ts"
+export type {
+  RecordPrimitive,
+  RecordValue,
+  RecordWant,
+} from "#core/session/handlers/shared/ensure/comparison/record.ts"
+export type { RecordDifference } from "#core/session/handlers/shared/ensure/comparison/record/difference.ts"
 export type {
   NestedExtraItems,
   NestedExtraKey,
-} from "#core/session/handlers/ensure/comparison/record/difference/nested-extra.ts"
-export type { SetDifference, SetWant } from "#core/session/handlers/ensure/comparison/set.ts"
-export type { StringDifference, StringWant } from "#core/session/handlers/ensure/comparison/string.ts"
-export type { Fix, FixDifference } from "#core/session/handlers/ensure/fix.ts"
-export type { Want, WantOf } from "#core/session/handlers/ensure/want.ts"
+} from "#core/session/handlers/shared/ensure/comparison/record/difference/nested-extra.ts"
+export type { SetDifference, SetWant } from "#core/session/handlers/shared/ensure/comparison/set.ts"
+export type { StringDifference, StringWant } from "#core/session/handlers/shared/ensure/comparison/string.ts"
+export type { Fix, FixDifference } from "#core/session/handlers/shared/ensure/fix.ts"
+export type { Want, WantOf } from "#core/session/handlers/shared/ensure/want.ts"
 export type { FileContent, FileOptions } from "#core/session/handlers/file.ts"
 export type { InspectOptions } from "#core/session/handlers/inspect.ts"
 export type { LinkOptions } from "#core/session/handlers/link.ts"

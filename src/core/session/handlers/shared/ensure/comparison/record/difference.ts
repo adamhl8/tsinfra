@@ -1,21 +1,28 @@
 import { isDeepEqual, isDefined, isEmpty, mapValues, omit, pickBy } from "remeda"
 import type { PickNonNever } from "type-fest"
 
-import type { RecordPrimitive, RecordValue, RecordWant } from "#core/session/handlers/ensure/comparison/record.ts"
+import type {
+  RecordPrimitive,
+  RecordValue,
+  RecordWant,
+} from "#core/session/handlers/shared/ensure/comparison/record.ts"
 import type {
   DifferingMark,
   DifferingRecord,
-} from "#core/session/handlers/ensure/comparison/record/difference/differing.ts"
-import { markAllKeys, markExtraKeys } from "#core/session/handlers/ensure/comparison/record/difference/differing.ts"
+} from "#core/session/handlers/shared/ensure/comparison/record/difference/differing.ts"
+import {
+  markAllKeys,
+  markExtraKeys,
+} from "#core/session/handlers/shared/ensure/comparison/record/difference/differing.ts"
 import type {
   NestedExtraEntry,
   NestedExtraKey,
   NestedExtraList,
-} from "#core/session/handlers/ensure/comparison/record/difference/nested-extra.ts"
-import type { UnmetRecord } from "#core/session/handlers/ensure/comparison/record/difference/unmet.ts"
-import { isNestedRecord, isNestedSet } from "#core/session/handlers/ensure/comparison/record/nested-kinds.ts"
-import type { Simplify } from "#core/session/handlers/ensure/comparison/record/utils.ts"
-import { toSetDifference } from "#core/session/handlers/ensure/comparison/set.ts"
+} from "#core/session/handlers/shared/ensure/comparison/record/difference/nested-extra.ts"
+import type { UnmetRecord } from "#core/session/handlers/shared/ensure/comparison/record/difference/unmet.ts"
+import { isNestedRecord, isNestedSet } from "#core/session/handlers/shared/ensure/comparison/record/nested-kinds.ts"
+import type { Simplify } from "#core/session/handlers/shared/ensure/comparison/record/utils.ts"
+import { toSetDifference } from "#core/session/handlers/shared/ensure/comparison/set.ts"
 import { getOwnValue } from "#utils.ts"
 
 /**

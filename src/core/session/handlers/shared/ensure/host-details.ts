@@ -1,7 +1,7 @@
 import type { Result } from "ts-explicit-errors"
 import { attempt, isErr } from "ts-explicit-errors"
 
-import type { Check } from "#core/session/handlers/ensure/check.ts"
+import type { Check } from "#core/session/handlers/shared/ensure/check.ts"
 import type { ReadTools } from "#core/session/handlers/tools.ts"
 import type { CommandOutput } from "#core/transport.ts"
 import type { Shell } from "#core/transport/shell.ts"

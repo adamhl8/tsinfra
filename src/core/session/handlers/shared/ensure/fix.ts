@@ -1,12 +1,12 @@
-import type { EnsureComparison } from "#core/session/handlers/ensure/comparison.ts"
-import type { BooleanDifference } from "#core/session/handlers/ensure/comparison/boolean.ts"
-import type { ListDifference, ListWant } from "#core/session/handlers/ensure/comparison/list.ts"
-import type { RecordDifference } from "#core/session/handlers/ensure/comparison/record/difference.ts"
-import type { SetDifference, SetWant } from "#core/session/handlers/ensure/comparison/set.ts"
-import type { StringDifference, StringWant } from "#core/session/handlers/ensure/comparison/string.ts"
-import type { IsRecordWant, Want, WantOf } from "#core/session/handlers/ensure/want.ts"
 import type { Change } from "#core/session/handlers/shared/change.ts"
 import { changeSchema } from "#core/session/handlers/shared/change.ts"
+import type { EnsureComparison } from "#core/session/handlers/shared/ensure/comparison.ts"
+import type { BooleanDifference } from "#core/session/handlers/shared/ensure/comparison/boolean.ts"
+import type { ListDifference, ListWant } from "#core/session/handlers/shared/ensure/comparison/list.ts"
+import type { RecordDifference } from "#core/session/handlers/shared/ensure/comparison/record/difference.ts"
+import type { SetDifference, SetWant } from "#core/session/handlers/shared/ensure/comparison/set.ts"
+import type { StringDifference, StringWant } from "#core/session/handlers/shared/ensure/comparison/string.ts"
+import type { IsRecordWant, Want, WantOf } from "#core/session/handlers/shared/ensure/want.ts"
 
 /**
  * What a fix function gets after its tools: its kind's difference, with `want` and what the check found, so a fix never

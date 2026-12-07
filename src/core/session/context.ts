@@ -5,6 +5,7 @@ import type { SavedStateManager } from "#core/saved-state.ts"
 import type { PathAttributeClaim } from "#core/session/handlers/shared/filesystem/attributes/claims.ts"
 import type { ChangeTools, ReadTools } from "#core/session/handlers/tools.ts"
 import type { StepKind } from "#core/session/step.ts"
+import type { Terminal } from "#core/terminal.ts"
 import type { Shell } from "#core/transport/shell.ts"
 import type { Mode } from "#mode.ts"
 
@@ -23,6 +24,8 @@ export interface HandlerContext<K extends StepKind = StepKind> {
 export interface CliContext {
   /** Whether the run only reads the host, or changes it too. */
   mode: Mode
+  /** The control machine's terminal, which a step borrows to ask a person to do its work. */
+  terminal: Terminal
 }
 
 /** What every step on a host shares, built once for its session. */

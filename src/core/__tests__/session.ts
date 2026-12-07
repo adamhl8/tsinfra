@@ -31,12 +31,12 @@ import { createSessionRecorder } from "#core/recorder/session-recorder.ts"
 import { savedStateFileSchema } from "#core/saved-state/schema.ts"
 import type { Host } from "#core/session.ts"
 import { createHost } from "#core/session.ts"
-import type { HostSetup } from "#core/session/context.ts"
+import type { CliContext, HostSetup } from "#core/session/context.ts"
 import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
-import type { WantOf } from "#core/session/handlers/ensure/want.ts"
 import type { ReadOptions } from "#core/session/handlers/read.ts"
 import type { RunOptions } from "#core/session/handlers/run.ts"
 import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
+import type { WantOf } from "#core/session/handlers/shared/ensure/want.ts"
 import type { Transport } from "#core/transport.ts"
 import { LOCAL_TARGET } from "#core/transport.ts"
 import type { Mode } from "#mode.ts"
@@ -76,6 +76,21 @@ export const UNREACHABLE_TARGET = "unreachable host"
 const doNothing = async () => {
   /* empty */
 }
+
+/**
+ * Returns the CLI context a test runs a host with. Its terminal can't prompt even when `bun test` runs in one, so a
+ * test never stops at a prompt.
+ */
+const createTestCliContext = (mode: Mode): CliContext => ({
+  mode,
+  terminal: {
+    canPrompt: false,
+    // oxlint-disable-next-line typescript/require-await - a terminal's `borrow` returns a promise
+    borrow: async () => () => {
+      /* empty */
+    },
+  },
+})
 
 /** Gets an invalid value past the types, as a host script can, because Bun runs it without type-checking. */
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion - a test passes invalid input on purpose, to reach the runtime check
@@ -164,7 +179,7 @@ const preparePreparedHostEntry = async (loadedHost: LoadedHost) => {
 /** Prepares `loadedHost` the way a run does, and creates its session. */
 export const prepareSession = async (loadedHost: LoadedHost, mode: Mode): Promise<TestSession> => {
   const { hostSetup, hostRecord } = await preparePreparedHostEntry(loadedHost)
-  return { host: createHost({ mode }, hostSetup), hostRecord, home: hostSetup.facts.home }
+  return { host: createHost(createTestCliContext(mode), hostSetup), hostRecord, home: hostSetup.facts.home }
 }
 
 /** Creates a session for a host 'a' on `target`. */
@@ -182,7 +197,11 @@ export const createSession = async (mode: Mode = "apply", hostOptions?: TestHost
 export const createSessionWithFacts = async (mode: Mode, facts: Partial<HostFacts>): Promise<TestSession> => {
   const { hostSetup, hostRecord } = await preparePreparedHostEntry(loadTestHost())
   const hostFacts = Object.freeze({ ...hostSetup.facts, ...facts })
-  return { host: createHost({ mode }, { ...hostSetup, facts: hostFacts }), hostRecord, home: hostFacts.home }
+  return {
+    host: createHost(createTestCliContext(mode), { ...hostSetup, facts: hostFacts }),
+    hostRecord,
+    home: hostFacts.home,
+  }
 }
 
 /** Writes a shell script named `name` into `binDir`, to stand in for a command on `PATH`. */
@@ -218,7 +237,7 @@ export const createWrappedSession = async (
     hostSetup.meta,
   )
   return {
-    host: createHost({ mode }, { ...hostSetup, sessionRecorder }),
+    host: createHost(createTestCliContext(mode), { ...hostSetup, sessionRecorder }),
     hostRecord,
     home: hostSetup.facts.home,
   }
@@ -288,7 +307,7 @@ export const loadHostThatStopsBeforeRun = (options: StopsBeforeRunOptions) => {
 
 /** Prepares one host and runs it, for a test that only cares about its report. */
 export const prepareAndRunHost = async (loadedHost: LoadedHost, mode: Mode) =>
-  runHost({ mode }, await prepareHostEntry(loadedHost))
+  runHost(createTestCliContext(mode), await prepareHostEntry(loadedHost))
 
 /** Reads `cmd` and returns its output, or the thrown error's message chain. */
 export const readOrMessage = async (h: Host, cmd: string, options?: ReadOptions) => {

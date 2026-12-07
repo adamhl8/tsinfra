@@ -44,77 +44,92 @@ In the order they'll be built.
 
 For work no command can do: pressing a pairing button, a login URL from `tailscale up`, an App Store sign-in for `mas`, a macOS permission like Full Disk Access, approving a macOS prompt, a setting only a GUI can change, or logging out and back in after a change.
 
-It isn't a new kind of step. `ensure` and `run` already split by what decides whether a step acts, a check or a trigger. A `manual` option on both says a person does some or all of the work, and holds the instructions for it:
+A person's work gets the same split as tsinfra's, by what decides whether the step acts, a check or a trigger:
 
-|                   | tsinfra does it      | a person does it       | both                              |
-| ----------------- | -------------------- | ---------------------- | --------------------------------- |
-| a check decides   | `ensure` with `fix`  | `ensure` with `manual` | `ensure` with `fix` and `manual`  |
-| a trigger decides | `run` with `command` | `run` with `manual`    | `run` with `command` and `manual` |
+|                   | tsinfra does it      | a person does it                                    |
+| ----------------- | -------------------- | --------------------------------------------------- |
+| a check decides   | `ensure` with `fix`  | `manual` with `prompt`, and an optional `fix` first |
+| a trigger decides | `run` with `command` | `run` with `prompt`                                 |
+
+- **`h.manual` is for work a check can see,** like a permission, an approval, or a sign-in.
+- **A run with `prompt` is for work nothing can see,** like logging out and back in, and for one action that covers several changes, like one logout after several steps.
+
+`ensure` doesn't change. An earlier design put a `manual` option on `ensure`, and its `fix`, `manual`, and `verify` combined into cases with different rules. `verify: false` with `manual` also lost the person's work when an apply was interrupted, because nothing checked it.
 
 ```ts
-type EnsureOptions<T extends WantOf<T>> = {
-  // ...the options it takes today, with `fix` optional
-  fix?: string | ((tools: ChangeTools, difference: FixDifference<T>) => Promise<void>) // a fix or `manual`, or both
-  manual?: string // what the person does
-  verify?: boolean | WaitOptions // default true
+interface ManualOptions<T extends WantOf<T>> extends NeedsOptions, EnvOptions {
+  want: T
+  check: Check<T>
+  fix?: Fix<T> // what tsinfra does first, which may be enough on its own
+  prompt: string // what the person does
+  poll?: boolean | { interval?: number; timeout?: number } // default false: it checks only at Enter
 }
 
-type RunOptions = EnvOptions & {
-  after: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "run">[] | "always"
-  command?: string | ((tools: ChangeTools) => Promise<void>) // a command or `manual`, or both
-  manual?: string
-}
+type RunOptions =
+  | (EnvOptions & { after: RunTrigger; command: string | ((tools: ChangeTools) => Promise<void>) })
+  | { after: RunTrigger; prompt: string }
 ```
 
 ```ts
-await h.ensure("Grant Full Disk Access to Terminal", {
+await h.manual("Grant Full Disk Access to Terminal", {
   want: true,
   check: "ls ~/Library/Mail",
-  manual: "In System Settings, open Privacy & Security, then Full Disk Access, and turn on Terminal.",
-  verify: { timeout: 10 * 60_000 },
+  prompt: "In System Settings, open Privacy & Security, then Full Disk Access, and turn on Terminal.",
+  poll: true,
 })
 
 const shell = await h.ensure("Set the login shell", { ... })
-await h.run("Log out and back in", { after: [shell], manual: "Log out and back in so the new shell takes effect." })
+await h.run("Log out and back in", { after: [shell], prompt: "Log out and back in so the new shell takes effect." })
 ```
 
-A script that passes neither, a fix or `manual` on an `ensure`, or a command or `manual` on a `run`, gets a type error, and validation refuses it for a script that gets past the types.
+A script that leaves out `prompt` on `h.manual`, or gives a run both `command` and `prompt` or neither, gets a type error, and validation refuses it for a script that gets past the types.
 
-**On an `ensure`,** the check decides when to ask:
+**`h.manual` is an `ensure` where a mismatch after the fix goes to a person instead of failing the step.** When the check differs, it runs its fix if it has one, then asks if the check still differs, until the check matches:
 
-- **The instructions show only when the check after the fix doesn't match.** The check after the fix runs as it does today, and the step asks when it still differs. A step with no fix asks when the check before it doesn't match, because nothing ran to check after. A step that's right, or whose fix takes effect straight away, never asks.
-- **`verify: true` checks each time you press Enter.** Each is a check after the fix, which the report collapses the same way as a poll's.
-- **`verify: { timeout, interval }` polls,** and moves on as soon as the check matches, without you going back to the terminal, the way `gh auth login` and `tailscale up` wait for a login in the browser. It suits work done outside the terminal, like a macOS prompt or a System Settings toggle.
-- **Enter never fails the step,** in either form. It checks right away. A match moves on, and a mismatch says the check still differs and keeps waiting, so pressing Enter before a change lands costs nothing. The prompt doesn't show what the check found, because only the report formats a comparison. A step that fails shows its last check's values, as it does today. Ctrl-D gives up on the host, and Ctrl-C cancels the run. Only a polling wait's `timeout` fails the step.
-- **`verify: false` with `manual` is refused,** because the instructions show only when the check after the fix doesn't match, and `verify: false` has no check after the fix.
-- **A fix a person finishes stays one `ensure`,** like `fileHandlers`, where the fix sends the requests and the check matches only once you approve them. Two steps with the same check would show two drifts in `plan` for one change.
-- **When the fix alone makes the check match, the person's part is a follow-up,** a `run` with `manual` after the `ensure`. After `chsh`, a check like `dscl . -read ~ UserShell` matches straight away, so logging out is a run that follows the step.
+- **A fix that's enough never asks,** so a host whose fix works still applies unattended. A step with no fix asks right after the check before.
+- **Enter runs a check.** A match moves on, and a mismatch says the check still differs and asks again, so pressing Enter before a change lands costs nothing. The prompt doesn't show what the check found, because only the report formats a comparison. A step that fails shows its last check's values, as an `ensure` does.
+- **`poll` also checks every `interval`,** 2 seconds by default, and moves on as soon as the check matches, without you going back to the terminal, the way `gh auth login` and `tailscale up` wait for a login in the browser. It suits work done outside the terminal, like a macOS prompt or a System Settings toggle. `true` polls with the defaults, and an object changes them, the way `verify` takes `true` or a wait on `ensure`. It's `false` by default, so the check runs only when someone asks for it, which matters for a check that's slow, costs something, or logs, and the record holds one check per Enter, not one per interval.
+- **Only a poll's `timeout` fails the step,** counted from the first check after the fix, or from the question when there's no fix. It's optional, unlike a wait's on `ensure`, because a step that asks has someone at the terminal, who can press Ctrl-D, and a timeout could fail the step while they're still working.
+- **It has no `verify`,** because it always checks: the check is how it knows the person is done. So it asks again after Ctrl-D, Ctrl-C, or a missing terminal, because the next `apply` still finds the check differs.
+- **It shares the rest with `ensure`:** `want` and its kinds, `check`, the comparison, the `FixDifference` its fix function gets, `needs`, the shell options, and opening its change right before its work, the fix, or the question when there's no fix. It returns `ChangeStepResult<"manual">`, so `after` and `needs` take it. What it can't do is fail at the first mismatch, or skip the check after the fix, which is what `ensure` is for.
+- **A fix a person finishes stays one step,** like `fileHandlers`, where the fix sends the requests and the check matches only once you approve them. An `ensure` and a `manual` with the same check would show two drifts in `plan` for one change, and the `ensure` would need `verify: false`.
 - **It stops asking once the work is done,** which an unconditional pause like Ansible's `pause` can't do. An unconditional pause also makes every `apply` stop again.
 
-**On a `run`,** the trigger decides when to ask:
+**A run with `prompt` asks each time it triggers,** and Enter means done:
 
-- **`command` becomes optional,** so a run can have only `manual`.
-- **A run with `manual` asks every time it triggers,** after its command if it has one, and Enter means done. It has no check, so it has no `timeout`.
-- **It keeps every run rule** (see [When an apply doesn't finish](./steps.md#when-an-apply-doesnt-finish)). It's listed on the open changes it follows only once you press Enter, like a run whose command succeeds. So Ctrl-D, Ctrl-C, or a missing TTY leaves it unlisted, and the next `apply` asks again, as `ranFromOpenChanges`, until you confirm. Its own change opens right before its work, the command, or the prompt when it has no command, so a run that follows it still triggers. `after: "always"` is an unconditional pause, for a script that really wants one. It can't be needed.
+- **It takes `command` or `prompt`, never both.** A command and then a person is two runs, the second following the first. When you skip the prompt, the next `apply` asks again without running the command again, because the first run is `resume` and still triggers the second.
+- **It takes no shell options,** because it runs nothing on the host. It has no check, so it has no `poll`.
+- **It keeps every run rule** (see [When an apply doesn't finish](./steps.md#when-an-apply-doesnt-finish)). Its own change opens right before it asks, so a run that follows it still triggers. It's listed on the open changes it follows only once you press Enter, so Ctrl-D, Ctrl-C, or a missing terminal leaves it unlisted, and the next `apply` asks again, as `ranFromOpenChanges`, until you confirm. `after: "always"` is an unconditional pause, for a script that really wants one.
 
-**In the report,** `manual` isn't a status:
+**In the report,** asking isn't a status:
 
-- **`StepRecord.manual` holds the instructions,** recorded when the step asks a person. In `apply`, that's when the instructions show. In `plan`, it's when the step would change and has `manual`, whether or not it has a fix, because `plan` can't tell whether the fix alone would do it, so every step that might need you shows before `apply`. The step records it before it asks, so a failure or Ctrl-D keeps it.
-- **The report shows `manual`** in place of the status's symbol and label, with the instructions under the step. The status, its reason, and drift stay as they are, so a run that only open changes triggered still shows why. A step with `manual` that's in sync is still `unchanged`. It shows as `* manual` in magenta, the one color no status has, so a step that needs you stands out from the yellow changes around it. `*` is the usual mark for something a person should look at, and `@` would read like a target, like `@local`. `manual` isn't a status, so it gets its own symbol and style beside `STATUS_SYMBOLS` and `STATUS_COLORS`.
-- **A step that asks shows at the default level,** whatever its status. A `ranAlways` step otherwise shows only from `-v`, but one that stops for you is always news. Showing it doesn't make it drift.
-- **The summary counts it among the changes, and beside them,** like `3 changes (1 manual)`, so a run that needs you is clear without reading every line.
+- **The status line stays as it is.** A `manual` that asks is a `change`, and a run that asks is `triggered`, with its status reason, so the line says what happens to the host, and drift stays as it is. A `manual` that's in sync is `unchanged`, and doesn't ask.
+- **The prompt shows as a detail under the status line,** first among the step's details, and first under a failure, before its values. Its label, `asks you:`, is magenta, the one color no status has, so a step that needs you stands out from the yellow changes around it. The prompt follows it plain, because it's the script's words. In `plan`, a `manual` with a fix shows `may ask you:`, because it asks only if the fix isn't enough, and `plan` doesn't run the fix:
+
+```
+  ~ change: (manual) Grant Full Disk Access to Terminal
+      asks you: In System Settings, open Privacy & Security, then Full Disk Access, and turn on Terminal.
+  ~ change: (manual) File handlers
+      may ask you: Approve the prompts macOS shows for each file handler.
+  > triggered: (run) Log out and back in
+      asks you: Log out and back in so the new shell takes effect.
+```
+
+- **`StepRecord.prompt` holds the prompt, and whether asking depends on the fix,** recorded where the step decides to ask, before it asks, so a failure or Ctrl-D keeps it. In `apply`, that's right before the question, so it never depends on the fix. In `plan`, it's where the step would ask: a `manual` that would change, and a run with `prompt` that would trigger. It depends on the fix for a `manual` that has one. So every step that might need you shows before `apply`, and in `apply` a `manual` whose fix was enough shows only its change.
+- **A step that asks shows at the default level,** whatever its status. A `ranAlways` run otherwise shows only from `-v`, but one that stops for you is always news. Showing it doesn't make it drift.
+- **The summary counts it among the changes, and beside them,** like `3 changes (1 asks you, 1 may ask you)`, so a step that needs you is clear without reading every line.
 - **A step that asked is a change.** It returns `changed: true`, and `after` and `needs` treat it like a change. In `plan` it's drift, the same as the status it has.
 
 **The terminal:**
 
 - **It reuses the sudo prompt's pieces:** Ctrl-D to skip the host, Ctrl-C to cancel the run, and failing without a TTY.
-- **Without a TTY, a step that would ask fails straight away,** with the instructions under the failure. A host whose manual parts are already done passes those steps without asking, so a script with them still runs unattended. A wait for Enter needs no `timeout`, because a TTY means someone is there.
+- **Without a TTY, a step that would ask fails where it would ask,** with the prompt under the failure. Every step opens its change right before its work, whether that's a fix, a command, or a question, so a missing terminal fails after the change opens, like a fix or a command that fails. If someone does the work before the next `apply`, a `manual` is `resume` there, and the runs that follow it still trigger, which they wouldn't if it had failed before opening its change. A run with `prompt` triggers again anyway, because the open changes it follows don't list it, so it asks again before any run that follows it is reached. A host whose manual parts are already done passes those steps without asking, so a script with them still runs unattended. A wait for Enter needs no `timeout`, because a TTY means someone is there.
 - **A host script can't prompt by itself,** because tsinfra owns the terminal once hosts run in parallel. Hosts run one at a time today, so a step prompts straight away, like the sudo prompt. Once they run in parallel, its prompt goes through the terminal lock in [Interactive commands](#interactive-commands), and the live progress area pauses while it's open.
 
 **`fileHandlers` moves onto it** when it's built. Its fix only sends the requests, and `waitForHandlers`, `pendingExtensionsSchema`, and its timeout error go:
 
 ```ts
-await h.ensure("File handlers", {
+await h.manual("File handlers", {
   needs,
   want: extensionApps,
   check: async ({ read }) => {
@@ -123,8 +138,8 @@ await h.ensure("File handlers", {
   fix: async ({ exec }, { unmet }) => {
     await exec(OSASCRIPT, { env: { SCRIPT: toJxa(setHandlers, unmet) } })
   },
-  manual: "Approve the prompts macOS shows for each file handler.",
-  verify: { timeout: 5 * 60_000 },
+  prompt: "Approve the prompts macOS shows for each file handler.",
+  poll: true,
 })
 ```
 
@@ -132,81 +147,79 @@ await h.ensure("File handlers", {
 
 #### Implementation
 
-Piece 1 moved a run's command into its options as `command`, because `manual` makes it optional, and an optional argument can't come before the options. Four pieces are left. Piece 2 names each context for its scope, because the prompt adds to the CLI's and closes over the host's. `ensure` comes before `run`, because it builds the terminal, the prompt, and the report's pieces, and a run only adds its trigger's rules to them. `fileHandlers` moves last, onto the finished feature.
+Pieces 1 and 2 are done. Piece 1 moved a run's command into its options as `command`, because a run's options become a union of `command` and `prompt`. Piece 2 named each context for its scope, because the prompt adds to the CLI's and closes over the host's. Five pieces are left. Pieces 3 and 4 share `ensure`'s check with `manual`: piece 3 only moves the files, and piece 4 changes them, so its diff shows the changes on top of the moved files. `h.manual` comes next, because it builds the terminal, the prompt, and the report's pieces, and a run's `prompt` only adds its trigger's rules to them. `fileHandlers` moves last, onto the finished feature.
 
-Piece 2, `refactor: name each context for its scope`:
+Piece 3, `refactor: move ensure's check into shared code`:
 
-- **2a: the CLI context.**
-  - `core/session/context.ts` declares `CliContext` beside the other contexts, what the command line gives every host of a run: for now only `mode`, which moves off the host's context, because every host of a run shares it. `HandlerContext` gets it as `cli`, a third scope beside the host's and the step's. Core declares the shape and names the CLI without importing it, and anything standing in for the CLI, like a test or the preview, builds one too. `RunContext` would read as the context of a `run` step.
-  - It comes first, like any context: `runHost(cliContext, hostEntry)`, `createHost(cliContext, hostSetup)`, and `createCallStep(cliContext, hostSetup, scriptBoundary)`. `run.ts` and `converge.ts` read `ctx.cli.mode`.
-  - `HandlerContext` lists its scopes from the widest to the narrowest, `cli`, then `host`, then `step`, and every literal and destructuring of them keeps that order.
-  - `cli/run.ts` builds it once, from `commandLine.mode`. The helpers in `core/__tests__/session.ts` and `report-preview.ts` build their own.
-  - A refactor with no change in behavior, so the existing tests show it.
-- **2b: the host context.**
-  - "Session" meant two things: the stage of a host's run after preparation, and the scope every step on a host shares. It keeps only the stage, which `SessionRecorder` and `SessionFailureRecord` are named for. The scope is the host's.
-  - `SessionContext` becomes `HostContext`, on `ctx.host`. `SessionSetup` becomes `HostSetup`, on `hostEntry.hostSetup`. `createHostSession` becomes `createHost`, because it builds the `Host` the script gets. The test helpers named for the setup follow it, like `buildHostSetupOn`. The other test helpers, like `createSession`, keep their names, because they prepare a host and start its session.
-  - Comments that use "session" for the scope say "host". Ones about the stage, an SSH session, or a process's session stay.
-  - `AGENTS.md`'s vocabulary says what the session is, and names the three contexts, widest first.
-  - A refactor with no change in behavior, so the existing tests show it.
+- `ensure`'s `want`, check, fix, their comparison, and the host check details move from `handlers/ensure/` to `handlers/shared/ensure/`, because `manual` is an ensure a person finishes and shares them. They stay peers, as they were: `want.ts`, `check.ts`, `fix.ts`, `comparison.ts` with `comparison/`, and `host-details.ts`, from `host-check-details.ts`. `handlers/ensure/` goes, and `ensure.ts` keeps its place.
+- `AGENTS.md`'s vocabulary says ensure is also the family of steps whose `want`, `check`, and `fix` the script writes, which `manual` joins, so names in `shared/ensure/` like `EnsureComparison` cover both steps.
+- Only files move, and imports follow them. No identifier, type, or behavior changes, so git shows each file as renamed.
+- `AGENTS.md`'s rule that a step can build on another step's internals becomes that code a second step needs moves into `shared/`, because after the move, no step imports another's.
+- No new tests. The tests change only their imports.
 
-Piece 3, `feat(ensure): ask a person to do a step's work`:
+Piece 4, `refactor: share ensure's options and verify`:
 
-- **3a: the terminal.**
+- `shared/ensure/check.ts` gains `CheckOptions<T>`, the `want` and `check` options, with their JSDoc, and `checkOptionsSchema`, and the narrow that refuses a command check for a record `want`. `EnsureOptions` becomes `extends NeedsOptions, EnvOptions, CheckOptions<T>`, then `fix` and `verify`, so its options keep their order. Its schema becomes `needsOptionsSchema.merge(checkOptionsSchema).merge({ fix, verify })`, the way `file` and `link` merge theirs, then calls the shared narrow and its own pipe. The narrow stays apart from `checkOptionsSchema`, because a schema with a narrow can't be merged. `manual` uses all of them in 5b.
+- `converge`'s `verify` becomes `boolean | VerifyUntil`, where `VerifyUntil` is a function given `verifyOnce` that returns whether the check matched. `file`, `link`, and `dir` keep passing `true`. `ensure` passes `true` or `false` as given, and wraps a wait in a function that calls `waitUntil(verifyOnce, wait)`. `converge` still fails the step when the check didn't match, with the same message. So `manual` passes its asking as `verify` in 5b, and `converge` never learns about prompts.
+- No behavior changes, so there are no new tests.
+
+Piece 5, `feat(manual): ask a person to do a step's work`:
+
+- **5a: the terminal.**
   - `core/terminal.ts` declares `Terminal`, what the CLI lends the session for a prompt: `canPrompt`, whether stdin and stderr are both terminals, and `borrow()`, which waits for the terminal, takes it, and resolves to the function that gives it back. Core declares the shape, because core can't import the CLI, and the CLI owns what a prompt has to move aside. It also holds `isInteractiveTerminal()`, which the CLI and `resolveHostSudo` both use, so the TTY rule lives in one place.
   - The terminal is the control machine's, so it goes on `CliContext`, one for the run, not one per host.
-  - `borrow` is async, though it resolves at once while hosts run one at a time. It's where the [terminal lock](#interactive-commands) goes once they run in parallel, and callers won't change then.
-  - `cli/progress.ts` becomes one display for the run, from `createProgressDisplay()`, with `showPreparing`, `showHost`, `clear`, and `pause`, in place of the separate functions and the per-host stop. `pause` erases the line and stops the host poll from drawing it, and the function it returns draws the running step again. `cli/terminal.ts` builds the run's `Terminal` from it, with `borrow` pausing the display. `cli/run.ts` builds both once, and its `clearProgress` before `finishHosts` becomes the display's `clear`.
-  - No step reads `Terminal`. Only `callStep` does, to build each step's prompt in 3c.
+  - `borrow` is async, though it resolves at once while hosts run one at a time. It's where the [terminal lock](#interactive-commands) goes once they run in parallel, and callers won't change then. Only a caller that borrowed can give it back, which matters once there's a lock.
+  - `cli/progress.ts` becomes one display for the run, from `createProgressDisplay(mode)`, with `showPreparing`, `showHost`, `clear`, `pause`, and `resume`, in place of the separate functions and the per-host stop. `pause` erases the line and holds the poll, and `resume` draws what the line would show now. `cli/terminal.ts` builds the run's `Terminal` from it: borrowing pauses the display, and giving it back resumes it. `cli/run.ts` builds both once, and its `clearProgress` before `finishHosts` becomes the display's `clear`.
+  - No step reads `Terminal`. Only `callStep` does, to build each step's prompt in 5c.
   - The test helpers in `core/__tests__/session.ts` pass a terminal with `canPrompt: false`, and so does `report-preview.ts` for now. `bun test` run from a terminal has a TTY on stdin, and an in-process test must never stop at a prompt. Prompts are tested through the CLI, in a real terminal from `answerPrompts` (`__tests__/terminal.ts`), like the sudo prompt.
-  - No behavior changes, so there are no new tests. The CLI's progress tests pass unchanged. `pause` first runs in 3c, whose tests check that the progress line is erased before a prompt and drawn again after.
-- **3b: the option and the record.**
-  - `handlers/options/manual.ts` holds `ManualOptions` (`manual?: string`) and its schema, a non-empty string, because `run` takes it too.
-  - `EnsureOptions` takes a fix or `manual`, or both: its shared options in an interface, with a union of `{ fix: Fix<T>; manual?: string }` and `{ fix?: Fix<T>; manual: string }`, so a script with neither gets a type error. Its schema's `narrow` refuses neither, and `manual` with `verify: false`, with messages like "an ensure needs a fix, manual, or both". `type.declare` needs the schema's input to match the union, so whether the schema is a union of two objects or one object the `narrow` checks is settled then, with the arktype skill.
-  - `StepRecord.manual` holds the instructions, masked, and stays unset until the step asks. `StepRecorder.recordManual` records it. It's on every step's recorder, not only a converge step's, because a run records it too.
-  - `converge`'s spec takes `fix` as optional, and `manual`, which `file`, `link`, and `dir` leave unset, the way they pass `verify: true`. A step with no fix runs no fix phase, so its `fix` stays empty.
-  - A step records `manual` itself, through `ctx.step.recorder.recordManual`, where it decides it will ask, the same way in both modes. In `plan`, that's where it returns `changed`. In `apply`, it's right before 3c's `getPromptUser`, so a step that fails there for want of a terminal keeps its instructions.
-  - The verify phase moves to `shared/converge/verify.ts` if `converge.ts` passes about 150 lines with this.
-  - Tests in `ensure.test.ts`: `plan` records `manual` for a step that would change, and not for one in sync. A step whose fix makes the check match doesn't record it. Validation tests for neither, an empty `manual`, and `manual` with `verify: false`, and TSTyche tests in `ensure.tst.ts` for neither, each alone, and both.
-- **3c: the prompt.**
-  - `StepContext` gets `getPromptUser`, which `callStep` builds for each step, the way it builds the step's tools, from `call-step/prompt-user.ts`. It closes over `ctx.cli.terminal`, the host's name, and the step's name and kind, so it takes no arguments, and no step reads the terminal. A step calls it where it decides it will ask, right after recording `manual`, and before it changes anything for the ask. It fails with "can't ask a person, because stdin or stderr isn't a terminal" when `canPrompt` is false. Otherwise it returns `promptUser`, which the step calls where it asks, with the instructions and what Enter does. A step can't prompt without the check, because the check is the only way to get `promptUser`.
-  - The decision and the prompt are apart for two of the three cases. A run opens its change and runs its command between them, and an `ensure` with no fix opens its change, which must be open before the instructions show, in case the person changes the host and then presses Ctrl-C or Ctrl-D. An `ensure` with a fix decides and asks at once, after the check after its fix, because the fix may be enough, so it gets `promptUser` and calls it right away.
-  - `promptUser` borrows the terminal, and prints the keyboard shortcuts (`Enter to check now · Ctrl-D to skip this host · Ctrl-C to cancel the entire run`), the host's and the step's names, and the instructions. It closes the key reader and gives the terminal back when the wait ends, however it ends.
+  - No behavior changes, so there are no new tests. The CLI's progress tests pass unchanged. `pause` first runs in 5c, whose tests check that the progress line is erased before a prompt and drawn again after.
+- **5b: the kind and the record.**
+  - `manual` goes in `STEP_GROUPS` as a converge change step, named by its name. `ConvergeStepKind`, the change step kinds, and the kinds `after` and `needs` take follow from it, and every report table keyed by kind fails to compile until it has an entry.
+  - `handlers/manual.ts` holds `ManualOptions`, which extends `CheckOptions` with an optional `fix`, `prompt`, and `poll`, with its schema and its handler. `prompt` is a non-empty string. `poll` is a boolean, `false` by default, or `PollOptions`, which `options/wait.ts` declares beside `WaitOptions`, with the same `interval` default and an optional `timeout`.
+  - `Host` gets `manual`, with the same two signatures as `ensure`, a set `want` first.
+  - `converge`'s `fix` becomes optional, because a step a person finishes may have none. A step with no fix runs no fix phase, so its record has no fix. `converge` opens its change right before the fix, or right before `verify` when there's no fix. Its failure when the check didn't match names the fix only when there's one.
+  - `manual`'s asking lives in `handlers/manual/ask.ts`, and `manual` passes it as `verify`. In this sub-piece, it records the prompt where the step decides to ask, then checks the way `verify: true` or a wait does. The prompt comes in 5c. Where it decides: in `plan`, the handler records it when `converge` returns `changed`, as depending on the fix when the step has one. In `apply`, the asking records it at once for a step with no fix, and at the first check after the fix that differs for a step with one.
+  - `StepRecord.prompt` holds the prompt, masked, and whether asking depends on the fix (`dependsOnFix`). It stays unset until the step decides to ask. `StepRecorder.recordPrompt` records it. It's on every step's recorder, not only a converge step's, because a run records it too.
+  - Tests in `manual.test.ts`: `plan` records the prompt for a step that would change, as depending on the fix with a fix and not without one, and records none for a step in sync. A step whose fix makes the check match ends `changed` without recording it. A secret from the step's `secretEnv` in the prompt is recorded masked. Validation tests for a missing or empty `prompt`, a `prompt` that isn't a string, a bad `poll`, and a command check for a record `want`. TSTyche tests in `manual.tst.ts`: `prompt` is required, `fix` is optional, and `verify` isn't an option.
+- **5c: the prompt.**
+  - `StepContext` gets `promptUser`, which `callStep` builds for each step, the way it builds the step's tools, from `call-step/prompt-user.ts`. It closes over `ctx.cli.terminal`, the host's name, and the step's name and kind, so no step reads the terminal. A step calls it where it asks, after its change opens and right after recording the prompt, with the prompt and what Enter does. It fails with "can't ask a person, because stdin or stderr isn't a terminal" when `canPrompt` is false, so a step that can't ask fails like a fix or a command that fails.
+  - `promptUser` borrows the terminal, and prints the keyboard shortcuts (`Enter to check now · Ctrl-D to skip this host · Ctrl-C to cancel the entire run`), the host's and the step's names, and the prompt. It closes the key reader and gives the terminal back when the wait ends, however it ends.
   - The sudo prompt's shared pieces move into `core/terminal/`, because preparation and the session both use them: `read-hidden-line.ts`, and in `terminal/prompt.ts` the prompt's elements (`keyboardShortcutsElement`, `promptNameElement`, `promptWarningElement`), the skip and cancel shortcuts, and `warnSkippingHost`. `promptForSudoPassword` stays in preparation, and keeps the CLI's `clear` before `finishHosts` in place of borrowing, because moving it onto `Terminal` changes nothing anyone sees. It moves with the terminal lock.
   - `terminal/read-keys.ts` reads keys without echoing them, for a prompt that waits on Enter. `openKeyReader()` returns `nextKey()`, which resolves to `"enter"`, or `"skip"` for Ctrl-D, and `close()`. Ctrl-C closes it and raises `SIGINT` again, like `readHiddenLine`. Other keys are ignored. A call while one is pending returns the same promise, so a poll can race it with its sleep. It keeps one Enter pressed while nothing waits, so an Enter during a check runs another check right after.
-  - `converge` asks when the first check after the fix differs, or, when there's no fix, right after the check before it differs, with `getPromptUser` before it opens its change. With `verify: true`, each Enter runs a check after the fix, and a mismatch prints that the check still differs and waits again. It never times out.
-  - A wait polls through `waitUntil`, with its `timeout` counted from the first check after the fix, as without `manual`, and an Enter runs a check at once. `waitUntil` takes what to wait on between attempts in place of its own `sleep`: a wait without `manual` passes the interval, and one with it passes the interval or the next Enter, whichever comes first. A later `waitFor` passes the interval too.
+  - `manual`'s asking asks where 5b records the prompt. Without `poll`, each Enter runs a check after the fix, and a mismatch prints that the check still differs and waits again. It never times out.
+  - With `poll`, it polls through `waitUntil`, with its `timeout`, when it has one, counted from the first check after the fix, or from the question when there's no fix, and an Enter runs a check at once. `waitUntil` takes an optional `timeout`, and without one it never gives up on its own. `waitUntil` takes what to wait on between attempts in place of its own `sleep`: an `ensure`'s wait passes the interval, and a `manual`'s passes the interval or the next Enter, whichever comes first. A later `waitFor` passes the interval too.
   - Ctrl-D fails the step with "skipped at the prompt" and skips the rest of the host. The step's change stays open, so the next `apply` checks it again, and the follow-ups still trigger.
-  - Tests in `ensure.test.ts`, without a terminal: a step with no fix fails with `manual` recorded and no open change. One whose fix doesn't take fails after the fix, with `manual` recorded and its change open.
-  - Tests in `handlers/__tests__/manual-prompt.test.ts`, with fixture hosts run through the CLI in a terminal, like `sudo-prompt.test.ts`. Their checks count their calls in a temp file. The progress line is erased before the prompt and drawn again after. Two Enters for a check that matches on its third call end `changed`, with three verify attempts and one "still differs". A step with no fix asks right after the check. A fix that takes never prompts. A wait whose check matches on a later poll moves on with no key. A wait with a long `interval` moves on at Enter. A wait that times out fails. Ctrl-D fails the host and leaves the change open. Ctrl-C ends the run.
-- **3d: the report.**
-  - `FinishedStepEntry.isManual` is set from `StepRecord.manual`. The status line shows `* manual` in place of the status's symbol and word, from `manualElement` in `format/elements/entry.ts`, with `MANUAL_SYMBOL` beside `STATUS_SYMBOLS` and `styleManual` (magenta) beside `STATUS_COLORS` in `styles.ts`. The status reason stays.
-  - An `instructions` detail holds them, from 0, first under the step, and first under a failure, before its values. They're the script's words, so they show plain, each line indented.
-  - `getEntryLevel` shows a step that asked from 0, whatever its status, so a `ranAlways` run that would ask in `plan` shows too.
-  - The summary counts a step that asked among the changes and beside them, like `3 changes (1 manual)`, with the parenthesis in the manual color.
-  - Tests in `report.test.ts`: a step that asked in `apply`, and one that would in `plan`, show `* manual` and the instructions at 0. A step that failed without a terminal shows them under its error. The summary counts them. `report-preview.ts`'s `sudoPrompt` pass becomes `prompts`, with a manual `ensure` that asks. The `apply` pass gets one that fails without a terminal.
-- **3e: docs.**
-  - `steps.md`'s `ensure` section takes `manual`: the table's `ensure` row, the `ensure` rules above, and the terminal rules, with `fix` optional in its options. The Waiting paragraph's bullet on prompts points at it, not here.
-  - `cli.md` takes `* manual`, the instructions detail, its level, and the summary count.
-  - `recipes.md`'s reboot recipe shows a manual login with `manual`, in place of a fix that only fails with the instructions.
-  - This section keeps only what's left: `run`'s `manual`, and `fileHandlers`. [Interactive commands](#interactive-commands) says its lock grows from `Terminal`.
-  - `AGENTS.md` gets `manual` and the instructions in the vocabulary, and `Terminal` in the architecture: core prompts only through the terminal the CLI lends it.
+  - Tests in `manual.test.ts`, without a terminal: a step with no fix fails with the prompt recorded and its change open, and the next `apply` is `resume` once its check matches. One whose fix doesn't take fails after the fix, with the prompt recorded and its change open, and the next `apply` runs the fix and fails the same way.
+  - Tests in `handlers/__tests__/manual-prompt.test.ts`, with fixture hosts run through the CLI in a terminal, like `sudo-prompt.test.ts`. Their checks count their calls in a temp file. The progress line is erased before the prompt and drawn again after. Two Enters for a check that matches on its third call end `changed`, with three verify attempts and one "still differs". A step with no fix asks right after the check. A fix that takes never prompts. A poll whose check matches on a later attempt moves on with no key. A poll with a long `interval` moves on at Enter. A poll with a `timeout` fails when it's up, and one without keeps going past where it would have. Ctrl-D fails the host and leaves the change open. Ctrl-C ends the run.
+- **5d: the report.**
+  - A `prompt` detail holds the prompt and whether it depends on the fix, from 0, first under the step, and first under a failure, before its values. Its label is `asks you:`, or `may ask you:` when it depends on the fix, in `stylePrompt` (magenta), beside `STATUS_COLORS` in `styles.ts`. The prompt follows it in `stylePlain`, because it's the script's words, each line indented. The status line doesn't change.
+  - `getEntryLevel` shows a step with a prompt from 0, whatever its status, so a `ranAlways` run that would ask in `plan` shows too.
+  - The summary counts a step with a prompt among the changes and beside them, like `3 changes (1 asks you, 1 may ask you)`, with the parenthesis in the prompt color. `may ask you` shows only in `plan`.
+  - Tests in `report.test.ts`: a step that asked in `apply` shows `asks you:` and the prompt at 0. In `plan`, a `manual` with no fix shows `asks you:`, and one with a fix shows `may ask you:`. In `apply`, a `manual` whose fix was enough shows no prompt. A step that failed without a terminal shows it under its error. The summary counts them. `report-preview.ts`'s `sudoPrompt` pass becomes `prompts`, with a `manual` that asks. The `apply` pass gets one that fails without a terminal.
+- **5e: docs.**
+  - `steps.md` takes a `manual` section: the table above, the `manual` rules, and the terminal rules, and the table for choosing a step gets its row. The Waiting paragraph's bullet on prompts points at it, not here. In When an apply doesn't finish, a change opens before a `manual`'s question when it has no fix, the same as before a fix.
+  - `cli.md` takes the prompt detail, its two labels, its level, and the summary count.
+  - `recipes.md`'s reboot recipe uses `manual` for the login, in place of a fix that only fails with the instructions.
+  - `README.md`, the top-level `README.md`, and `src/index.ts` list the new step, and `ManualOptions` is exported.
+  - This section keeps only what's left: a run's `prompt`, and `fileHandlers`. [Interactive commands](#interactive-commands) says its lock grows from `Terminal`.
+  - `AGENTS.md` gets `manual` and the prompt in the vocabulary, and `Terminal` in the architecture: core prompts only through the terminal the CLI lends it.
 
-Piece 4, `feat(run): ask a person to do a run's work`:
+Piece 6, `feat(run): ask a person after a change`:
 
-- **4a: the run asks.**
-  - `RunOptions` extends `ManualOptions`, and `command` becomes optional, with the same union, refusal, and TSTyche tests as `ensure`'s, in a new `run.tst.ts`.
-  - In `plan`, a triggered run with `manual` records it. In `apply`, a triggered run with `manual` records it and calls `getPromptUser` first, so one that can't prompt fails before it opens its change or runs its command. Otherwise it opens its change, runs its command if it has one, then calls `promptUser`, where Enter means done. The prompt reads `Enter when it's done`. `recordFollowUp` runs only after Enter, so Ctrl-D leaves the run unlisted on the open changes it follows, and the next `apply` asks again as `ranFromOpenChanges`.
-  - Tests in `run.test.ts` and `open-changes.test.ts`, without a terminal: `plan` records `manual` for a triggered run, and not for one that isn't. `apply` fails before the command, with no open change of its own, and the next `apply` triggers it again. In `manual-prompt.test.ts`: Enter lists the run on the open changes it follows. Ctrl-D leaves it unlisted, and the next `apply` asks again. A run with a command and `manual` runs the command first.
-- **4b: docs.** `steps.md`'s run section takes `manual` and the run rules above. `report-preview.ts`'s `prompts` pass gets a manual run. This section keeps only `fileHandlers`.
+- **6a: the run asks.**
+  - `RunOptions` becomes a union of a command run, which keeps `EnvOptions`, and a prompt run, which takes only `after` and `prompt`. The schema refuses both and neither, with TSTyche tests in a new `run.tst.ts`.
+  - In `plan`, a triggered prompt run records its prompt. In `apply`, it opens its change, records the prompt, and calls `promptUser`, where Enter means done, so one that can't prompt fails after its change opens, like a command run whose command fails. The prompt reads `Enter when it's done`. `recordFollowUp` runs only after Enter, so Ctrl-D leaves the run unlisted on the open changes it follows, and the next `apply` asks again as `ranFromOpenChanges`.
+  - Tests in `run.test.ts` and `open-changes.test.ts`, without a terminal: `plan` records the prompt for a triggered run, and not for one that isn't. `apply` fails with its own change open, and the next `apply` triggers it again and asks again, because the open changes it follows don't list it. A prompt run that follows a command run asks again without the command running again. In `manual-prompt.test.ts`: Enter lists the run on the open changes it follows. Ctrl-D leaves it unlisted, and the next `apply` asks again.
+- **6b: docs.** `steps.md`'s run section takes `prompt` and the run rules above, and When an apply doesn't finish says a change opens before a run's question, the same as before its command. `report-preview.ts`'s `prompts` pass gets a prompt run. This section keeps only `fileHandlers`.
 
-Piece 5, `feat(integrations): move fileHandlers onto manual steps`:
+Piece 7, `feat(integrations): move fileHandlers onto manual steps`:
 
-- **5a: `fileHandlers` asks.**
-  - Its fix only sends the requests, and the step takes `manual` and `verify: { timeout: 5 * 60_000 }`, as in the example above. `waitForHandlers`, `pendingExtensionsSchema`, `APPROVAL_TIMEOUT_MINUTES`, and the timeout error go. The extensions still pending show as the last check's unmet values, in place of the error's list.
-  - Ctrl-D now ends the wait early, for a prompt you declined, which today waits the full 5 minutes.
-  - Its tests only read and `plan`, so they gain a `plan` test that records `manual`.
-  - `integrations.md`'s bullet on macOS's prompts says the step shows the instructions, checks every 2 seconds, and moves on at Enter.
-  - This section leaves the roadmap. The links left to `#manual-steps`, like this roadmap's Interactive commands and prompt step, point at `steps.md`. The TOC is regenerated.
+- **7a: `fileHandlers` asks.**
+  - It becomes a `manual`: its fix only sends the requests, with the `prompt` and `poll: true` in the example above. `waitForHandlers`, `pendingExtensionsSchema`, `APPROVAL_TIMEOUT_MINUTES`, and the timeout error go, because someone at the terminal ends the wait with Ctrl-D. The extensions still pending show as the last check's unmet values, in place of the error's list.
+  - Ctrl-D now ends the wait, for a prompt you declined, which today waits the full 5 minutes.
+  - Its tests only read and `plan`, so they gain a `plan` test that records the prompt.
+  - `integrations.md`'s bullet on macOS's prompts says the step shows the prompt, checks every 2 seconds, and moves on at Enter.
+  - This section leaves the roadmap. The links left to `#manual-steps`, like this roadmap's Interactive commands and prompt step, and `steps.md`'s Waiting bullet, point at `steps.md`. The TOC is regenerated.
 
 ### More integrations
 
@@ -645,7 +658,7 @@ Opt-in features with no real case yet:
   - **Under sudo:** sudo resets PATH to its `secure_path`, so a `sudo: true` step gets the same line inside its nested shell. A `sudo` command inside a script still gets sudo's own PATH.
   - **Entries:** an entry must be absolute or start with `~/`. A `~/` entry resolves against the home directory that preparation reads, like `file`'s paths. An entry can't hold `:`, because PATH splits on it.
   - **Why not `env`:** a step's `env` sets literal values for that one step, so it can't extend `PATH`. `path` would prepend to it in every command on the host.
-- **A prompt step that returns a value,** a `read` answered by the user, like `h.prompt(name, { secret: true })`, for values that only exist at run time, like a Plex claim token or a 2FA code. The script decides when to ask, like only when a `read` shows the server isn't claimed yet. It prompts in `plan` too, so later steps can show a real diff. Ansible's `pause` saves its answer the same way.
+- **A prompt step that returns a value,** a `read` answered by the user, like `h.prompt(name, { secret: true })`, for values that only exist at run time, like a Plex claim token or a 2FA code. The script decides when to ask, like only when a `read` shows the server isn't claimed yet. It prompts in `plan` too, so later steps can show a real diff. Ansible's `pause` saves its answer the same way. It probably needs a name other than `h.prompt`, like `h.input`, because `prompt` is already the option on `h.manual` and a run that asks a person to do the work, and `h.prompt` would read like one of those (see [Manual steps](#manual-steps)).
 
   It reuses the sudo prompt's pieces and the terminal lock, the same way a [manual step](#manual-steps) does.
 

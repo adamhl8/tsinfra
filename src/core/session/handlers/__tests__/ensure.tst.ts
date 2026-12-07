@@ -2,14 +2,14 @@ import { describe, expect, it } from "tstyche"
 
 import type { Host } from "#core/session.ts"
 import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
-import type { Check } from "#core/session/handlers/ensure/check.ts"
-import type { RecordPrimitive, RecordValue } from "#core/session/handlers/ensure/comparison/record.ts"
+import type { Check } from "#core/session/handlers/shared/ensure/check.ts"
+import type { RecordPrimitive, RecordValue } from "#core/session/handlers/shared/ensure/comparison/record.ts"
 import type {
   NestedExtraItems,
   NestedExtraKey,
-} from "#core/session/handlers/ensure/comparison/record/difference/nested-extra.ts"
-import type { FixDifference } from "#core/session/handlers/ensure/fix.ts"
-import type { Want, WantOf } from "#core/session/handlers/ensure/want.ts"
+} from "#core/session/handlers/shared/ensure/comparison/record/difference/nested-extra.ts"
+import type { FixDifference } from "#core/session/handlers/shared/ensure/fix.ts"
+import type { Want, WantOf } from "#core/session/handlers/shared/ensure/want.ts"
 import type { ReadTools } from "#core/session/handlers/tools.ts"
 
 declare const h: Host

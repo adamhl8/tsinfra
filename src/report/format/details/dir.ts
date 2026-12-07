@@ -1,4 +1,4 @@
-import type { RecordComparisonValues, RecordValue } from "#core/session/handlers/ensure/comparison/record.ts"
+import type { RecordComparisonValues, RecordValue } from "#core/session/handlers/shared/ensure/comparison/record.ts"
 import { toModeBits } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
 import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatAlignedRow } from "#report/format/details/shared/aligned-row.ts"

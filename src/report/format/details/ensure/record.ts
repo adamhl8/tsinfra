@@ -3,17 +3,17 @@ import type {
   RecordPrimitive,
   RecordValue,
   RecordWant,
-} from "#core/session/handlers/ensure/comparison/record.ts"
+} from "#core/session/handlers/shared/ensure/comparison/record.ts"
 import type {
   DifferingMark,
   DifferingRecord,
-} from "#core/session/handlers/ensure/comparison/record/difference/differing.ts"
-import type { NestedExtraEntry } from "#core/session/handlers/ensure/comparison/record/difference/nested-extra.ts"
+} from "#core/session/handlers/shared/ensure/comparison/record/difference/differing.ts"
+import type { NestedExtraEntry } from "#core/session/handlers/shared/ensure/comparison/record/difference/nested-extra.ts"
 import {
   isNestedList,
   isNestedRecord,
   isNestedSet,
-} from "#core/session/handlers/ensure/comparison/record/nested-kinds.ts"
+} from "#core/session/handlers/shared/ensure/comparison/record/nested-kinds.ts"
 import type { DetailRows } from "#report/format/details.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
 import { isPastLineLimit } from "#report/format/details/diff/limits.ts"

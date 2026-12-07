@@ -1,17 +1,17 @@
 import type { Type } from "arktype"
 import { type } from "arktype"
 
-import { getWantKind } from "#core/session/handlers/ensure/comparison.ts"
-import type { BooleanWant } from "#core/session/handlers/ensure/comparison/boolean.ts"
-import { booleanWantSchema } from "#core/session/handlers/ensure/comparison/boolean.ts"
-import type { ListWant } from "#core/session/handlers/ensure/comparison/list.ts"
-import { listWantSchema } from "#core/session/handlers/ensure/comparison/list.ts"
-import type { RecordWant, RecordWantOf } from "#core/session/handlers/ensure/comparison/record.ts"
-import { recordWantSchema } from "#core/session/handlers/ensure/comparison/record.ts"
-import type { SetWant } from "#core/session/handlers/ensure/comparison/set.ts"
-import { setWantSchema } from "#core/session/handlers/ensure/comparison/set.ts"
-import type { StringWant } from "#core/session/handlers/ensure/comparison/string.ts"
-import { stringWantSchema } from "#core/session/handlers/ensure/comparison/string.ts"
+import { getWantKind } from "#core/session/handlers/shared/ensure/comparison.ts"
+import type { BooleanWant } from "#core/session/handlers/shared/ensure/comparison/boolean.ts"
+import { booleanWantSchema } from "#core/session/handlers/shared/ensure/comparison/boolean.ts"
+import type { ListWant } from "#core/session/handlers/shared/ensure/comparison/list.ts"
+import { listWantSchema } from "#core/session/handlers/shared/ensure/comparison/list.ts"
+import type { RecordWant, RecordWantOf } from "#core/session/handlers/shared/ensure/comparison/record.ts"
+import { recordWantSchema } from "#core/session/handlers/shared/ensure/comparison/record.ts"
+import type { SetWant } from "#core/session/handlers/shared/ensure/comparison/set.ts"
+import { setWantSchema } from "#core/session/handlers/shared/ensure/comparison/set.ts"
+import type { StringWant } from "#core/session/handlers/shared/ensure/comparison/string.ts"
+import { stringWantSchema } from "#core/session/handlers/shared/ensure/comparison/string.ts"
 
 type BaseWant = BooleanWant | StringWant | ListWant | SetWant
 

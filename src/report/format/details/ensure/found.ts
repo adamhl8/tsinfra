@@ -1,4 +1,4 @@
-import type { RecordWant } from "#core/session/handlers/ensure/comparison/record.ts"
+import type { RecordWant } from "#core/session/handlers/shared/ensure/comparison/record.ts"
 import type { DetailRows } from "#report/format/details.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
 import { isPastLineLimit } from "#report/format/details/diff/limits.ts"

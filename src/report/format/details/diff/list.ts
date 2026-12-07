@@ -2,7 +2,7 @@ import type { ArrayChange } from "diff"
 import { diffArrays } from "diff"
 import { isDeepEqual } from "remeda"
 
-import type { RecordValue } from "#core/session/handlers/ensure/comparison/record.ts"
+import type { RecordValue } from "#core/session/handlers/shared/ensure/comparison/record.ts"
 import { formatFramedDiff, formatUnframedDiff } from "#report/format/details/diff/frame.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
 import { DIFF_CONTEXT_LINES, FULL_DIFF_TIMEOUT_MS } from "#report/format/details/diff/limits.ts"

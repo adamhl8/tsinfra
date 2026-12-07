@@ -1,4 +1,4 @@
-import type { EnsureComparisonValues } from "#core/session/handlers/ensure/comparison.ts"
+import type { EnsureComparisonValues } from "#core/session/handlers/shared/ensure/comparison.ts"
 import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatAlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { gotValueElement, wantValueElement } from "#report/format/elements/values.ts"
