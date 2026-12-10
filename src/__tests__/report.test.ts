@@ -2433,6 +2433,92 @@ describe("renderHostBlock for a step still open from an earlier apply", () => {
   })
 })
 
+describe("renderHostBlock and renderSummary for a prompt", () => {
+  it("should show 'will prompt:' for a manual with no fix and 'may prompt:' for one with a fix in plan", async () => {
+    const hostRecord = await runNamedHost(
+      "a",
+      async (h) => {
+        await h.manual("Grant access", {
+          want: true,
+          check: "false",
+          prompt: "Open Privacy & Security,\nand turn on Terminal.",
+        })
+        await h.manual("Set handlers", { want: true, check: "false", fix: "true", prompt: "Approve the prompts." })
+      },
+      "plan",
+    )
+
+    expect([renderRecord(hostRecord, "plan"), renderRecordsSummary([hostRecord], "plan")]).toStrictEqual([
+      [
+        "a",
+        "  ~ change: (manual) Grant access",
+        "      will prompt: Open Privacy & Security,",
+        "                   and turn on Terminal.",
+        "  ~ change: (manual) Set handlers",
+        "      may prompt: Approve the prompts.",
+      ].join("\n"),
+      [
+        "Steps after a change were checked without that change, so apply may differ.",
+        "",
+        "a   2 changes (1 will prompt, 1 may prompt)",
+      ].join("\n"),
+    ])
+  })
+
+  it("should show 'prompted:' in apply for a step that prompted, and nothing for one whose fix was enough", async () => {
+    const dir = await makeTempDir()
+    const hostRecord = await runNamedHost(
+      "a",
+      async (h) => {
+        for (const stepName of ["Set handlers", "Grant access"]) {
+          const marker = path.join(dir, stepName)
+          // oxlint-disable-next-line no-await-in-loop - steps run one at a time
+          await h.manual(stepName, {
+            want: true,
+            check: `test -f '${marker}'`,
+            fix: `touch '${marker}'`,
+            prompt: "Turn on Full Disk Access.",
+          })
+        }
+      },
+      "apply",
+    )
+    // Record the prompt the way `promptUntil` does, because an in-process test can't prompt.
+    const [, promptedRecord] = getFinishedStepRecords(hostRecord)
+    if (promptedRecord) promptedRecord.prompt = { text: "Turn on Full Disk Access.", dependsOnFix: false }
+
+    expect([renderRecord(hostRecord, "apply"), renderRecordsSummary([hostRecord], "apply")]).toStrictEqual([
+      [
+        "a",
+        "  ~ change: (manual) Set handlers",
+        "  ~ change: (manual) Grant access",
+        "      prompted: Turn on Full Disk Access.",
+      ].join("\n"),
+      "a   2 changes (1 prompted)",
+    ])
+  })
+
+  it("should show 'will prompt:' under the failure of a step that couldn't prompt", async () => {
+    const hostRecord = await runNamedHost(
+      "a",
+      async (h) => {
+        await h.manual("Grant access", { want: true, check: "false", prompt: "Turn on Full Disk Access." })
+      },
+      "apply",
+    )
+
+    expect([renderRecord(hostRecord, "apply"), renderRecordsSummary([hostRecord], "apply")]).toStrictEqual([
+      [
+        "a",
+        "  ! failed: (manual) Grant access",
+        "      can't prompt, because stdin or stderr isn't a terminal",
+        "        will prompt: Turn on Full Disk Access.",
+      ].join("\n"),
+      "a   failed",
+    ])
+  })
+})
+
 describe("renderStepKindAndName", () => {
   it("should show a step's kind and only the first line of its name", async () => {
     const hostRecord = await runNamedHost(

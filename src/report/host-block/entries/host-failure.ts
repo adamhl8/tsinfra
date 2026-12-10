@@ -3,12 +3,12 @@ import type { HostRecord } from "#core/recorder/records/host.ts"
 import type { HostFailureRecord, UnownedFailureRecord } from "#core/recorder/records/host/failure.ts"
 import type { Detail, EntryName, HostFailureEntry } from "#report/host-block.ts"
 import {
-  toHintDetails,
   toHostFunctionFailureDetails,
   toPreparationFailureDetails,
   toSavedStateFailureDetails,
   toStepFailureDetails,
 } from "#report/host-block/entries/details.ts"
+import { toHintDetails } from "#report/host-block/entries/details/hint.ts"
 import { toStepName } from "#report/host-block/entries/step.ts"
 
 /** Returns what a failure no step owns shows under its error, before any hints, for its kind. */

@@ -8,8 +8,8 @@ const OPTION_DEFAULTS = new Map<string, unknown>(Object.entries(RECORDED_OPTION_
 const OPTION_STAND_INS = new Map<string, string>(Object.entries(RECORDED_STAND_INS))
 
 /**
- * Returns the options the record holds: each one that's set and not at its default, as given or as its stand-in. The
- * record holds only what a step or a tool call set.
+ * Returns the options the record holds: each one that's set and not at its default, as validated or as its stand-in.
+ * The record holds only what a step or a tool call set.
  */
 export const toRecordedOptions = (options: StepOptionsToRecord): StepOptionsRecord => {
   const setEntries = Object.entries(options).filter(
@@ -21,6 +21,6 @@ export const toRecordedOptions = (options: StepOptionsToRecord): StepOptionsReco
   ])
   // Return the result unchecked, because `Object.fromEntries` loses the keys' types.
   // TypeScript accepts it as `StepOptionsRecord` only because every option is optional.
-  // Each entry is still an option the record holds, as given or as its stand-in.
+  // Each entry is still an option the record holds, as validated or as its stand-in.
   return Object.fromEntries(recordedEntries)
 }

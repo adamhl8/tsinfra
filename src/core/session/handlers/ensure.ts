@@ -6,8 +6,8 @@ import type { HandlerContext } from "#core/session/context.ts"
 import type { EnvOptions } from "#core/session/handlers/options/command.ts"
 import type { HandlerOptions, NeedsOptions } from "#core/session/handlers/options/step.ts"
 import { needsOptionsSchema, NO_NEEDS } from "#core/session/handlers/options/step.ts"
-import type { WaitOptions } from "#core/session/handlers/options/wait.ts"
-import { waitOptionsSchema } from "#core/session/handlers/options/wait.ts"
+import type { VerifyOptions } from "#core/session/handlers/options/verify.ts"
+import { verifyOptionsSchema } from "#core/session/handlers/options/verify.ts"
 import type { ChangeHandlerReturn } from "#core/session/handlers/shared/change-step-result.ts"
 import { withChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { runChange } from "#core/session/handlers/shared/change.ts"
@@ -36,7 +36,7 @@ export interface EnsureOptions<T extends WantOf<T>> extends NeedsOptions, EnvOpt
    * every `interval` until it matches or `timeout` passes, for a change that shows only a moment after the fix. Set it
    * to false only for a fix whose effect nothing in the run can make visible, like one that needs a reboot.
    */
-  verify?: boolean | WaitOptions
+  verify?: boolean | VerifyOptions
 }
 
 // Validate the options at runtime too, because a script can get past the types, like with `as` or `@ts-ignore`.
@@ -48,7 +48,7 @@ const ensureOptionsSchema = type
   .type(
     needsOptionsSchema
       .merge(checkOptionsSchema)
-      .merge({ fix: fixSchema, "verify?": type("boolean").or(waitOptionsSchema) }),
+      .merge({ fix: fixSchema, "verify?": type("boolean").or(verifyOptionsSchema) }),
   )
   .narrow(refuseCommandForRecordWant)
   .pipe((options) => ({ verify: true, needs: NO_NEEDS, ...options, want: tagWant(options.want) }))
@@ -71,7 +71,9 @@ export const handleEnsure = async (
   recordOptions({ verify })
 
   const verifyAfterFix: boolean | VerifyUntil =
-    typeof verify === "boolean" ? verify : async (verifyOnce) => waitUntil(verifyOnce, verify)
+    typeof verify === "boolean"
+      ? verify
+      : async (verifyOnce) => waitUntil(verifyOnce, { ...verify, trigger: undefined })
 
   const status = await converge(ctx, {
     needs,

@@ -33,6 +33,7 @@ import type { Host } from "#core/session.ts"
 import { createHost } from "#core/session.ts"
 import type { CliContext, HostSetup } from "#core/session/context.ts"
 import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
+import type { ManualOptions } from "#core/session/handlers/manual.ts"
 import type { ReadOptions } from "#core/session/handlers/read.ts"
 import type { RunOptions } from "#core/session/handlers/run.ts"
 import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
@@ -89,6 +90,9 @@ const createTestCliContext = (mode: Mode): CliContext => ({
     borrow: async () => () => {
       /* empty */
     },
+  },
+  showRunningStep: () => {
+    /* empty */
   },
 })
 
@@ -318,6 +322,12 @@ export const readOrMessage = async (h: Host, cmd: string, options?: ReadOptions)
 /** Runs `h.ensure` and returns its result, or the thrown error's message chain. */
 export const ensureOrMessage = async <T extends WantOf<T>>(h: Host, options: EnsureOptions<T>) => {
   const result = await attempt(async () => h.ensure("Make marker", options))
+  return isErr(result) ? messageChain(result) : result
+}
+
+/** Runs `h.manual` and returns its result, or the thrown error's message chain. */
+export const manualOrMessage = async <T extends WantOf<T>>(h: Host, options: ManualOptions<T>) => {
+  const result = await attempt(async () => h.manual("Grant access", options))
   return isErr(result) ? messageChain(result) : result
 }
 

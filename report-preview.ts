@@ -5,20 +5,21 @@ import process from "node:process"
 
 // Prints each distinct piece of the report, and the combinations of pieces that matter, to inspect the output by eye.
 // It uses as few hosts and steps as it can, so it shows each piece once, not every wording or error message.
-// It runs `plan` for what only shows in `plan`, then `apply` for the rest.
-// Every pass shows the level its `-v` flags ask for, like the CLI, so `bun report-preview.ts -vv` shows level 2, and
-// each level adds to the same hosts.
-// Run it with `bask report-preview`, and with `NO_COLOR=1` to see it without colors.
-// It runs the hosts in a child process with a temp `HOME`, so their saved state never lands in the real home.
-// Run `bun report-preview.ts --sudo-prompt` to also get the sudo password prompt, against a fake `sudo` that accepts
-// only the password `tsinfra`, and type at it.
+// `plan` shows what only shows in `plan`, `apply` the rest, `prompts` the prompts to type at, and `errors` tsinfra's
+// own errors. Run `bun report-preview.ts --help` for its passes and flags, and set `NO_COLOR=1` to see it without colors.
+// It runs the hosts in a child process with a temp `HOME`, so their saved state never lands in the real home, and a
+// fake `sudo` first on `PATH`, which accepts only the password `tsinfra`, so a prompt never reaches the real one.
+import { argument, choice, message, object, option } from "@optique/core"
+import { defineProgram } from "@optique/core/program"
+import { run } from "@optique/run"
 import bun, { spawn } from "bun"
 import pc from "picocolors"
-import type { Result } from "ts-explicit-errors"
 import { err, isErr } from "ts-explicit-errors"
 
-import { printTsinfraError } from "#cli/errors.ts"
+import { ERROR_THEME, printTsinfraError } from "#cli/errors.ts"
 import { getExitCode } from "#cli/exit-code.ts"
+import { createProgressDisplay } from "#cli/progress.ts"
+import { createTerminal } from "#cli/terminal.ts"
 import type { HostFunction, HostSudo } from "#core/hosts/host.ts"
 import { finishHosts, initializeHosts } from "#core/hosts/prepare.ts"
 import { runHost } from "#core/hosts/run.ts"
@@ -44,13 +45,19 @@ import { renderSummary } from "#report/summary.ts"
 import type { Verbosity } from "#report/verbosity.ts"
 import { toVerbosity } from "#report/verbosity.ts"
 
-/** One run of the preview: `plan` shows what only shows in `plan`, `apply` the rest, and `sudoPrompt` the prompt. */
-type PreviewPass = "plan" | "apply" | "sudoPrompt"
+/** The preview's passes, in the order it runs them. */
+const PREVIEW_PASSES = ["plan", "apply", "prompts", "errors"] as const
+
+/** One run of the preview, which prints one section of its output. */
+type PreviewPass = (typeof PREVIEW_PASSES)[number]
+
+/** A pass that runs hosts, which is every pass but `errors`. */
+type HostPass = Exclude<PreviewPass, "errors">
 
 interface Scenario {
   name: string
   target: string
-  pass: PreviewPass
+  pass: HostPass
   /** The host's `sudo` option. Defaults to `false`. */
   sudo?: HostSudo
   fn: HostFunction
@@ -90,12 +97,16 @@ const createScenarios = (dir: string): Scenario[] => {
       (await read(`cat '${marker(file)}' 2>/dev/null || true`)) === "done" ? want : got,
     fix: `echo done > '${marker(file)}'`,
   })
+  // Count the check's runs in a marker, and match from the `matchAt`th, so a prompt waits that many checks.
+  const countedCheck = (file: string, matchAt: number) =>
+    `n=$(( $(cat '${marker(file)}' 2>/dev/null || echo 0) + 1 )); echo "$n" > '${marker(file)}'; [ "$n" -ge ${matchAt} ]`
 
   return [
     {
       // `~ change`, `? waiting` with a `needs` reason naming two steps, a waiting `sudo: true` file, whose options line
       // shows from `-v` without calling sudo, the waiting count, and the plan reminder. An always run next to the change
-      // shows only from `-v`, and stays out of the summary's count.
+      // shows only from `-v`, and stays out of the summary's count. A `manual` with no fix shows `will prompt:`, its
+      // later line under its first, and one with a fix `may prompt:`, both counted in the summary.
       name: "plan",
       target: "@local",
       pass: "plan",
@@ -105,6 +116,12 @@ const createScenarios = (dir: string): Scenario[] => {
         await h.ensure("Install editor plugins", { needs: [brew, fish], ...touchStep("editor") })
         await h.file(marker("sudo-conf"), "a\n", { needs: [brew], sudo: true })
         await h.run("Prune docker", { after: "always", command: "true" })
+        await h.manual("Grant Full Disk Access", {
+          want: true,
+          check: `test -f '${marker("disk-access")}'`,
+          prompt: "In System Settings, open Privacy & Security, then Full Disk Access,\nand turn on Terminal.",
+        })
+        await h.manual("Set file handlers", { ...touchStep("handlers"), prompt: "Approve the prompts macOS shows." })
       },
     },
     {
@@ -380,10 +397,23 @@ const createScenarios = (dir: string): Scenario[] => {
       },
     },
     {
+      // A `manual` that can't prompt, because the pass has no terminal, with `will prompt:` above the failure's values.
+      name: "no-terminal",
+      target: "@local",
+      pass: "apply",
+      fn: async (h) => {
+        await h.manual("Grant Full Disk Access", {
+          want: true,
+          check: "false",
+          prompt: "In System Settings, open Privacy & Security, then Full Disk Access, and turn on Terminal.",
+        })
+      },
+    },
+    {
       // Two hosts that prompt one after the other, to try the right password, a wrong one, three wrong ones, and Ctrl-D.
       name: "first-prompt",
       target: "@local",
-      pass: "sudoPrompt",
+      pass: "prompts",
       sudo: true,
       fn: async (h) => {
         await h.read("true")
@@ -392,10 +422,50 @@ const createScenarios = (dir: string): Scenario[] => {
     {
       name: "second-prompt",
       target: "@local",
-      pass: "sudoPrompt",
+      pass: "prompts",
       sudo: true,
       fn: async (h) => {
         await h.read("true")
+      },
+    },
+    {
+      // A `manual` whose fix is enough, which never prompts and shows no prompt. One with no fix, a two-line prompt, and
+      // a `secretEnv` value in it as `[MASKED]`, whose check matches at the second Enter, so the first says it still
+      // differs. One with a fix that isn't enough and `autoVerify`, whose check matches on its own after about 3
+      // seconds. The progress line stays above each prompt, and `prompted:` and the summary's count follow.
+      name: "manual",
+      target: "@local",
+      pass: "prompts",
+      fn: async (h) => {
+        await h.manual("Set file handlers", { ...touchStep("handlers"), prompt: "Approve the prompts macOS shows." })
+        await h.manual("Sign in to the app", {
+          want: true,
+          check: countedCheck("sign-in-checks", 3),
+          prompt: "Paste the token s3cret-token into the app's settings,\nthen press Enter, twice.",
+          secretEnv: { TOKEN: "s3cret-token" },
+        })
+        await h.manual("Approve the login item", {
+          want: true,
+          check: countedCheck("login-item-checks", 5),
+          fix: "true",
+          prompt: "Wait, and it verifies on its own.",
+          autoVerify: { interval: 1000 },
+        })
+      },
+    },
+    {
+      // A `manual` whose `autoVerify` timeout runs out, with its warning on the terminal, then its failure with
+      // `will prompt:`.
+      name: "manual-timeout",
+      target: "@local",
+      pass: "prompts",
+      fn: async (h) => {
+        await h.manual("Grant Full Disk Access", {
+          want: true,
+          check: "false",
+          prompt: "Wait 5 seconds, and the step times out.",
+          autoVerify: { interval: 1000, timeout: 5000 },
+        })
       },
     },
   ]
@@ -465,10 +535,10 @@ const createHintsRecord = (): HostRecord => ({
   },
 })
 
-const PASS_MODES: Record<PreviewPass, Mode> = {
+const PASS_MODES: Record<HostPass, Mode> = {
   plan: "plan",
   apply: "apply",
-  sudoPrompt: "apply",
+  prompts: "apply",
 }
 
 // Fail `-n`, and with `-S` accept only `tsinfra`, printing what real sudo prints for one wrong try.
@@ -498,13 +568,14 @@ const printHostBlock = (hostRecord: HostRecord, mode: Mode, verbosity: Verbosity
 
 /**
  * Runs the scenarios of one pass at `verbosity`, and prints each block, the summary, and the exit code the CLI would
- * return. `apply` also prints the unknown fact, resume, and hints hosts, as records, after the hosts that ran.
+ * return. Wires the progress line and the terminal the way `cli/run.ts` does, so a prompt looks the way it does in the
+ * CLI. `apply` also prints the unknown fact, resume, and hints hosts, as records, after the hosts that ran.
  */
-const previewPass = async (pass: PreviewPass, verbosity: Verbosity) => {
+const previewHostPass = async (pass: HostPass, verbosity: Verbosity) => {
   const mode = PASS_MODES[pass]
   const dir = await mkdtemp(path.join(os.tmpdir(), "tsinfra-preview-"))
   try {
-    const sudoNote = pass === "sudoPrompt" ? " (fake sudo, password 'tsinfra')" : ""
+    const sudoNote = pass === "prompts" ? " (fake sudo, password 'tsinfra')" : ""
     const verbosityFlag = verbosity > 0 ? ` -${"v".repeat(verbosity)}` : ""
     console.log(pc.cyan(pc.bold(`==== tsinfra ${mode}${verbosityFlag}${sudoNote} ====`)))
     console.log()
@@ -513,21 +584,24 @@ const previewPass = async (pass: PreviewPass, verbosity: Verbosity) => {
     const loadedHosts = scenarios.map((scenario) =>
       Object.assign(scenario, { options: { sudo: scenario.sudo ?? false } }),
     )
+    const progressDisplay = createProgressDisplay(mode)
+    progressDisplay.showPreparing(loadedHosts.length)
     const hostInitializations = await initializeHosts(loadedHosts)
+    // Clear the progress line before finishing, because a sudo password prompt can start there.
+    progressDisplay.clear()
     const hostEntries = await finishHosts(hostInitializations)
-    // Give the hosts a terminal that can't prompt, because no pass has a step that asks a person yet.
-    const terminal: Terminal = {
-      canPrompt: false,
-      // oxlint-disable-next-line typescript/require-await - a terminal's `borrow` returns a promise
-      borrow: async () => () => {
-        /* empty */
-      },
-    }
-    const cliContext: CliContext = { mode, terminal }
+
+    // Prompt only in the `prompts` pass, so `apply` shows a step that fails without a terminal.
+    const cliTerminal = createTerminal(progressDisplay)
+    const terminal: Terminal = { ...cliTerminal, canPrompt: pass === "prompts" && cliTerminal.canPrompt }
+    const cliContext: CliContext = { mode, terminal, showRunningStep: progressDisplay.showStep }
     const printedHostBlocks: PrintedHostBlock[] = []
     for (const hostEntry of hostEntries) {
+      progressDisplay.showHost(hostEntry.hostRecord.name)
       // oxlint-disable-next-line no-await-in-loop - hosts run one at a time, the same as the CLI
-      printedHostBlocks.push(printHostBlock(await runHost(cliContext, hostEntry), mode, verbosity))
+      const hostRecord = await runHost(cliContext, hostEntry)
+      progressDisplay.clear()
+      printedHostBlocks.push(printHostBlock(hostRecord, mode, verbosity))
     }
     if (pass === "apply") {
       printedHostBlocks.push(
@@ -548,78 +622,6 @@ const previewPass = async (pass: PreviewPass, verbosity: Verbosity) => {
   }
 }
 
-const SUDO_PROMPT_FLAG = "--sudo-prompt"
-
-// Set this variable only in the child, so it tells the child that it runs the prompt pass, and where its fake `sudo` is.
-const FAKE_SUDO_PATH_VARIABLE = "TSINFRA_PREVIEW_FAKE_SUDO"
-
-// Set this variable only in the child that runs `plan` and `apply`, so it knows it already has a temp `HOME`.
-const PREVIEW_HOME_VARIABLE = "TSINFRA_PREVIEW_HOME"
-
-/**
- * Runs this script again in a child process with `env` added, and returns the child's exit code. Passes the child every
- * argument, so it shows the same level.
- */
-const runPreviewChild = async (env: Record<string, string>): Promise<number> => {
-  const child = spawn([process.execPath, import.meta.path, ...process.argv.slice(2)], {
-    env: { ...process.env, ...env },
-    stdin: "inherit",
-    stdout: "inherit",
-    stderr: "inherit",
-  })
-  return child.exited
-}
-
-/**
- * Runs the preview in a child process with a temp `HOME`, so the hosts' saved state never lands in the real home. Sets
- * it when the child starts, because a command gets the environment tsinfra started with. Returns the child's exit
- * code.
- */
-const previewWithTempHome = async (): Promise<number> => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "tsinfra-preview-home-"))
-  try {
-    return await runPreviewChild({ HOME: dir, [PREVIEW_HOME_VARIABLE]: dir })
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
-}
-
-/**
- * Runs the prompt pass in a child process, with a fake `sudo` first on `PATH` and a temp `HOME` for the askpass helper.
- * Set them when the child starts, because a command gets the environment tsinfra started with. Returns the child's exit
- * code.
- */
-const previewSudoPrompt = async (): Promise<number> => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "tsinfra-preview-sudo-"))
-  try {
-    const fakeSudoPath = path.join(dir, "bin", "sudo")
-    await bun.write(fakeSudoPath, `${FAKE_SUDO}\n`)
-    await chmod(fakeSudoPath, 0o755)
-
-    return await runPreviewChild({
-      PATH: `${path.dirname(fakeSudoPath)}:${process.env["PATH"]}`,
-      HOME: dir,
-      [FAKE_SUDO_PATH_VARIABLE]: fakeSudoPath,
-    })
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
-}
-
-/** Runs the prompt pass, in the child that `previewSudoPrompt` starts. Stops before any host if the fake isn't found. */
-const runSudoPromptPass = async (verbosity: Verbosity): Promise<number> => {
-  const foundSudo = await runLocal("command -v sudo")
-  if (isErr(foundSudo) || foundSudo.stdout.trim() !== process.env[FAKE_SUDO_PATH_VARIABLE]) {
-    printTsinfraError(
-      err("the preview's fake sudo isn't first on PATH, so it stopped before running real sudo", undefined),
-    )
-    return 1
-  }
-
-  await previewPass("sudoPrompt", verbosity)
-  return 0
-}
-
 /** Prints the kind of error tsinfra itself reports on stderr, outside any host's block. */
 const previewOwnErrors = () => {
   console.log(pc.cyan(pc.bold("==== tsinfra's own errors (stderr) ====")))
@@ -630,37 +632,92 @@ const previewOwnErrors = () => {
   console.log()
 }
 
-// Match a run of short `-v` flags, like `-vv`, which counts as one level per `v`.
-const SHORT_VERBOSE_FLAGS = /^-v+$/v
-
-/** Returns the level the preview's `-v` and `--verbose` flags ask for, like the CLI, or an error for any other argument. */
-const parseVerbosity = (args: string[]): Result<Verbosity> => {
-  let flagCount = 0
-  for (const arg of args) {
-    if (arg === "--verbose") flagCount += 1
-    else if (SHORT_VERBOSE_FLAGS.test(arg)) flagCount += arg.length - 1
-    else if (arg !== SUDO_PROMPT_FLAG)
-      return err(`unknown argument '${arg}', expected -v, -vv, -vvv, --verbose, or ${SUDO_PROMPT_FLAG}`, undefined)
-  }
-
-  return toVerbosity(flagCount)
+// Run each pass by its name, so the passes the command line names run in the order `PREVIEW_PASSES` lists.
+const PASS_PREVIEWS: Record<PreviewPass, (verbosity: Verbosity) => Promise<void> | void> = {
+  plan: async (verbosity) => previewHostPass("plan", verbosity),
+  apply: async (verbosity) => previewHostPass("apply", verbosity),
+  prompts: async (verbosity) => previewHostPass("prompts", verbosity),
+  errors: previewOwnErrors,
 }
 
-const main = async (): Promise<number> => {
-  const verbosity = parseVerbosity(process.argv.slice(2))
-  if (isErr(verbosity)) {
-    printTsinfraError(verbosity)
+const DEFAULT_PASSES: PreviewPass[] = ["plan", "apply", "errors"]
+
+const parser = object({
+  verbosity: option("-v", "--verbose", {
+    description: message`Show more of each host's output, like the CLI. Use -vv and -vvv to show even more`,
+  })
+    .multiple()
+    .map((flags) => toVerbosity(flags.length)),
+  passes: argument(choice(PREVIEW_PASSES, { metavar: "PASS" }), {
+    description: message`A pass to run (default: plan, apply, and errors). prompts waits for you to type at its prompts`,
+  }).multiple(),
+})
+
+const program = defineProgram({
+  parser,
+  metadata: {
+    name: "report-preview.ts",
+    brief: message`Print every piece of tsinfra's report, by running example hosts`,
+  },
+})
+
+// Set this variable only in the child, so it tells the child to run the passes, and where its fake `sudo` is.
+const FAKE_SUDO_PATH_VARIABLE = "TSINFRA_PREVIEW_FAKE_SUDO"
+
+/**
+ * Runs this script again in a child process, with a temp `HOME` and a fake `sudo` first on `PATH`, and returns the
+ * child's exit code. Sets them when the child starts, because a command gets the environment tsinfra started with.
+ * Passes the child every argument, so it runs the same passes at the same level.
+ */
+const previewInChild = async (): Promise<number> => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "tsinfra-preview-home-"))
+  try {
+    const fakeSudoPath = path.join(dir, "bin", "sudo")
+    await bun.write(fakeSudoPath, `${FAKE_SUDO}\n`)
+    await chmod(fakeSudoPath, 0o755)
+
+    const child = spawn([process.execPath, import.meta.path, ...process.argv.slice(2)], {
+      env: {
+        ...process.env,
+        PATH: `${path.dirname(fakeSudoPath)}:${process.env["PATH"]}`,
+        HOME: dir,
+        [FAKE_SUDO_PATH_VARIABLE]: fakeSudoPath,
+      },
+      stdin: "inherit",
+      stdout: "inherit",
+      stderr: "inherit",
+    })
+    return await child.exited
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+/** Runs `passes` in the child that `previewInChild` starts. Stops before any pass if the fake `sudo` isn't found. */
+const runPasses = async (passes: readonly PreviewPass[], verbosity: Verbosity): Promise<number> => {
+  const foundSudo = await runLocal("command -v sudo")
+  if (isErr(foundSudo) || foundSudo.stdout.trim() !== process.env[FAKE_SUDO_PATH_VARIABLE]) {
+    printTsinfraError(
+      err("the preview's fake sudo isn't first on PATH, so it stopped before running real sudo", undefined),
+    )
     return 1
   }
 
-  if (process.env[FAKE_SUDO_PATH_VARIABLE] !== undefined) return runSudoPromptPass(verbosity)
-  if (process.env[PREVIEW_HOME_VARIABLE] === undefined) return previewWithTempHome()
+  const orderedPasses = PREVIEW_PASSES.filter((pass) => passes.includes(pass))
+  for (const pass of orderedPasses) {
+    // oxlint-disable-next-line no-await-in-loop - passes print one after the other
+    await PASS_PREVIEWS[pass](verbosity)
+  }
+  return 0
+}
 
-  await previewPass("plan", verbosity)
-  await previewPass("apply", verbosity)
-  const sudoExitCode = process.argv.includes(SUDO_PROMPT_FLAG) ? await previewSudoPrompt() : 0
-  previewOwnErrors()
-  return sudoExitCode
+const main = async (): Promise<number> => {
+  // Parse in the parent too, so help and usage errors print without starting the child.
+  const { verbosity, passes } = run(program, { help: "option", theme: ERROR_THEME })
+  if (process.env[FAKE_SUDO_PATH_VARIABLE] === undefined) return previewInChild()
+
+  const selectedPasses = passes.length === 0 ? DEFAULT_PASSES : passes
+  return runPasses(selectedPasses, verbosity)
 }
 
 process.exitCode = await main()

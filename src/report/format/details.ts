@@ -8,6 +8,7 @@ import { formatFileValues } from "#report/format/details/file.ts"
 import { formatFailureHint } from "#report/format/details/hint.ts"
 import { formatLinkValues } from "#report/format/details/link.ts"
 import { formatDetailNote } from "#report/format/details/note.ts"
+import { formatPrompt } from "#report/format/details/prompt.ts"
 import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatStderr } from "#report/format/details/stderr.ts"
 import { formatStepEntries } from "#report/format/details/step-entries.ts"
@@ -24,6 +25,7 @@ export type DetailRows = { kind: "aligned"; rows: AlignedRow[] } | { kind: "unal
 
 /** Formats a detail as the rows it prints as, aligned or not. Checks each kind in the order the details show. */
 export const formatDetail = (detail: Detail, diffLimits: DiffLimits): DetailRows => {
+  if (detail.kind === "prompt") return { kind: "unaligned", rows: formatPrompt(detail.text, detail.when) }
   if (detail.kind === "stepOptions") return { kind: "unaligned", rows: formatStepOptions(detail.stepOptions) }
   if (detail.kind === "diff") return { kind: "unaligned", rows: formatFileDiff(detail.got, detail.want, diffLimits) }
   if (detail.kind === "fileComparisonValues") return { kind: "aligned", rows: formatFileValues(detail.values) }

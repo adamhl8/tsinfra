@@ -1,75 +1,37 @@
-import { isDeepEqual, uniqueWith } from "remeda"
-
-import type { FailureHint } from "#core/recorder/failure-hints.ts"
 import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { FinishedStepRecord, StepRecord } from "#core/recorder/records/step.ts"
-import type { ComparisonValues } from "#core/session/step.ts"
-import { toMilliseconds } from "#core/utils.ts"
+import type { Mode } from "#mode.ts"
 import type { Detail } from "#report/host-block.ts"
+import { toChangeValuesDetails } from "#report/host-block/entries/details/change-values.ts"
 import { toCommandsDetail } from "#report/host-block/entries/details/commands.ts"
-import { toComparisonValuesDetails } from "#report/host-block/entries/details/comparisons.ts"
 import { toFailureValuesDetails } from "#report/host-block/entries/details/failure-values.ts"
+import { toPromptDetails } from "#report/host-block/entries/details/prompt.ts"
 import { toStepEntriesDetails } from "#report/host-block/entries/details/step-entries.ts"
 import { toStepOptionsDetails } from "#report/host-block/entries/details/step-options.ts"
-import type { Verbosity } from "#report/verbosity.ts"
-
-// Show how a string, a list, a set, a record, a file, or a link would change, because the step's name doesn't say.
-// An exit code or a boolean needs no details, because the name already says what yes and no mean.
-const SHOWS_CHANGE_DETAILS: Record<ComparisonValues["kind"], boolean> = {
-  exit: false,
-  boolean: false,
-  string: true,
-  list: true,
-  set: true,
-  record: true,
-  file: true,
-  link: true,
-}
-
-/** Returns a step's warnings, which show after what it found, each distinct one once, in the order it was found. */
-const toStepWarningDetails = (stepRecord: StepRecord): Detail[] =>
-  uniqueWith(stepRecord.warnings, isDeepEqual).map((stepWarning) => ({ kind: "stepWarning", stepWarning, from: 0 }))
+import { toStepWarningDetails } from "#report/host-block/entries/details/step-warning.ts"
+import { toVerifyAttemptsNoteDetails } from "#report/host-block/entries/details/verify-attempts.ts"
 
 /**
- * Returns a note saying how many verify attempts a converge step made, and over how long, when it made more than one.
- * Counts every attempt, the ones the commands leave out included.
+ * Returns a finished step's details: its prompt, its options, how a changed step's value would change, any warnings, a
+ * note on its verify attempts, its step logs, then its commands.
  */
-const toVerifyAttemptsNoteDetails = (stepRecord: StepRecord, from: Verbosity): Detail[] => {
-  if (!stepRecord.isConvergeStep) return []
-
-  const { verify } = stepRecord
-  const [firstCheck] = verify
-  const lastCheck = verify.at(-1)
-  if (verify.length < 2 || firstCheck === undefined || lastCheck === undefined) return []
-
-  const span = toMilliseconds(lastCheck.startedAt - firstCheck.startedAt)
-  return [{ kind: "note", note: { kind: "verifyAttempts", count: verify.length, span }, from }]
-}
-
-/** Returns a failure's hints, which show last under its error. */
-export const toHintDetails = (hints: FailureHint[]): Detail[] => hints.map((hint) => ({ kind: "hint", hint, from: 0 }))
-
-/**
- * Returns a finished step's details: its options, how a changed step's value would change, any warnings, a note on its
- * verify attempts, its step logs, then its commands.
- */
-export const toStepDetails = (stepRecord: FinishedStepRecord): Detail[] => {
+export const toStepDetails = (stepRecord: FinishedStepRecord, mode: Mode): Detail[] => {
   const { status } = stepRecord
   const stepOptionsDetails = toStepOptionsDetails(stepRecord)
   const stepEntriesDetails = toStepEntriesDetails(stepRecord)
 
   if (status === "waiting") return [...stepOptionsDetails, ...stepEntriesDetails]
 
-  const values = stepRecord.status === "changed" ? stepRecord.check?.comparison?.values : undefined
-  // Show how a changed step's value would change, when its name doesn't already say.
-  const showsChange = values !== undefined && SHOWS_CHANGE_DETAILS[values.kind]
-  const changeDetails = showsChange ? toComparisonValuesDetails(values, stepRecord.kind, 0) : []
+  // Treat a finished step's prompt as over in `apply`, because the report prints after it.
+  const promptDetails = toPromptDetails(stepRecord, mode === "apply")
+  const changeValuesDetails = toChangeValuesDetails(stepRecord)
   const stepWarningDetails = toStepWarningDetails(stepRecord)
   // Show how many verify attempts the step made from level 1, because a step that matched in the end needs no explaining.
   const verifyAttemptsNoteDetails = toVerifyAttemptsNoteDetails(stepRecord, 1)
   return [
+    ...promptDetails,
     ...stepOptionsDetails,
-    ...changeDetails,
+    ...changeValuesDetails,
     ...stepWarningDetails,
     ...verifyAttemptsNoteDetails,
     ...stepEntriesDetails,
@@ -77,11 +39,13 @@ export const toStepDetails = (stepRecord: FinishedStepRecord): Detail[] => {
 }
 
 /**
- * Returns what a failed step shows under its error, before any hints: its options, what it found, its warnings, a note
- * on its verify attempts, its step logs, and its commands. Keeps the warnings and the step logs, because the step found
- * them before it failed.
+ * Returns what a failed step shows under its error, before any hints: its prompt, its options, what it found, its
+ * warnings, a note on its verify attempts, its step logs, and its commands. Keeps the warnings and the step logs,
+ * because the step found them before it failed.
  */
 export const toStepFailureDetails = (stepRecord: StepRecord): Detail[] => {
+  // Treat a failed step's prompt as still ahead, because its change stays open, so the next apply prompts again.
+  const promptDetails = toPromptDetails(stepRecord, false)
   const stepOptionsDetails = toStepOptionsDetails(stepRecord)
   // Look for values only on a converge step, because a direct step has no comparison.
   const failureValuesDetails = stepRecord.isConvergeStep ? toFailureValuesDetails(stepRecord) : []
@@ -90,6 +54,7 @@ export const toStepFailureDetails = (stepRecord: StepRecord): Detail[] => {
   const verifyAttemptsNoteDetails = toVerifyAttemptsNoteDetails(stepRecord, 0)
   const stepEntriesDetails = toStepEntriesDetails(stepRecord)
   return [
+    ...promptDetails,
     ...stepOptionsDetails,
     ...failureValuesDetails,
     ...stepWarningDetails,

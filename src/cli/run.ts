@@ -36,13 +36,17 @@ export const runTsinfra = async (commandLine: CommandLine): Promise<Result<numbe
 
   const hostEntries = await finishHosts(hostInitializations)
 
-  const cliContext: CliContext = { mode: commandLine.mode, terminal: createTerminal(progressDisplay) }
+  const cliContext: CliContext = {
+    mode: commandLine.mode,
+    terminal: createTerminal(progressDisplay),
+    showRunningStep: progressDisplay.showStep,
+  }
   const reportOptions = { verbosity: commandLine.verbosity }
   const hostBlocks: HostBlock[] = []
   const shownHostBlocks: HostBlock[] = []
 
   for (const hostEntry of hostEntries) {
-    progressDisplay.showHost(hostEntry.hostRecord)
+    progressDisplay.showHost(hostEntry.hostRecord.name)
     // oxlint-disable-next-line no-await-in-loop - hosts run one at a time until there's a parallel option
     const hostRecord = await runHost(cliContext, hostEntry)
     progressDisplay.clear()

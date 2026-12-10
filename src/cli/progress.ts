@@ -3,7 +3,6 @@ import readline from "node:readline"
 
 import { sliceAnsi } from "bun"
 
-import type { HostRecord } from "#core/recorder/records/host.ts"
 import type { StepRecord } from "#core/recorder/records/step.ts"
 import type { Mode } from "#mode.ts"
 import { renderStepKindAndName } from "#report.ts"
@@ -11,7 +10,6 @@ import { styleMuted, styleValue } from "#styles.ts"
 import { countOf } from "#utils.ts"
 
 const MODE_VERBS: Record<Mode, string> = { plan: "Planning", apply: "Applying" }
-const PROGRESS_POLL_MS = 100
 
 /** Formats the progress line shown while every host is prepared. */
 const formatPreparingProgress = (hostCount: number): string =>
@@ -48,24 +46,32 @@ const eraseProgress = () => {
   readline.cursorTo(process.stderr, 0)
 }
 
+/** Ends the progress line, so it stays on screen and what prints next starts below it. */
+const keepProgress = () => {
+  if (!process.stderr.isTTY) return
+  process.stderr.write("\n")
+}
+
 /** The progress line on stderr, which shows what tsinfra is doing until each host's block prints. */
 export interface ProgressDisplay {
   /** Shows that `hostCount` hosts are being prepared. */
   showPreparing: (hostCount: number) => void
-  /** Shows the host whose record is `hostRecord`, and redraws the line each time a new step starts. */
-  showHost: (hostRecord: HostRecord) => void
+  /** Shows that the host `name` runs. */
+  showHost: (name: string) => void
+  /** Shows the step whose record is `stepRecord` beside the host, until the next step starts. */
+  showStep: (stepRecord: StepRecord) => void
   /** Stops showing anything, and erases the line. */
   clear: () => void
-  /** Erases the line, and draws nothing until `resume`. */
+  /** Keeps the line on screen, with the running step, and draws nothing until `resume`. */
   pause: () => void
-  /** Draws the line again after `pause`, with whatever it would show now. */
+  /** Draws a new line below what printed after `pause`, with whatever it would show now. */
   resume: () => void
 }
 
 /** Creates the progress display, which shows nothing when stderr isn't a terminal. */
 export const createProgressDisplay = (mode: Mode): ProgressDisplay => {
   let shownProgress: string | undefined
-  let stopPoll: (() => void) | undefined
+  let shownHostName: string | undefined
   let isPaused = false
 
   // Keep `shownProgress` while paused, so `resume` draws what the line would show now.
@@ -77,45 +83,30 @@ export const createProgressDisplay = (mode: Mode): ProgressDisplay => {
     printProgress(progress)
   }
 
-  const stopPolling = () => {
-    stopPoll?.()
-    stopPoll = undefined
-  }
-
-  const showHost = (hostRecord: HostRecord) => {
-    stopPolling()
-    let shownStep: StepRecord | undefined
-    showProgress(formatHostProgress(hostRecord.name, mode, shownStep))
-    if (!process.stderr.isTTY) return
-
-    // Read the running step on a timer, because the session pushes each step's record onto `hostRecord` when it starts.
-    // Keep the last step shown between steps, so the line doesn't flicker back to the host alone.
-    const poll = setInterval(() => {
-      const { runningStep } = hostRecord
-      if (!runningStep || runningStep === shownStep) return
-      shownStep = runningStep
-      showProgress(formatHostProgress(hostRecord.name, mode, shownStep))
-    }, PROGRESS_POLL_MS)
-    stopPoll = () => {
-      clearInterval(poll)
-    }
-  }
-
   return {
     showPreparing: (hostCount) => {
-      stopPolling()
+      shownHostName = undefined
       showProgress(formatPreparingProgress(hostCount))
     },
-    showHost,
+    showHost: (name) => {
+      shownHostName = name
+      showProgress(formatHostProgress(shownHostName, mode, undefined))
+    },
+    showStep: (stepRecord) => {
+      // Show a step only beside its host, because a step runs only in a host's session.
+      if (shownHostName === undefined) return
+      showProgress(formatHostProgress(shownHostName, mode, stepRecord))
+    },
     clear: () => {
-      stopPolling()
+      shownHostName = undefined
       shownProgress = undefined
       if (!isPaused) eraseProgress()
     },
     pause: () => {
       if (isPaused) return
       isPaused = true
-      if (shownProgress !== undefined) eraseProgress()
+      // Keep the line above what prints while paused, like a prompt, so it says which host and step that's for.
+      if (shownProgress !== undefined) keepProgress()
     },
     resume: () => {
       if (!isPaused) return

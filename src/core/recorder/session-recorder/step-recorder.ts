@@ -1,5 +1,11 @@
 import type { Mask } from "#core/recorder/masking.ts"
-import type { FinishedStepRecord, StepEntryRecord, StepRecord, StepWarningRecord } from "#core/recorder/records/step.ts"
+import type {
+  FinishedStepRecord,
+  PromptRecord,
+  StepEntryRecord,
+  StepRecord,
+  StepWarningRecord,
+} from "#core/recorder/records/step.ts"
 import { createDirectStepRecord } from "#core/recorder/records/step.ts"
 import type { StepOptionsToRecord } from "#core/recorder/records/step/options.ts"
 import { toRecordedOptions } from "#core/recorder/session-recorder/recorded-options.ts"
@@ -18,6 +24,11 @@ export interface StepRecorder {
    * before and after the fix.
    */
   recordWarning: (warning: StepWarningRecord) => void
+  /**
+   * Records what the step prompts a person to do, masked, where it decides to prompt, before it prompts. Returns the
+   * prompt's text as recorded, so the terminal shows it masked too.
+   */
+  recordPrompt: (prompt: PromptRecord) => string
 }
 
 /**
@@ -32,7 +43,7 @@ export interface CreatedStep<R extends StepRecorder, S extends StepStatus> {
   toFinishedStepRecord: (status: S) => FinishedStepRecord
 }
 
-/** Returns a recorder that records options and warnings on `stepRecord`, masked. */
+/** Returns a recorder that records options, warnings, and a prompt on `stepRecord`, masked. */
 export const createStepRecorder = (stepRecord: StepRecord, mask: Mask): StepRecorder => ({
   recordOptions: (_options) => {
     const options = mask(toRecordedOptions(_options))
@@ -41,6 +52,11 @@ export const createStepRecorder = (stepRecord: StepRecord, mask: Mask): StepReco
   recordWarning: (_warning) => {
     const warning = mask(_warning)
     stepRecord.warnings.push(warning)
+  },
+  recordPrompt: (_prompt) => {
+    const prompt = mask(_prompt)
+    stepRecord.prompt = prompt
+    return prompt.text
   },
 })
 

@@ -24,6 +24,7 @@ Write one script per machine. A script reads top to bottom and is made of idempo
   - [sudo](#sudo)
 - [Steps](#steps)
   - [`ensure`](#ensure)
+  - [`manual`](#manual)
   - [`file`](#file)
   - [`link`](#link)
   - [`dir`](#dir)
@@ -194,11 +195,12 @@ At the prompt, Ctrl-D skips that host, and Ctrl-C cancels the run. With no termi
 
 Every step is a method on `h`. Steps run one at a time, in the order you call them.
 
-| When the code...                       | Use                                                                   |
-| -------------------------------------- | --------------------------------------------------------------------- |
-| changes state that can be checked      | [`ensure`](#ensure), or [`file`](#file) and [`link`](#link) for files |
-| follows up on a change, or always runs | [`run`](#run) with `after`                                            |
-| picks which steps apply                | [`read` or `inspect`](#read-and-inspect), and an `if`                 |
+| When the code...                                            | Use                                                                   |
+| ----------------------------------------------------------- | --------------------------------------------------------------------- |
+| changes state that can be checked                           | [`ensure`](#ensure), or [`file`](#file) and [`link`](#link) for files |
+| changes state a check can see, but only a person can change | [`manual`](#manual)                                                   |
+| follows up on a change, or always runs                      | [`run`](#run) with `after`                                            |
+| picks which steps apply                                     | [`read` or `inspect`](#read-and-inspect), and an `if`                 |
 
 Plain control flow is fine, except for deciding whether a change is needed. That belongs in a step's `check`, where `plan` can see it:
 
@@ -211,12 +213,12 @@ if (docker.exitCode !== 0) await h.run("Install docker", { after: "always", comm
 await h.ensure("Install docker", { want: true, check: "command -v docker", fix: installDocker })
 ```
 
-`ensure`, `file`, `link`, `dir`, and `run` return a `ChangeStepResult`, which you pass to a later step's `after` or `needs`:
+`ensure`, `manual`, `file`, `link`, `dir`, and `run` return a `ChangeStepResult`, which you pass to a later step's `after` or `needs`:
 
 ```ts
 interface ChangeStepResult {
   name: string
-  kind: "file" | "link" | "dir" | "ensure" | "run"
+  kind: "file" | "link" | "dir" | "ensure" | "manual" | "run"
   changed: boolean // in plan, this means "would change"
 }
 ```
@@ -369,6 +371,40 @@ await h.ensure("Update Caddy", {
 
 > [!TIP]
 > Set `verify: false` only for a fix whose effect nothing in the run can show, like one that needs a reboot. The next run's `check` confirms it.
+
+---
+
+### `manual`
+
+```ts
+h.manual(name: string, options: ManualOptions): Promise<ChangeStepResult>
+```
+
+An `ensure` that a person finishes, for work no command can do. When `check` differs, `apply` runs `fix`, if there is one, then prompts on the terminal until `check` matches. `plan` only runs `check`, and shows the prompt under the step.
+
+- `want`, `check`, `env`, `secretEnv`, `needs`: the same as `ensure`'s
+- `fix` (optional): what tsinfra does first. When it's enough, the step never prompts.
+- `prompt`: what the person does
+- `autoVerify` (default: `false`): also run `check` every 2 seconds while the prompt waits, not only at Enter. An object sets its own `interval`, and a `timeout` that fails the step.
+
+```ts
+await h.manual("Grant Full Disk Access to Terminal", {
+  want: true,
+  check: "ls ~/Library/Mail",
+  prompt: "In System Settings, open Privacy & Security, then Full Disk Access, and turn on Terminal.",
+  autoVerify: true,
+})
+```
+
+```
+press Enter to verify now (verifying automatically every 2s) · Ctrl-D to skip this host · Ctrl-C to cancel the entire run
+In System Settings, open Privacy & Security, then Full Disk Access, and turn on Terminal.
+```
+
+- Enter runs `check`. A mismatch says `not verified yet` and waits again, and a match says `verified` and moves on.
+- Ctrl-D skips the host, and Ctrl-C cancels the run.
+- Without a terminal, a step that would prompt fails, and the next `apply` prompts again. A step whose `check` already matches never prompts, so a host whose manual work is done still applies unattended.
+- `plan` shows `will prompt:` under the step, or `may prompt:` when it has a `fix`, because it prompts only if the fix isn't enough. `apply` shows `prompted:` under a step that prompted.
 
 ---
 
@@ -638,7 +674,7 @@ macbook
   ? waiting: (ensure) Install fish plugins   needs 'Install brew packages'
 ```
 
-- `ensure`, `file`, `link`, and `dir` take `needs`, and accept results from `ensure`, `file`, `link`, and `dir`.
+- `ensure`, `manual`, `file`, `link`, and `dir` take `needs`, and accept results from `ensure`, `manual`, `file`, `link`, and `dir`.
 - In `plan`, a step waits when any step it needs would change or is waiting.
 - In `apply`, `needs` does nothing, because the needed steps already ran.
 - Only add `needs` when a step's state really depends on the earlier change. When any step would change, `plan` already reminds you that later steps were checked without it.

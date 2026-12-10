@@ -14,6 +14,8 @@ import { handleInspect } from "#core/session/handlers/inspect.ts"
 import type { LinkOptions } from "#core/session/handlers/link.ts"
 import { handleLink } from "#core/session/handlers/link.ts"
 import type { Log } from "#core/session/handlers/log.ts"
+import type { ManualOptions } from "#core/session/handlers/manual.ts"
+import { handleManual } from "#core/session/handlers/manual.ts"
 import type { ReadOptions } from "#core/session/handlers/read.ts"
 import { handleRead } from "#core/session/handlers/read.ts"
 import type { RunOptions } from "#core/session/handlers/run.ts"
@@ -88,11 +90,16 @@ export interface Host<O extends HostOptions = HostOptions> extends Record<StepKi
    *
    * A failing fix, or a check that still differs after it, fails the host and throws.
    */
-  ensure: {
-    // Try a set `want` first, so an empty `new Set()` is a set of strings, not of `unknown`.
-    (name: string, options: EnsureOptions<SetWant>): Promise<ChangeStepResult<"ensure">>
-    <T extends WantOf<T>>(name: string, options: EnsureOptions<T>): Promise<ChangeStepResult<"ensure">>
-  }
+  ensure: EnsureMethod<"ensure">
+  /**
+   * Compares what `check` gives to `want`, like `ensure`, and in `apply` runs `fix`, when there is one, when they
+   * differ. When the check still differs, it prompts a person to do what `prompt` says, verifies at each Enter, and
+   * moves on once the check matches. A fix that's enough never prompts. In `plan` the fix never runs, and it never
+   * prompts.
+   *
+   * A failing fix, a prompt with no terminal to show it on, or Ctrl-D at the prompt fails the host and throws.
+   */
+  manual: EnsureMethod<"manual">
   /**
    * Runs `command`, a command or a function given `exec`, when a step in `after` changed, or on every pass with `after:
    * "always"`. It doesn't read the host's state, so it never counts as drift. In `plan` it never runs, and reports
@@ -102,6 +109,24 @@ export interface Host<O extends HostOptions = HostOptions> extends Record<StepKi
    */
   run: (name: string, options: RunOptions) => Promise<ChangeStepResult<"run">>
 }
+
+/**
+ * The method on `h` of each kind of ensure, which differ only in their options. Tries a set `want` first, so an empty
+ * `new Set()` is a set of strings, not of `unknown`.
+ */
+interface EnsureMethod<K extends EnsureKind> {
+  (name: string, options: EnsureOptionsByKind<SetWant>[K]): Promise<ChangeStepResult<K>>
+  <T extends WantOf<T>>(name: string, options: EnsureOptionsByKind<T>[K]): Promise<ChangeStepResult<K>>
+}
+
+/** Each kind of ensure's options, by its kind. `T` is the type of `want`. */
+interface EnsureOptionsByKind<T extends WantOf<T>> {
+  ensure: EnsureOptions<T>
+  manual: ManualOptions<T>
+}
+
+/** The kinds of step that are an ensure: the step kind itself, and the steps built on it. */
+type EnsureKind = keyof EnsureOptionsByKind<never>
 
 /**
  * Builds the `Host` passed to a host's function, and keeps the run's failure on the host's record through
@@ -128,6 +153,8 @@ export const createHost = (cliContext: CliContext, hostSetup: HostSetup): Host =
     dir: async (path, options) => callStep(path, "dir", async (ctx) => handleDir(ctx, path, options), options),
     ensure: async <T extends WantOf<T>>(stepName: string, options: EnsureOptions<T>) =>
       callStep(stepName, "ensure", async (ctx) => handleEnsure(ctx, options), options),
+    manual: async <T extends WantOf<T>>(stepName: string, options: ManualOptions<T>) =>
+      callStep(stepName, "manual", async (ctx) => handleManual(ctx, options), options),
     run: async (stepName, options) => callStep(stepName, "run", async (ctx) => handleRun(ctx, options), options),
   }
 

@@ -197,7 +197,7 @@ describe("h.run with invalid input", () => {
     {
       description: "follows a step that can't change the host",
       options: { after: [{ name: "uname -m", kind: "read", changed: false }], command: "true" },
-      message: 'after[0].kind must be "dir", "ensure", "file", "link" or "run"',
+      message: 'after[0].kind must be "dir", "ensure", "file", "link", "manual" or "run"',
     },
     {
       description: "has no command",

@@ -20,6 +20,7 @@ Everything a host script does to its host goes through `h`, the context passed t
 - [`ensure`](#ensure)
   - [What a check may change](#what-a-check-may-change)
   - [`fix`](#fix)
+- [`manual`](#manual)
 - [`run`](#run)
   - [When an apply doesn't finish](#when-an-apply-doesnt-finish)
 - [Logs](#logs)
@@ -96,7 +97,7 @@ type InspectResult = {
   exitCode: number
 }
 
-type ChangeStepKind = "file" | "link" | "dir" | "ensure" | "run"
+type ChangeStepKind = "file" | "link" | "dir" | "ensure" | "manual" | "run"
 
 // What a change step returns.
 type ChangeStepResult<K extends ChangeStepKind = ChangeStepKind> = {
@@ -116,11 +117,12 @@ An `ensure` is the if statement you would write without `plan`, like `if (!(awai
 
 So plain TypeScript control flow is fine in a host script, except for one decision: whether a change is needed. That decision belongs in how a step reads the host's state, where tsinfra can see it.
 
-| When the code...                       | Use                                                                                                              |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| changes state that can be checked      | [`ensure`](#ensure), or [`file`](#file), [`link`](#link), or [`dir`](#dir) for a file, a symlink, or a directory |
-| follows up on a change, or always runs | [`run`](#run) with `after`                                                                                       |
-| picks which steps apply                | [`read`](#read) or [`inspect`](#inspect), plus an `if`                                                           |
+| When the code...                                            | Use                                                                                                              |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| changes state that can be checked                           | [`ensure`](#ensure), or [`file`](#file), [`link`](#link), or [`dir`](#dir) for a file, a symlink, or a directory |
+| changes state a check can see, but only a person can change | [`manual`](#manual)                                                                                              |
+| follows up on a change, or always runs                      | [`run`](#run) with `after`                                                                                       |
+| picks which steps apply                                     | [`read`](#read) or [`inspect`](#inspect), plus an `if`                                                           |
 
 A fact that picks steps is one that no step on the host changes, like the CPU architecture or whether the host is a container. Branching on state that an earlier step changes runs into [what `plan` cannot show](#what-plan-can-and-cannot-show).
 
@@ -274,7 +276,7 @@ A step is one call on `h`, other than `h.log` (see [Logs](#logs)). A host functi
 - **Read steps** tell the script about the host, and return what they found. They're [`read`](#read) and [`inspect`](#inspect).
 - **Change steps** can change the host, whether or not they do, and each returns a `ChangeStepResult`. They're all the others.
 
-Most change steps read one piece of the host's state, and in `apply` run a fix when it differs. `ensure` is the step where you write how to read it, as its `check`. [`file`](#file), [`link`](#link), and [`dir`](#dir) are steps that read the state themselves. [`run`](#run) is a step that reads no state.
+Most change steps read one piece of the host's state, and in `apply` run a fix when it differs. `ensure` is the step where you write how to read it, as its `check`, and [`manual`](#manual) is one where a person finishes the work. [`file`](#file), [`link`](#link), and [`dir`](#dir) are steps that read the state themselves. [`run`](#run) is a step that reads no state.
 
 The steps on `h` are primitives: none of them needs to know a tool beyond `sh` and the POSIX commands. An integration is what does, like installing packages with a package manager: functions that take `h` and call these steps to set up one specific program, service, or piece of config. The integrations tsinfra ships are imports, not methods on `h` (see [Integrations](./integrations.md)).
 
@@ -323,7 +325,7 @@ type FileOptions = {
   secret?: boolean // never fetch or show the old content
   overwrite?: boolean // default true. false writes the content only when the file is missing
   validate?: (tempPath: string) => string // a command that checks the new content before it replaces the file
-  needs?: ChangeStepResult<"file" | "link" | "dir" | "ensure">[]
+  needs?: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "manual">[]
 }
 ```
 
@@ -501,7 +503,7 @@ type LinkOptions = {
   force?: boolean // replace a regular file or an empty directory at the path
   targetAttributes?: { mode?: FileMode; user?: string | number; group?: string | number } // the target's, see below
   sudo?: boolean // read and make the link as root
-  needs?: ChangeStepResult<"file" | "link" | "dir" | "ensure">[]
+  needs?: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "manual">[]
 }
 ```
 
@@ -550,7 +552,7 @@ type DirOptions = {
   user?: string | number // a name is compared with the user's name, a number with its uid
   group?: string | number // a name is compared with the group's name, a number with its gid
   sudo?: boolean // read and make the directory as root
-  needs?: ChangeStepResult<"file" | "link" | "dir" | "ensure">[]
+  needs?: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "manual">[]
 }
 ```
 
@@ -606,13 +608,13 @@ type EnsureOptions<T extends WantOf<T>> = {
   // list, `{ want, missing, extra }` for a set, and `{ got, want, unmet, extra, nestedExtra, differing }` for a record.
   // See `FixDifference`.
   fix: string | ((tools: ChangeTools, difference: FixDifference<T>) => Promise<void>)
-  verify?: boolean | WaitOptions // default true
+  verify?: boolean | VerifyOptions // default true
   env?: Record<string, string> // see EnvOptions
   secretEnv?: Record<string, string>
-  needs?: ChangeStepResult<"file" | "link" | "dir" | "ensure">[] // earlier steps this step's check depends on
+  needs?: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "manual">[] // earlier steps this step's check depends on
 }
 
-type WaitOptions = {
+type VerifyOptions = {
   timeout: number // milliseconds to keep checking
   interval?: number // milliseconds between checks, default 2 seconds
 }
@@ -992,7 +994,7 @@ await h.ensure("Start the exporter", {
 - **Time running out fails the step the normal way,** with "the host's state still differs after the fix" and the last check's `got:` and `want:`, which says more than a timeout error. The report says how many times the step checked, and over how long, like `7 verify attempts over 12s` (see [CLI](./cli.md#output)).
 - **A check that fails fails the step at once,** like a command that can't run, because a broken check isn't one that hasn't matched yet.
 - **`plan` never waits,** because it never runs a fix. It runs the check once.
-- **A wait shows no prompt and takes no Enter,** because no one has been told to do anything. A step whose wait needs a person waits for [manual steps](./roadmap.md#manual-steps).
+- **A wait shows no prompt and takes no Enter,** because no one has been told to do anything. A step whose wait needs a person is a [`manual`](#manual).
 - **It lives on the step, not in the fix,** so the check after the fix stays the one the step reports. A fix that waits on its own repeats the check and words its own timeout error. A wait between a fix's own commands still goes in the fix (see [Recipes](./recipes.md#waiting-for-a-change-to-take-effect)).
 
 `verify: false` skips the check after the fix, and the step reports `changed` as soon as the fix succeeds. It is for a fix whose effect nothing in the run can make visible, like one that needs a reboot or a new desktop login. The next run's check confirms it. Before reaching for it, try these:
@@ -1028,11 +1030,83 @@ await h.ensure("Start the exporter", {
 
 **Plan mode** runs the check and never the fix. A step that would change reports `changed`.
 
+## `manual`
+
+```ts
+type ManualOptions<T extends WantOf<T>> = {
+  want: T // the same as an ensure's
+  check: string | ((tools: ReadTools) => Promise<T>) // the same as an ensure's
+  fix?: string | ((tools: ChangeTools, difference: FixDifference<T>) => Promise<void>) // what tsinfra does first
+  prompt: string // what a person does when the check still differs
+  autoVerify?: boolean | AutoVerifyOptions // default false: the check runs only at Enter
+  env?: Record<string, string> // see EnvOptions
+  secretEnv?: Record<string, string>
+  needs?: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "manual">[] // earlier steps this step's check depends on
+}
+
+type AutoVerifyOptions = {
+  timeout?: number // milliseconds from when the prompt shows until the step fails, default none
+  interval?: number // milliseconds between checks, default 2 seconds
+}
+```
+
+A `manual` is an `ensure` where a mismatch after the fix goes to a person instead of failing the step. It's for work no command can do, when a check can see that it's done, like turning on a macOS permission, approving a prompt macOS shows, or signing in through a browser. A person's work gets the same split as tsinfra's, by what decides whether the step acts:
+
+|                   | tsinfra does it      | a person does it                                                   |
+| ----------------- | -------------------- | ------------------------------------------------------------------ |
+| a check decides   | `ensure` with `fix`  | `manual` with `prompt`, and an optional `fix` first                |
+| a trigger decides | `run` with `command` | `run` with `prompt` (see [Roadmap](./roadmap.md#runs-that-prompt)) |
+
+```ts
+await h.manual("Grant Full Disk Access to Terminal", {
+  want: true,
+  check: "ls ~/Library/Mail",
+  prompt: "In System Settings, open Privacy & Security, then Full Disk Access, and turn on Terminal.",
+  autoVerify: true,
+})
+```
+
+When the check differs in `apply`, the step runs its fix if it has one, and checks again. While the check still differs, it prompts on the terminal, until the check matches:
+
+- **A fix that's enough never prompts,** so a host whose fix works still applies unattended. A step with no fix prompts right after its first check.
+- **Enter runs the check.** A mismatch says `not verified yet: the host's state still differs` and waits again, so pressing Enter before a change lands costs nothing. A match says `verified` in green and moves on, so it's clear when the work is done, even when `autoVerify` found it without a key. The prompt doesn't show what the check found, because only the report formats a comparison.
+- **`autoVerify` also runs the check every `interval`,** and moves on as soon as it matches, without you going back to the terminal, the way `gh auth login` waits for a login in the browser. It suits work done outside the terminal, like a System Settings toggle. `true` checks every 2 seconds, and an object sets its own `interval` or `timeout`, the way `verify` takes `true` or a wait on `ensure`. It's `false` by default, so the check runs only when you say you're done, which matters for a check that's slow, costs something, or logs. A check that `autoVerify` runs says nothing when it still differs, so only a check you asked for at Enter does. The prompt says verify, like the option, because these checks are the step's verify phase, which the report shows under `verify:`.
+- **Only `autoVerify`'s `timeout` fails the step,** counted from when the prompt shows. It warns `not verified after the 5m timeout, skipping host` on the terminal, and the step fails with "the host's state still differs", or "after the fix" for a step with a fix. It's optional, unlike a wait's on `ensure`, because someone at the terminal can press Ctrl-D, and a timeout could fail the step while they're still working.
+- **It has no `verify`,** because it always checks: the check is how it knows you're done.
+- **It shares the rest with `ensure`:** `want` and its kinds, `check`, the comparison, the `FixDifference` a fix function gets, `needs`, and `env` and `secretEnv`. It returns `ChangeStepResult<"manual">`, so `after` and `needs` take it. What it can't do is fail at the first mismatch after the fix, which is what `ensure` is for.
+- **A fix a person finishes stays one step,** like a fix that sends requests macOS asks you to approve. An `ensure` and a `manual` with the same check would show two changes in `plan` for one, and the `ensure` would need `verify: false`.
+- **It stops prompting once the work is done,** which an unconditional pause, like Ansible's `pause`, can't do. A host whose manual work is already done passes the step without prompting, so a script with one still runs unattended.
+
+A prompt that matched reads:
+
+```
+Applying host 'macbook' · (manual) Grant Full Disk Access to Terminal...
+press Enter to verify now (verifying automatically every 2s) · Ctrl-D to skip this host · Ctrl-C to cancel the entire run
+In System Settings, open Privacy & Security, then Full Disk Access, and turn on Terminal.
+verified
+```
+
+- **The progress line stays above it,** so it names the host and the step that's asking (see [CLI](./cli.md#how-the-report-is-built)). Without `autoVerify`, the shortcuts start `press Enter to verify now`.
+- **The prompt shows masked,** the way it's recorded, so a `secretEnv` value in it shows as `[MASKED]`.
+- **Ctrl-D skips the host,** and the step fails with "skipped at the prompt". **Ctrl-C cancels the run.** Both work the way they do at the sudo password prompt (see [Transport](./transport.md#sudo)).
+- **Without a terminal,** when stdin or stderr isn't a TTY, a step that would prompt fails where it would prompt, with "can't prompt, because stdin or stderr isn't a terminal". A step whose check already matches needs no terminal.
+- **A step that stops short leaves its change open,** because the change opens right before the step's work: the fix, or the prompt when there's no fix (see [When an apply doesn't finish](#when-an-apply-doesnt-finish)). If you do the work before the next `apply`, the step is `resume` there, and the runs that follow it still trigger. If not, it prompts again.
+- **Hosts run one at a time,** so a step prompts straight away. Once hosts run in parallel, a prompt waits its turn for the terminal (see [Interactive commands](./roadmap.md#interactive-commands)).
+
+**`plan` never prompts.** It runs the check once, and a step that would change shows the prompt under its line, as `will prompt:`, or `may prompt:` for a step with a fix, because it prompts only if the fix isn't enough, and `plan` doesn't run the fix. In `apply`, a step that prompted shows `prompted:`, and a step whose fix was enough shows only its change (see [CLI](./cli.md#output)).
+
+```
+  ~ change: (manual) Grant Full Disk Access to Terminal
+      will prompt: In System Settings, open Privacy & Security, then Full Disk Access, and turn on Terminal.
+  ~ change: (manual) Set file handlers
+      may prompt: Approve the prompts macOS shows for each file handler.
+```
+
 ## `run`
 
 ```ts
 type RunOptions = EnvOptions & {
-  after: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "run">[] | "always" // run when any of these changed, or "always" on every pass
+  after: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "manual" | "run">[] | "always" // run when any of these changed, or "always" on every pass
   command: string | ((tools: ChangeTools) => Promise<void>) // a command, or a function that calls exec once per command
 }
 ```
@@ -1115,7 +1189,7 @@ It works, but it never counts as drift, and `plan` shows it whether or not anyth
 
 A run with `after` triggers when a step it follows changed. When the run fails, or the apply stops before it, after another step's failure, Ctrl-C, or a dropped connection, the next `apply` finds those steps already right. Every other step reads the host's state, so the next apply finds whatever is left to do. Only a trigger, a step's `changed` used by a later step, exists in one apply alone. So tsinfra keeps the changes an apply made on the host, with the follow-ups that already ran after each one, until the host finishes an `apply` cleanly. Each is an **open change**. A follow-up is a step whose `after` names the steps it follows, like a `run`.
 
-- **A change opens right before it's made:** before a step's fix, and before a run's command, so a run after a run can still trigger. Opening before the fix covers a connection that drops right after the fix succeeds. A step that was already right opens nothing.
+- **A change opens right before it's made:** before a step's fix, before a `manual`'s prompt when it has no fix, and before a run's command, so a run after a run can still trigger. Opening before the fix covers a connection that drops right after the fix succeeds. A step that was already right opens nothing.
 - **Every changed step opens a change,** because tsinfra can't tell at that point whether a run follows it. A run names its steps only when the script reaches it. An open change that nothing follows has no effect.
 - **Every fix opens a fresh change,** with no follow-ups listed, even when the step's change is already open, so its follow-ups trigger for the new change.
 - **A run that succeeds is listed** on the open change of each step in its `after` that has one. A run that fails isn't, so it triggers again.
@@ -1211,3 +1285,5 @@ If the host function throws for any other reason (a bug in the script), the CLI 
 `plan` reads every step's state from the machine as it is now. A step after a step that would change reads the old state, not the state that step would leave behind. For most steps that does not matter. Where it does, a [need](./needs.md) is how you say so, and `plan` then shows the step as waiting instead of a misleading answer.
 
 When any step's state differed, `plan` adds a reminder before the summary: "Steps after a change were checked without that change, so apply may differ." Terraform's "known after apply" is the same problem. Terraform knows which values depend on which resources, so it can mark exactly those. tsinfra does not know which steps depend on each other, so it warns in general, unless a step's `needs` says so.
+
+`plan` also never runs a fix, so it can't tell whether a `manual`'s fix will be enough. It shows `may prompt:` under one with a fix, and `will prompt:` under one without (see [`manual`](#manual)).

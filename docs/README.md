@@ -151,7 +151,7 @@ tsinfra plan            # every host
 
 ## Contents
 
-- **[Steps](./steps.md)**: choosing a method, `ensure`, `file`, `run`, `read`, `inspect`, verification, logs, and what happens on failure
+- **[Steps](./steps.md)**: choosing a method, `ensure`, `manual`, `file`, `run`, `read`, `inspect`, verification, logs, and what happens on failure
 - **[Waiting on earlier steps](./needs.md)**: `needs`, and how `plan` waits on an earlier change
 - **[Transport](./transport.md)**: local and SSH, ControlMaster, sudo, and how commands and files cross
 - **[CLI](./cli.md)**: the `hosts/` folder, `plan` and `apply`, output, and exit codes

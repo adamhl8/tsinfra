@@ -33,14 +33,21 @@ interface ConvergeSpec<HostDetails, V extends ComparisonValues> {
   compare: (hostDetails: HostDetails) => Result<Comparison<V>> | Promise<Result<Comparison<V>>>
   /**
    * Gets what the check before the fix read, because a write keeps what it can of what it replaces, and how it
-   * compared, so a fix can act on what differs.
+   * compared, so a fix can act on what differs. Undefined for a step a person finishes with no fix first, which runs no
+   * fix phase.
    */
-  fix: (hostDetails: HostDetails, comparison: Comparison<V>) => Promise<Result>
-  /** Whether to compare again after the fix: once for `true`, or as often as a `VerifyUntil` runs the check. */
+  fix: ((hostDetails: HostDetails, comparison: Comparison<V>) => Promise<Result>) | undefined
+  /**
+   * Whether to compare again after the fix: once for `true`. A `VerifyUntil` also keeps comparing when that first
+   * comparison differs.
+   */
   verify: boolean | VerifyUntil
 }
 
-/** Runs `verifyOnce` as often as the step waits for the check to match after the fix, and returns whether it matched. */
+/**
+ * Runs `verifyOnce` as often as the step waits for the check to match, once the first check after the fix differed.
+ * Returns whether it matched.
+ */
 export type VerifyUntil = (verifyOnce: VerifyOnce) => Promise<Result<boolean>>
 
 /** Runs the check after the fix once, and returns whether it matched. */
@@ -53,11 +60,12 @@ interface CheckResult<HostDetails, V extends ComparisonValues> {
 }
 
 const FAILED_COMPARE_MESSAGE = "failed to compare the host with what the step wants"
+const STILL_DIFFERS_MESSAGE = "the host's state still differs"
 
 /**
  * Compares the host's state with what the step wants, then in `apply` runs the fix when it differs, and compares again.
- * Records what it does as it goes. Opens the step's change right before the fix, so the change is saved even when the
- * connection drops right after the fix succeeds.
+ * Records what it does as it goes. Opens the step's change right before the fix, or before `verify` for a step with no
+ * fix, so the change is saved even when the connection drops right after the fix succeeds.
  */
 export const converge = async <HostDetails, V extends ComparisonValues>(
   ctx: HandlerContext<ConvergeStepKind>,
@@ -98,9 +106,12 @@ export const converge = async <HostDetails, V extends ComparisonValues>(
   const openChangeResult = await savedStateManager.openChange(stepName)
   if (isErr(openChangeResult)) return openChangeResult
 
-  startFix()
-  const fixResult = await fix(checkResult.hostDetails, checkResult.comparison)
-  if (isErr(fixResult)) return err("failed to run the fix", fixResult)
+  const hasFix = fix !== undefined
+  if (hasFix) {
+    startFix()
+    const fixResult = await fix(checkResult.hostDetails, checkResult.comparison)
+    if (isErr(fixResult)) return err("failed to run the fix", fixResult)
+  }
   if (verify === false) return "changed"
 
   const verifyOnce: VerifyOnce = async () => {
@@ -109,10 +120,23 @@ export const converge = async <HostDetails, V extends ComparisonValues>(
     return verifyResult.comparison.inSync
   }
 
+  const keepVerifying = async (verifyUntil: VerifyUntil): Promise<Result<boolean>> => {
+    // Start waiting at once for a step with no fix, because nothing ran since the check, and it differed.
+    if (!hasFix) return verifyUntil(verifyOnce)
+
+    // Check once before waiting, so a fix that's enough never waits.
+    const isInSyncAfterFix = await verifyOnce()
+    if (isErr(isInSyncAfterFix) || isInSyncAfterFix) return isInSyncAfterFix
+    return verifyUntil(verifyOnce)
+  }
+
   // Fail the step when the check never matched, because it didn't converge.
-  const isInSync = verify === true ? await verifyOnce() : await verify(verifyOnce)
+  const isInSync = verify === true ? await verifyOnce() : await keepVerifying(verify)
   if (isErr(isInSync)) return isInSync
-  if (!isInSync) return err("the host's state still differs after the fix", undefined)
+  if (!isInSync) {
+    const stillDiffersMessage = hasFix ? `${STILL_DIFFERS_MESSAGE} after the fix` : STILL_DIFFERS_MESSAGE
+    return err(stillDiffersMessage, undefined)
+  }
 
   return "changed"
 }

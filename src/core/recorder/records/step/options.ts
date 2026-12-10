@@ -3,6 +3,7 @@ import type { IsNever, UndefinedOnPartial } from "type-fest"
 import type { ValidEnsureOptions } from "#core/session/handlers/ensure.ts"
 import type { FileOptions } from "#core/session/handlers/file.ts"
 import type { LinkOptions } from "#core/session/handlers/link.ts"
+import type { ValidManualOptions } from "#core/session/handlers/manual.ts"
 import type { InputOptions, MaskOptions } from "#core/session/handlers/options/command.ts"
 import type { StepShellOptions } from "#core/session/handlers/options/step.ts"
 
@@ -22,6 +23,7 @@ export const RECORDED_OPTION_DEFAULTS = {
   overwrite: true,
   force: false,
   verify: true,
+  autoVerify: false,
   maskOutput: false,
 } satisfies Required<Omit<RecordableOptions, "validate" | "input">>
 
@@ -35,6 +37,7 @@ interface RecordableOptions
     Pick<FileOptions, "secret" | "overwrite">,
     Pick<LinkOptions, "force">,
     Partial<Pick<ValidEnsureOptions, "verify">>,
+    Partial<Pick<ValidManualOptions, "autoVerify">>,
     InputOptions,
     MaskOptions {
   /** `validate`'s command, which the handler builds from the function the script passed. */
@@ -42,8 +45,8 @@ interface RecordableOptions
 }
 
 /**
- * What the record holds in place of each option it never holds as given, like `input`, which may be a secret, and can
- * be large. Any other option is recorded as given.
+ * What the record holds in place of each option it never holds as validated, like `input`, which may be a secret, and
+ * can be large. Any other option is recorded as validated.
  */
 export const RECORDED_STAND_INS = { input: "<content>" } as const satisfies {
   [K in keyof RecordableOptions]?: string
@@ -52,7 +55,7 @@ export const RECORDED_STAND_INS = { input: "<content>" } as const satisfies {
 /** What `recordOptions` takes. Each option can be unset, and the recorder leaves out what's unset. */
 export type StepOptionsToRecord = UndefinedOnPartial<RecordableOptions>
 
-/** The options a step's record holds: each one as given, or its stand-in. */
+/** The options a step's record holds: each one as validated, or its stand-in. */
 export type StepOptionsRecord = {
   [K in keyof RecordableOptions]: K extends keyof typeof RECORDED_STAND_INS
     ? (typeof RECORDED_STAND_INS)[K]
@@ -76,4 +79,7 @@ type TsinfraEntryOptionName = {
  * the variables of `env`. Check it against `StepOptionsRecord`, so an option whose entries tsinfra names fails to
  * compile until it's here.
  */
-export const TSINFRA_ENTRY_OPTIONS = { verify: true } as const satisfies Record<TsinfraEntryOptionName, true>
+export const TSINFRA_ENTRY_OPTIONS = { verify: true, autoVerify: true } as const satisfies Record<
+  TsinfraEntryOptionName,
+  true
+>

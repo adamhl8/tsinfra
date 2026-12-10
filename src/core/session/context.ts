@@ -1,5 +1,6 @@
 import type { HostFacts } from "#core/hosts/prepare/host-details/facts.ts"
 import type { HostMeta } from "#core/hosts/prepare/host-meta.ts"
+import type { StepRecord } from "#core/recorder/records/step.ts"
 import type { SessionRecorder, StepRecorderOf } from "#core/recorder/session-recorder.ts"
 import type { SavedStateManager } from "#core/saved-state.ts"
 import type { PathAttributeClaim } from "#core/session/handlers/shared/filesystem/attributes/claims.ts"
@@ -24,8 +25,10 @@ export interface HandlerContext<K extends StepKind = StepKind> {
 export interface CliContext {
   /** Whether the run only reads the host, or changes it too. */
   mode: Mode
-  /** The control machine's terminal, which a step borrows to ask a person to do its work. */
+  /** The control machine's terminal, which a step borrows to prompt a person to do its work. */
   terminal: Terminal
+  /** Shows the CLI's user which step is running, from its record, as the step starts. */
+  showRunningStep: (stepRecord: StepRecord) => void
 }
 
 /** What every step on a host shares, built once for its session. */

@@ -42,6 +42,7 @@ const STEP_GROUPS = {
       statuses: { noChange: ["unchanged", "waiting", "resume"], change: ["changed"] },
       kinds: {
         ensure: { namedBy: "name" },
+        manual: { namedBy: "name" },
         file: { namedBy: "path" },
         link: { namedBy: "path" },
         dir: { namedBy: "path" },

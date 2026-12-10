@@ -14,6 +14,7 @@ Patterns that need no tsinfra feature, only the steps as they are.
 - [The state you want, or what's left to do](#the-state-you-want-or-whats-left-to-do)
 - [Running the latest container images](#running-the-latest-container-images)
 - [A reboot](#a-reboot)
+- [A login only a person can do](#a-login-only-a-person-can-do)
 - [Waiting for a change to take effect](#waiting-for-a-change-to-take-effect)
 - [A config file an app owns](#a-config-file-an-app-owns)
 - [A directory of files](#a-directory-of-files)
@@ -171,7 +172,22 @@ await h.ensure("Reboot to load ZFS", {
 })
 ```
 
-`systemd-run` delays the reboot, so the command returns before the connection drops. The failure skips the rest of the host's steps, and the next run starts past this one, because the check passes after the reboot. `plan` shows it as a change, which a bare `throw` in the script wouldn't. For a kernel update, compare `uname -r` with the newest `/boot/vmlinuz-*`. The same shape works as a pause for a manual login, with a fix that only fails with the instructions, like `ssh in and run 'ob login'`, until manual steps exist (see [Manual steps](./roadmap.md#manual-steps)).
+`systemd-run` delays the reboot, so the command returns before the connection drops. The failure skips the rest of the host's steps, and the next run starts past this one, because the check passes after the reboot. `plan` shows it as a change, which a bare `throw` in the script wouldn't. For a kernel update, compare `uname -r` with the newest `/boot/vmlinuz-*`.
+
+## A login only a person can do
+
+A login a person finishes in a browser, like Tailscale's, is a [`manual`](./steps.md#manual). The check reads the state the login brings, and `autoVerify` moves on as soon as it lands, so you don't have to go back to the terminal:
+
+```ts
+await h.manual("Log in to Tailscale", {
+  want: "Running",
+  check: "tailscale status --json | jq -r .BackendState",
+  prompt: "Run 'sudo tailscale up', and open the login URL it prints.",
+  autoVerify: true,
+})
+```
+
+The step prompts only on a host that isn't logged in yet, so the script still applies unattended everywhere else. `plan` shows the prompt as `will prompt:` under the step, so you know before `apply` that it needs you.
 
 ## Waiting for a change to take effect
 

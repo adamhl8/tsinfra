@@ -3,15 +3,15 @@ import process from "node:process"
 import { spawn } from "bun"
 
 /** Counts how many times `text` shows on `screen`. */
-const countShown = (screen: string, text: string) => screen.split(text).length - 1
+export const countShown = (screen: string, text: string | RegExp) => screen.split(text).length - 1
 
 /**
- * Runs `cmd` in a terminal, and types the next of `answers` each time `prompt` shows again. Returns everything the
- * terminal showed, and how the process ended.
+ * Runs `cmd` in a terminal, and types the next of `answers` each time `prompt` shows again. A pattern can match each of
+ * a prompt's forms. Returns everything the terminal showed, and how the process ended.
  */
 export const answerPrompts = async (
   cmd: string[],
-  prompt: string,
+  prompt: string | RegExp,
   answers: string[],
   env: Record<string, string | undefined> = process.env,
 ) => {

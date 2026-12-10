@@ -1,10 +1,11 @@
-import { sumBy } from "remeda"
+import { entries, sumBy } from "remeda"
 
 import { CHANGE_STATUSES, DRIFT_STATUSES } from "#core/session/step.ts"
 import type { Mode } from "#mode.ts"
 import { planReminderElement } from "#report/format/elements/asides.ts"
-import { statusTextElement, warningCountElement } from "#report/format/elements/summary.ts"
+import { promptCountsElement, statusTextElement, warningCountElement } from "#report/format/elements/summary.ts"
 import { COLUMN_GAP } from "#report/format/layout.ts"
+import { PROMPT_WORDS } from "#report/format/prompt.ts"
 import type { Detail, EntryStatus, HostBlock, StatusLineEntry, StepLog } from "#report/host-block.ts"
 import { flattenStepEntries } from "#report/host-block.ts"
 import { getMaxWidth, padToWidth } from "#report/utils.ts"
@@ -67,6 +68,21 @@ const countWarnings = (hostBlock: HostBlock): number => {
   return hostBlock.warnings.length + warnHostLogs.length + stepWarningDetails.length + warnStepLogCount
 }
 
+/**
+ * Formats how many prompts the status lines show, by when each reaches the person, like `(1 will prompt, 1 may
+ * prompt)`, or nothing when none do.
+ */
+const formatPromptCounts = (statusLineEntries: StatusLineEntry[]): string => {
+  const promptWhens = statusLineEntries.flatMap(({ details }) =>
+    details.flatMap((detail) => (detail.kind === "prompt" ? [detail.when] : [])),
+  )
+  const promptCounts = entries(PROMPT_WORDS).flatMap(([when, word]) => {
+    const count = promptWhens.filter((promptWhen) => promptWhen === when).length
+    return count > 0 ? [`${count} ${word}`] : []
+  })
+  return promptCounts.length === 0 ? "" : promptCountsElement(`(${promptCounts.join(", ")})`)
+}
+
 const formatHostStatus = (hostBlock: HostBlock): string => {
   if (hasFailed(hostBlock)) return statusTextElement("failed", "failed")
 
@@ -76,10 +92,13 @@ const formatHostStatus = (hostBlock: HostBlock): string => {
   const waitingCount = statusLineEntries.filter(({ status }) => status === "waiting").length
   // Count warnings too, the host's, a step's, and a log's, so one isn't lost when the blocks have scrolled away.
   const warningCount = countWarnings(hostBlock)
+  // Say how many of the changes prompt, so one that needs a person isn't lost when the blocks have scrolled away.
+  const promptCounts = formatPromptCounts(statusLineEntries)
 
   // Leave the comma between the counts unstyled.
   const counts: string[] = []
-  if (changeCount > 0) counts.push(statusTextElement("changed", countOf(changeCount, "change", "changes")))
+  const changeCountText = statusTextElement("changed", countOf(changeCount, "change", "changes"))
+  if (changeCount > 0) counts.push(promptCounts === "" ? changeCountText : `${changeCountText} ${promptCounts}`)
   if (waitingCount > 0) counts.push(statusTextElement("waiting", `${waitingCount} waiting`))
   if (counts.length === 0) counts.push(statusTextElement("unchanged", "unchanged"))
   if (warningCount > 0) counts.push(warningCountElement(countOf(warningCount, "warning", "warnings")))

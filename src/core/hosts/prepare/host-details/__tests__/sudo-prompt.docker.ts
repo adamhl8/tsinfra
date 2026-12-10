@@ -9,7 +9,7 @@ import { answerPrompts } from "#__tests__/terminal.ts"
 // `setup.sh` gives this user this password.
 const PASSWORD = "it's tsinfra"
 const PROMPT_HEADER =
-  "Ctrl-D to skip this host · Ctrl-C to cancel the entire run\r\nTo run host 'prompted', enter the sudo password for user 'sudopw'.\r\n"
+  "press Ctrl-D to skip this host · Ctrl-C to cancel the entire run\r\nTo run host 'prompted', enter the sudo password for user 'sudopw'.\r\n"
 const PASSWORD_PROMPT = "Password: "
 // Match the CLI's progress line during preparation, and what `readline` writes to clear it before the prompt.
 const PREPARING_PROGRESS = "Preparing 1 host...\u001B[2K\u001B[1G"

@@ -16,6 +16,7 @@ export const createConvergeStepRecord = (name: string, kind: ConvergeStepKind): 
   kind,
   isConvergeStep: true,
   options: {},
+  prompt: undefined,
   waitingOn: [],
   check: undefined,
   fix: [],
@@ -29,6 +30,7 @@ export const createDirectStepRecord = (name: string, kind: DirectStepKind): Dire
   kind,
   isConvergeStep: false,
   options: {},
+  prompt: undefined,
   entries: [],
   warnings: [],
 })
@@ -67,7 +69,10 @@ export interface ConvergeStepRecord extends StepRecordBase {
   check: CheckRecord | undefined
   /** The commands the fix ran and the logs it logged, in the order they happened. Empty when no fix ran. */
   fix: StepEntryRecord[]
-  /** Each check after the fix, in order. Empty when there was no fix, and with `verify: false`. */
+  /**
+   * Each check after the fix, or after the question for a step with no fix, in order. Empty when the step didn't get
+   * that far, and with `verify: false`.
+   */
   verify: CheckRecord[]
 }
 
@@ -99,6 +104,8 @@ interface StepRecordBase {
    * then the step's own. Each is left out when it's at its default, and each secret value is `[MASKED]`.
    */
   options: StepOptionsRecord
+  /** What the step prompts a person to do. Unset until the step decides to prompt. */
+  prompt: PromptRecord | undefined
   /** What the step found that worked but needs a look, each time it found it, in order. */
   warnings: StepWarningRecord[]
 }
@@ -109,6 +116,14 @@ export type StepEntryRecord = CommandRecord | StepLogRecord
 /** A step log: one a step's function logged, an entry of its step, which places it among the step's commands. */
 export interface StepLogRecord extends LogRecord {
   kind: "stepLog"
+}
+
+/** What a step prompts a person to do, recorded where it decides to prompt, so a failure keeps it. */
+export interface PromptRecord {
+  /** The prompt the script gave. */
+  text: string
+  /** Whether the step prompts only if its fix isn't enough, which `plan` can't tell, because it doesn't run the fix. */
+  dependsOnFix: boolean
 }
 
 /** A warning about a step, recorded as its kind, so the report picks the words. */

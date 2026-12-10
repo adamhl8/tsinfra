@@ -43,8 +43,8 @@ export interface SessionRecorder extends HostFailureRecorder, LogRecorder {
    */
   getStepShells: (options: ValidStepShellOptions, stepRecorder: StepRecorder) => StepShells
   /**
-   * Records a new step, marks it running, and returns the recorder for its kind, which its code records through, and
-   * the function that finishes it. Fails when another step is running.
+   * Records a new step, marks it running, and returns its record, the recorder for its kind, which its code records
+   * through, and the function that finishes it. Fails when another step is running.
    */
   startStep: <K extends StepKind>(stepName: string, kind: K) => Result<StartedStep<K>>
   /** Fails the running step with `error`, and marks no step as running. */
@@ -52,10 +52,12 @@ export interface SessionRecorder extends HostFailureRecorder, LogRecorder {
 }
 
 /**
- * A step that started: the recorder its code records through, and the function that finishes it, which stays off the
- * recorder so the step's code can't finish its own step.
+ * A step that started: its record, the recorder its code records through, and the function that finishes it, which
+ * stays off the recorder so the step's code can't finish its own step.
  */
 export interface StartedStep<K extends StepKind> {
+  /** The step's record, which its recorder fills in as it runs. */
+  stepRecord: StepRecord
   stepRecorder: StepRecorderOf<K>
   /** Records the step's status, and marks no step as running. Fails the step instead when the host failed while it ran. */
   finishStep: (status: StepStatusOf<K>) => void
@@ -95,6 +97,7 @@ const STEP_CREATORS: {
   link: createConvergeStep,
   dir: createConvergeStep,
   ensure: createConvergeStep,
+  manual: createConvergeStep,
   run: createDirectStep,
   read: createDirectStep,
   inspect: createDirectStep,
@@ -236,7 +239,7 @@ export const createSessionRecorder = (
       else hostRecord.entries.push(toFinishedStepRecord(status))
     }
 
-    return { stepRecorder, finishStep }
+    return { stepRecord, stepRecorder, finishStep }
   }
 
   const failStep = (error: Error) => {

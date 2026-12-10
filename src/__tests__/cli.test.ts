@@ -243,9 +243,9 @@ describe("tsinfra", () => {
 
     // Expect 79 columns, one short of the terminal's 80.
     expect(screen).toContain(
-      `${CLEAR_PROGRESS}Planning host 'slow' · (read) sleep 0.5 # ${"x".repeat(36)}…${CLEAR_PROGRESS}`,
+      `${CLEAR_PROGRESS}Planning host 'long-step' · (read) true # ${"x".repeat(36)}…${CLEAR_PROGRESS}`,
     )
-    expect(getScreenAfterProgress(screen)).toBe("slow   unchanged\r\n")
+    expect(getScreenAfterProgress(screen)).toBe("long-step   unchanged\r\n")
   })
 
   // Stand in for the host's `uname` on `PATH`, because preparation reads the facts before the script runs.

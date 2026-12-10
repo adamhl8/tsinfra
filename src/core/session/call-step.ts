@@ -63,7 +63,8 @@ export const createCallStep = (cliContext: CliContext, hostSetup: HostSetup, scr
       const startedStep = startStep(validName, kind)
       if (isErr(startedStep)) return startedStep
 
-      const { stepRecorder, finishStep } = startedStep
+      const { stepRecord, stepRecorder, finishStep } = startedStep
+      cliContext.showRunningStep(stepRecord)
 
       const nameClaim = claimStepName(validName, kind)
       if (isErr(nameClaim)) {

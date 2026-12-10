@@ -115,8 +115,10 @@ export type StatusReason = PieceLevels
 
 /** One thing an entry shows under its status line, in the order they show, with the levels it shows at. */
 export type Detail = PieceLevels
-  // The options the script set that change how the step's commands ran, like `sudo`.
+  // What the step prompts a person to do, the script's words, and when the person sees it.
   & (
+    | { kind: "prompt"; text: string; when: PromptWhen }
+    // The options the script set that change how the step's commands ran, like `sudo`.
     | { kind: "stepOptions"; stepOptions: StepOption[] }
     | { kind: "diff"; got: string; want: string }
     // Holds everything about a file but a text diff, which is a detail of its own.
@@ -143,6 +145,9 @@ export type Detail = PieceLevels
     // How to fix a failure, like setting the host's `sudo` option.
     | { kind: "hint"; hint: FailureHint }
   )
+
+/** When a step's prompt reaches the person: ahead, maybe only if the fix isn't enough, or already over. */
+export type PromptWhen = "willPrompt" | "mayPrompt" | "prompted"
 
 /**
  * One option the script set on a step, like `sudo`, or one entry of an option, like a variable of `env`. Its name

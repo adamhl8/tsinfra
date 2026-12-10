@@ -25,7 +25,7 @@ const USER = (await $`id -un`.text()).trim()
 
 /** Returns the two lines a host's prompt starts with, as the terminal shows them. */
 const buildPromptHeader = (name: string) =>
-  `Ctrl-D to skip this host · Ctrl-C to cancel the entire run\r\nTo run host '${name}', enter the sudo password for user '${USER}'.\r\n`
+  `press Ctrl-D to skip this host · Ctrl-C to cancel the entire run\r\nTo run host '${name}', enter the sudo password for user '${USER}'.\r\n`
 
 /**
  * Prepares a `sudo: true` host for each of `names` in a terminal, with the fake `sudo` first on `PATH` and a temp
@@ -87,7 +87,7 @@ describe("finishHosts with a sudo: true host whose sudo needs a password", () =>
 
   it("should skip the host with Ctrl-D, and say so before the next host", async () => {
     expect(await prepareInTerminal(["a"], ["\u0004"])).toBe(
-      `${buildPromptHeader("a")}${PASSWORD_TRY}${SKIPPING_HOST}${resultsLine([["a", "skipped sudo password prompt"]])}`,
+      `${buildPromptHeader("a")}${PASSWORD_TRY}${SKIPPING_HOST}${resultsLine([["a", "skipped at the sudo password prompt"]])}`,
     )
   })
 
