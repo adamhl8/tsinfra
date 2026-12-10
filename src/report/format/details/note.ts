@@ -1,10 +1,10 @@
 import prettyMilliseconds from "pretty-ms"
 
 import { noteElement } from "#report/format/elements/asides.ts"
-import type { DetailNote, StillDiffersPhase } from "#report/host-block.ts"
+import type { DetailNote, FailedVerifyPhase } from "#report/host-block.ts"
 
 // Say when the commands ran, in the note's own words, because a note is a sentence.
-const PHASE_DESCRIPTIONS: Record<StillDiffersPhase, string> = {
+const PHASE_DESCRIPTIONS: Record<FailedVerifyPhase, string> = {
   fix: "during the fix",
   verify: "after the fix",
 }

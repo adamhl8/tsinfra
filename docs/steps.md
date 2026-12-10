@@ -411,7 +411,7 @@ fi
 - **`stat -c` goes first,** because GNU's `stat -f fmt file` doesn't fail. It prints filesystem information instead. BSD needs `%Mp%Lp`, because `%Lp` alone drops setuid and setgid.
 - **The local hash** comes from Bun's `CryptoHasher("sha256")`. No file is transferred just to learn it is unchanged.
 - **The file is in sync** when the hash matches, and so does each attribute that was given. Modes are compared as octal numbers, because GNU prints `644` and BSD prints `0644`. A user or group given as a name is compared with the name `stat` prints, and one given as a number with the uid or gid. There's no portable command to turn a group name into its id, because `getent` is Linux-only and macOS uses `dscl`, so names stay names. GNU and busybox print `UNKNOWN` for an id with no name, which only matters for an id, and those are compared as numbers.
-- **Verification** reads the state again after the write, through `converge`. A file still out of sync fails with "the host's state still differs after the fix", with the details under it.
+- **Verification** reads the state again after the write, through `converge`. A file still out of sync fails with "verification failed", with the details under it.
 
 ### The diff
 
@@ -969,10 +969,10 @@ There is no list form of `fix`. A multi-line string runs like any shell script, 
 
 **`sudo`** goes in the command itself, only where it's needed, like `fix: "sudo apt-get install -y caddy"`. On a host that needs a sudo password, tsinfra supplies it (see [Transport](./transport.md#sudo)).
 
-**Verification.** After a fix runs, the check runs again. If it still does not pass, the step fails with "the host's state still differs after the fix", followed by a `got:` and a `want:` row, which hold only the lines that differ for a multi-line string. A string shows as it is, and an empty one as `''` (see [CLI](./cli.md#how-the-report-is-built)). A boolean shows as `true` or `false`. An exit status shows as `exit code 1`, against `exit code 0` or `a non-zero exit code`. A `stderr:` row follows for the fix and the last check after it when each ran one command that printed some, and names that command (see [CLI](./cli.md#output)). A step that reports a change on every run is a bug, and this is what surfaces it the first time. A change that shows only a moment after the fix returns can wait for it (see Waiting below).
+**Verification.** After a fix runs, the check runs again. If it still does not pass, the step fails with "verification failed", followed by a `got:` and a `want:` row, which hold only the lines that differ for a multi-line string. A string shows as it is, and an empty one as `''` (see [CLI](./cli.md#how-the-report-is-built)). A boolean shows as `true` or `false`. An exit status shows as `exit code 1`, against `exit code 0` or `a non-zero exit code`. A `stderr:` row follows for the fix and the last check after it when each ran one command that printed some, and names that command (see [CLI](./cli.md#output)). A step that reports a change on every run is a bug, and this is what surfaces it the first time. A change that shows only a moment after the fix returns can wait for it (see Waiting below).
 
 ```
-the host's state still differs after the fix
+verification failed
   got:  exit code 0
   want: a non-zero exit code
 ```
@@ -991,7 +991,7 @@ await h.ensure("Start the exporter", {
 
 - **How it waits.** After the fix, the check runs straight away, as it does with `verify: true`. While it doesn't match, the step waits `interval` and checks again, until it matches or `timeout` passes. It never sleeps past the timeout, and it checks one last time there.
 - **`timeout` is required,** because nothing else ends a wait no one is watching.
-- **Time running out fails the step the normal way,** with "the host's state still differs after the fix" and the last check's `got:` and `want:`, which says more than a timeout error. The report says how many times the step checked, and over how long, like `7 verify attempts over 12s` (see [CLI](./cli.md#output)).
+- **Time running out fails the step,** with "verification failed after the 30s timeout", and the last check's `got:` and `want:` under it, the same as a step that checked once. The report says how many times the step checked, and over how long, like `7 verify attempts over 12s` (see [CLI](./cli.md#output)).
 - **A check that fails fails the step at once,** like a command that can't run, because a broken check isn't one that hasn't matched yet.
 - **`plan` never waits,** because it never runs a fix. It runs the check once.
 - **A wait shows no prompt and takes no Enter,** because no one has been told to do anything. A step whose wait needs a person is a [`manual`](#manual).
@@ -1069,9 +1069,9 @@ await h.manual("Grant Full Disk Access to Terminal", {
 When the check differs in `apply`, the step runs its fix if it has one, and checks again. While the check still differs, it prompts on the terminal, until the check matches:
 
 - **A fix that's enough never prompts,** so a host whose fix works still applies unattended. A step with no fix prompts right after its first check.
-- **Enter runs the check.** A mismatch says `not verified yet: the host's state still differs` and waits again, so pressing Enter before a change lands costs nothing. A match says `verified` in green and moves on, so it's clear when the work is done, even when `autoVerify` found it without a key. The prompt doesn't show what the check found, because only the report formats a comparison.
+- **Enter runs the check.** A mismatch says `verification failed, press Enter to verify again` and waits again, so pressing Enter before a change lands costs nothing. A match says `verified` in green and moves on, so it's clear when the work is done, even when `autoVerify` found it without a key. The prompt doesn't show what the check found, because only the report formats a comparison.
 - **`autoVerify` also runs the check every `interval`,** and moves on as soon as it matches, without you going back to the terminal, the way `gh auth login` waits for a login in the browser. It suits work done outside the terminal, like a System Settings toggle. `true` checks every 2 seconds, and an object sets its own `interval` or `timeout`, the way `verify` takes `true` or a wait on `ensure`. It's `false` by default, so the check runs only when you say you're done, which matters for a check that's slow, costs something, or logs. A check that `autoVerify` runs says nothing when it still differs, so only a check you asked for at Enter does. The prompt says verify, like the option, because these checks are the step's verify phase, which the report shows under `verify:`.
-- **Only `autoVerify`'s `timeout` fails the step,** counted from when the prompt shows. It warns `not verified after the 5m timeout, skipping host` on the terminal, and the step fails with "the host's state still differs", or "after the fix" for a step with a fix. It's optional, unlike a wait's on `ensure`, because someone at the terminal can press Ctrl-D, and a timeout could fail the step while they're still working.
+- **Only `autoVerify`'s `timeout` fails the step,** counted from when the prompt shows. It warns `verification failed after the 5m timeout, skipping host` on the terminal, and the step fails with the same words, "verification failed after the 5m timeout", so the report says what the terminal did. It's optional, unlike a wait's on `ensure`, because someone at the terminal can press Ctrl-D, and a timeout could fail the step while they're still working.
 - **It has no `verify`,** because it always checks: the check is how it knows you're done.
 - **It shares the rest with `ensure`:** `want` and its kinds, `check`, the comparison, the `FixDifference` a fix function gets, `needs`, and `env` and `secretEnv`. It returns `ChangeStepResult<"manual">`, so `after` and `needs` take it. What it can't do is fail at the first mismatch after the fix, which is what `ensure` is for.
 - **A fix a person finishes stays one step,** like a fix that sends requests macOS asks you to approve. An `ensure` and a `manual` with the same check would show two changes in `plan` for one, and the `ensure` would need `verify: false`.

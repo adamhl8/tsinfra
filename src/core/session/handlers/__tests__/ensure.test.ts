@@ -107,12 +107,10 @@ describe("h.ensure", () => {
     expect(getFailureMessage(hostSession)).toBe(message)
   })
 
-  it("should fail the host when the host's state still differs after the fix", async () => {
+  it("should fail the host with verification failed when the check still differs after the fix", async () => {
     const { host: h } = await createSession()
 
-    expect(await ensureOrMessage(h, { want: true, check: "false", fix: "true" })).toBe(
-      "the host's state still differs after the fix",
-    )
+    expect(await ensureOrMessage(h, { want: true, check: "false", fix: "true" })).toBe("verification failed")
   })
 
   it("should accept a function check that uses the given read", async () => {
@@ -1308,14 +1306,14 @@ describe("h.ensure with verify's wait", () => {
     ])
   })
 
-  it("should fail the step with the last check when the time runs out", async () => {
+  it("should fail the step with the timeout and the last check when the time runs out", async () => {
     const { host: h, hostRecord } = await createSession()
     const check = await createCountingCheck()
     const startedAt = performance.now()
 
     expect(
       await ensureOrMessage(h, { want: "never", check, fix: "true", verify: { timeout: 100, interval: 10 } }),
-    ).toBe("the host's state still differs after the fix")
+    ).toBe("verification failed after the 100ms timeout")
     expect(performance.now() - startedAt).toBeGreaterThanOrEqual(100)
 
     const verifyChecks = getVerifyChecks(hostRecord)
@@ -1348,9 +1346,7 @@ describe("h.ensure with verify's wait", () => {
     const { host: h, hostRecord } = await createSession()
     const check = await createCountingCheck()
 
-    expect(await ensureOrMessage(h, { want: "3", check, fix: "true", verify: true })).toBe(
-      "the host's state still differs after the fix",
-    )
+    expect(await ensureOrMessage(h, { want: "3", check, fix: "true", verify: true })).toBe("verification failed")
     expect(getVerifyChecks(hostRecord)).toHaveLength(1)
   })
 

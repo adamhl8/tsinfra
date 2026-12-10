@@ -15,11 +15,11 @@ setDefaultTimeout(30_000)
 
 // Match what `readline.clearLine` and `readline.cursorTo` write: erase the line, then go to its first column.
 const CLEAR_PROGRESS = "\u001B[2K\u001B[1G"
-const NOT_VERIFIED = "not verified yet: the host's state still differs"
+const VERIFY_AGAIN = "verification failed, press Enter to verify again"
 const VERIFIED_LINE = "\r\nverified\r\n"
 
 // Match the prompt's first line, and the warning after a check that doesn't verify, because each waits for a key.
-const KEY_PROMPT = /Enter to verify now|not verified yet: the host's state still differs/v
+const KEY_PROMPT = /Enter to verify now|press Enter to verify again/v
 const ENTER = "\r"
 const CTRL_C = "\u0003"
 const CTRL_D = "\u0004"
@@ -63,9 +63,9 @@ describe("h.manual in a terminal", () => {
     expect(exitCode).toBe(0)
     expect(checkCount).toBe(3)
     expect(screen).toContain(
-      `${CLEAR_PROGRESS}${NO_FIX_PROGRESS}\r\n${NO_FIX_PROMPT}${NOT_VERIFIED}${VERIFIED_LINE}\r\n${NO_FIX_PROGRESS}`,
+      `${CLEAR_PROGRESS}${NO_FIX_PROGRESS}\r\n${NO_FIX_PROMPT}${VERIFY_AGAIN}${VERIFIED_LINE}\r\n${NO_FIX_PROGRESS}`,
     )
-    expect(countShown(screen, NOT_VERIFIED)).toBe(1)
+    expect(countShown(screen, VERIFY_AGAIN)).toBe(1)
     expect(screen).toEndWith(
       "  ~ change: (manual) Grant access\r\n      prompted: Turn on Full Disk Access.\r\n\r\nno-fix   1 change (1 prompted)\r\n",
     )
@@ -85,7 +85,7 @@ describe("h.manual in a terminal", () => {
     expect(exitCode).toBe(0)
     expect(checkCount).toBe(3)
     expect(screen).toContain(buildPromptLines("Approve the prompts macOS shows."))
-    expect(screen).not.toContain(NOT_VERIFIED)
+    expect(screen).not.toContain(VERIFY_AGAIN)
   })
 
   it("should fail the host at Ctrl-D, and leave its change open", async () => {
@@ -113,7 +113,7 @@ describe("h.manual in a terminal", () => {
     expect(screen).toContain(
       "press Enter to verify now (verifying automatically every 100ms) · Ctrl-D to skip this host",
     )
-    expect(screen).not.toContain(NOT_VERIFIED)
+    expect(screen).not.toContain(VERIFY_AGAIN)
     expect(screen).toContain(`${VERIFIED_LINE}\r\n`)
   })
 
@@ -122,14 +122,17 @@ describe("h.manual in a terminal", () => {
 
     expect(exitCode).toBe(0)
     expect(checkCount).toBe(3)
-    expect(countShown(screen, NOT_VERIFIED)).toBe(1)
+    expect(countShown(screen, VERIFY_AGAIN)).toBe(1)
   })
 
   it("should fail the host when autoVerify's timeout passes, and leave its change open", async () => {
     const { screen, exitCode, openChanges } = await applyInTerminal("auto-verify-timeout", 99, [])
 
     expect(exitCode).toBe(1)
-    expect(screen).toContain("not verified after the 500ms timeout, skipping host\r\n\r\n")
+    expect(screen).toContain("verification failed after the 500ms timeout, skipping host\r\n\r\n")
+    expect(screen).toContain(
+      "  ! failed: (manual) Grant access\r\n      verification failed after the 500ms timeout\r\n",
+    )
     expect(screen).not.toContain(VERIFIED_LINE)
     expect(openChanges).toStrictEqual({ "Grant access": [] })
   })

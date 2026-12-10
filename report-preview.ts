@@ -338,10 +338,10 @@ const createScenarios = (dir: string): Scenario[] => {
       },
     },
     {
-      // A step that still differs after its fix, with italic exit codes. Its fix ran several commands, one of which
+      // A step whose verification failed, with italic exit codes. Its fix ran several commands, one of which
       // wrote to stderr, so the fix gets a note. The check after it ran one multi-line command, so it gets a `command:`
       // and a `stderr:` row, with the command's later lines lined up.
-      name: "still-differs",
+      name: "verification-failed",
       target: "@local",
       pass: "apply",
       fn: async (h) => {
@@ -430,8 +430,8 @@ const createScenarios = (dir: string): Scenario[] => {
     },
     {
       // A `manual` whose fix is enough, which never prompts and shows no prompt. One with no fix, a two-line prompt, and
-      // a `secretEnv` value in it as `[MASKED]`, whose check matches at the second Enter, so the first says it still
-      // differs. One with a fix that isn't enough and `autoVerify`, whose check matches on its own after about 3
+      // a `secretEnv` value in it as `[MASKED]`, whose check matches at the second Enter, so the first says verification
+      // failed. One with a fix that isn't enough and `autoVerify`, whose check matches on its own after about 3
       // seconds. The progress line stays above each prompt, and `prompted:` and the summary's count follow.
       name: "manual",
       target: "@local",

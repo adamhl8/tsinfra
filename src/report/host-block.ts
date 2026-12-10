@@ -127,7 +127,7 @@ export type Detail = PieceLevels
     | { kind: "ensureComparisonValues"; values: EnsureComparisonValues }
     // A `dir` step's record, which shows like a file's attribute rows, with its mode in both notations.
     | { kind: "dirComparisonValues"; values: RecordComparisonValues }
-    // The stderr of a command that can explain a failure that still differs after its fix.
+    // The stderr of a command that can explain why a step's verification failed.
     | { kind: "stderr"; command: string; stderr: string }
     // tsinfra's own aside about the details around it.
     | { kind: "note"; note: DetailNote }
@@ -177,7 +177,7 @@ export type DetailNote =
   // The values from before the fix, under a failure, which may no longer be true.
   | { kind: "valuesBeforeFix" }
   // Several commands in one phase of a failed step wrote to stderr, which shows only at a higher level.
-  | { kind: "commandsWroteStderr"; phase: StillDiffersPhase }
+  | { kind: "commandsWroteStderr"; phase: FailedVerifyPhase }
   // The verify phase ran the check more than once, waiting for the fix to take effect, over the span from the first
   // attempt's start to the last one's.
   | { kind: "verifyAttempts"; count: number; span: Milliseconds }
@@ -187,8 +187,8 @@ export type DetailNote =
   // `resume`.
   | { kind: "savedStateFailure" }
 
-/** The phases of a step whose commands can explain why its state still differs after the fix. */
-export type StillDiffersPhase = Extract<ConvergePhase, "fix" | "verify">
+/** The phases of a step whose commands can explain why its verification failed. */
+export type FailedVerifyPhase = Extract<ConvergePhase, "fix" | "verify">
 
 /**
  * A step's commands and the step logs among them, in its record's shape: a converge step's by phase, and a direct

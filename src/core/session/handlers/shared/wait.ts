@@ -63,6 +63,7 @@ export const waitUntil = async (
 
     // oxlint-disable-next-line no-await-in-loop - each try checks again after the one before it
     const isDone = await tryOnce()
-    if (isErr(isDone) || isDone) return isDone
+    if (isErr(isDone)) return isDone
+    if (isDone) return isDone
   }
 }

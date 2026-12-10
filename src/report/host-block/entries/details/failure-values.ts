@@ -2,7 +2,7 @@ import { isErr } from "ts-explicit-errors"
 
 import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { ConvergeStepRecord, StepEntryRecord } from "#core/recorder/records/step.ts"
-import type { Detail, StillDiffersPhase } from "#report/host-block.ts"
+import type { Detail, FailedVerifyPhase } from "#report/host-block.ts"
 import { toComparisonValuesDetails } from "#report/host-block/entries/details/comparisons.ts"
 
 const getCommandStderr = (commandRecord: CommandRecord): string | undefined => {
@@ -13,12 +13,12 @@ const getCommandStderr = (commandRecord: CommandRecord): string | undefined => {
 }
 
 /**
- * Returns the stderr that can explain a step that still differs, from the entries of one phase, the fix or the last
- * verify attempt. A phase with one command shows that command's stderr, because it's clear what it relates to. A phase
- * with several can't say which one matters, so it only gets a note. A command tsinfra wrote itself never counts,
+ * Returns the stderr that can explain why a step's verification failed, from the entries of one phase, the fix or the
+ * last verify attempt. A phase with one command shows that command's stderr, because it's clear what it relates to. A
+ * phase with several can't say which one matters, so it only gets a note. A command tsinfra wrote itself never counts,
  * because its code already handled what it printed.
  */
-const toPhaseStderrDetails = (entries: StepEntryRecord[], phase: StillDiffersPhase): Detail[] => {
+const toPhaseStderrDetails = (entries: StepEntryRecord[], phase: FailedVerifyPhase): Detail[] => {
   const commandRecords = entries.filter(
     (entry): entry is CommandRecord => entry.kind === "command" && entry.label === undefined,
   )
@@ -35,8 +35,8 @@ const toPhaseStderrDetails = (entries: StepEntryRecord[], phase: StillDiffersPha
 }
 
 /**
- * Returns what a failed converge step found: the values that still differ after the fix and their stderr, or the values
- * before the fix.
+ * Returns what a failed converge step found: the values its last verify attempt found and their stderr, when its
+ * verification failed, or the values before the fix.
  */
 export const toFailureValuesDetails = (stepRecord: ConvergeStepRecord): Detail[] => {
   const { kind, check, fix, verify } = stepRecord

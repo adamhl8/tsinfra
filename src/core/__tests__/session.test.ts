@@ -599,12 +599,12 @@ describe("what a converging step records", () => {
     })
   })
 
-  it("should record both checks when the host still differs after the fix", async () => {
+  it("should record both checks when verification fails", async () => {
     const hostSession = await createSession()
     await ensureOrMessage(hostSession.host, { want: true, check: "false", fix: "true" })
 
     expect(toConvergeRecord(hostSession)).toStrictEqual({
-      status: "the host's state still differs after the fix",
+      status: "verification failed",
       check: false,
       verify: [false],
       phases: ["check", "fix", "verify"],

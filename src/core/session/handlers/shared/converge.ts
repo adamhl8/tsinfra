@@ -1,9 +1,11 @@
+import prettyMilliseconds from "pretty-ms"
 import type { Result } from "ts-explicit-errors"
 import { err, isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
 import type { StepNeeds } from "#core/session/handlers/options/step.ts"
 import type { ComparisonValues, ConvergeStepKind, ConvergeStepStatus } from "#core/session/step.ts"
+import type { Milliseconds } from "#core/utils.ts"
 
 /**
  * How the part of the host one step manages compared with what the step wants, and the values it compared. Takes the
@@ -46,9 +48,9 @@ interface ConvergeSpec<HostDetails, V extends ComparisonValues> {
 
 /**
  * Runs `verifyOnce` as often as the step waits for the check to match, once the first check after the fix differed.
- * Returns whether it matched.
+ * Resolves to true once it matched, and fails when the wait ends without a match, because only the wait knows why.
  */
-export type VerifyUntil = (verifyOnce: VerifyOnce) => Promise<Result<boolean>>
+export type VerifyUntil = (verifyOnce: VerifyOnce) => Promise<Result<true>>
 
 /** Runs the check after the fix once, and returns whether it matched. */
 type VerifyOnce = () => Promise<Result<boolean>>
@@ -60,7 +62,16 @@ interface CheckResult<HostDetails, V extends ComparisonValues> {
 }
 
 const FAILED_COMPARE_MESSAGE = "failed to compare the host with what the step wants"
-const STILL_DIFFERS_MESSAGE = "the host's state still differs"
+const FAILED_VERIFY_MESSAGE = "verification failed"
+
+/**
+ * Returns the message for a step whose verify phase ended without a match, after the timeout that ended it when there
+ * was one, like `verification failed after the 5m timeout`.
+ */
+export const toFailedVerifyMessage = (timeout?: Milliseconds): string =>
+  timeout === undefined
+    ? FAILED_VERIFY_MESSAGE
+    : `${FAILED_VERIFY_MESSAGE} after the ${prettyMilliseconds(timeout)} timeout`
 
 /**
  * Compares the host's state with what the step wants, then in `apply` runs the fix when it differs, and compares again.
@@ -126,17 +137,16 @@ export const converge = async <HostDetails, V extends ComparisonValues>(
 
     // Check once before waiting, so a fix that's enough never waits.
     const isInSyncAfterFix = await verifyOnce()
-    if (isErr(isInSyncAfterFix) || isInSyncAfterFix) return isInSyncAfterFix
+    if (isErr(isInSyncAfterFix)) return isInSyncAfterFix
+    if (isInSyncAfterFix) return isInSyncAfterFix
     return verifyUntil(verifyOnce)
   }
 
-  // Fail the step when the check never matched, because it didn't converge.
+  // Fail the step when the one check after the fix didn't match, because it didn't converge.
+  // A `VerifyUntil` fails on its own when it ends without a match.
   const isInSync = verify === true ? await verifyOnce() : await keepVerifying(verify)
   if (isErr(isInSync)) return isInSync
-  if (!isInSync) {
-    const stillDiffersMessage = hasFix ? `${STILL_DIFFERS_MESSAGE} after the fix` : STILL_DIFFERS_MESSAGE
-    return err(stillDiffersMessage, undefined)
-  }
+  if (!isInSync) return err(toFailedVerifyMessage(), undefined)
 
   return "changed"
 }

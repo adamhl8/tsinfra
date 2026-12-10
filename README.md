@@ -401,7 +401,7 @@ press Enter to verify now (verifying automatically every 2s) · Ctrl-D to skip t
 In System Settings, open Privacy & Security, then Full Disk Access, and turn on Terminal.
 ```
 
-- Enter runs `check`. A mismatch says `not verified yet` and waits again, and a match says `verified` and moves on.
+- Enter runs `check`. A mismatch says `verification failed, press Enter to verify again` and waits again, and a match says `verified` and moves on.
 - Ctrl-D skips the host, and Ctrl-C cancels the run.
 - Without a terminal, a step that would prompt fails, and the next `apply` prompts again. A step whose `check` already matches never prompts, so a host whose manual work is done still applies unattended.
 - `plan` shows `will prompt:` under the step, or `may prompt:` when it has a `fix`, because it prompts only if the fix isn't enough. `apply` shows `prompted:` under a step that prompted.

@@ -88,7 +88,7 @@ export interface Host<O extends HostOptions = HostOptions> extends Record<StepKi
    * Compares what `check` gives to `want`, and in `apply` runs `fix` when they differ, then checks again. In `plan` the
    * fix never runs.
    *
-   * A failing fix, or a check that still differs after it, fails the host and throws.
+   * A failing fix fails the host and throws, and so does a check after it that still differs, which fails verification.
    */
   ensure: EnsureMethod<"ensure">
   /**

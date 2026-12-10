@@ -254,7 +254,7 @@ describe("renderHostBlock", () => {
       [
         "a",
         "  ! failed: (ensure) Make it",
-        "      the host's state still differs after the fix",
+        "      verification failed",
         "        got:     exit code 1",
         "        want:    exit code 0",
         "        command: echo missing >&2; false",
@@ -443,7 +443,7 @@ describe("renderHostBlock", () => {
   })
 })
 
-/** Formats the block of an apply whose step still differs after its fix, as the lines under the error. */
+/** Formats the block of an apply whose step failed verification, as the lines under the error. */
 const formatFailedCheck = async <T extends WantOf<T>>(options: EnsureOptions<T>) => {
   const hostBlock = await formatBlock(async (h) => {
     await h.ensure("Make it", options)
@@ -1443,7 +1443,7 @@ describe("renderHostBlock for a file step", () => {
   })
 })
 
-describe("renderHostBlock for a host state that still differs after the fix", () => {
+describe("renderHostBlock for a step whose verification failed", () => {
   it("should show the exit codes when a want: false check still exits 0", async () => {
     expect(await formatFailedCheck({ want: false, check: "true", fix: "true" })).toStrictEqual([
       "        got:  exit code 0",
@@ -1538,7 +1538,7 @@ const createNoisySession = async (filePath: string) =>
     return output
   })
 
-describe("renderHostBlock for the stderr of a step that still differs", () => {
+describe("renderHostBlock for the stderr of a step whose verification failed", () => {
   const AFTER_FIX_NOTE = "        some commands after the fix wrote to stderr, run with -vvv to see what they printed"
   const DURING_FIX_NOTE = "        some commands during the fix wrote to stderr, run with -vvv to see what they printed"
 
@@ -1687,7 +1687,7 @@ describe("renderHostBlock for the stderr of a step that still differs", () => {
 
     const hostBlock = renderRecord(hostSession.hostRecord, "apply")
 
-    expect(hostBlock).toContain("the host's state still differs after the fix")
+    expect(hostBlock).toContain("verification failed")
     expect(hostBlock).not.toContain("noise")
     expect(hostBlock).not.toContain("wrote to stderr")
   })
@@ -2350,7 +2350,7 @@ describe("renderHostBlock for a step that waited for its fix to take effect", ()
     expect(renderRecord(hostRecord, "apply")?.split("\n")).toStrictEqual([
       "a",
       "  ! failed: (ensure) Start",
-      "      the host's state still differs after the fix",
+      "      verification failed after the 1s timeout",
       "        got:  waiting",
       "        want: ready",
       "        4 verify attempts over 6s",

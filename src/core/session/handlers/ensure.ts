@@ -1,6 +1,6 @@
 import { type } from "arktype"
 import type { Result } from "ts-explicit-errors"
-import { isErr } from "ts-explicit-errors"
+import { err, isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
 import type { EnvOptions } from "#core/session/handlers/options/command.ts"
@@ -12,7 +12,7 @@ import type { ChangeHandlerReturn } from "#core/session/handlers/shared/change-s
 import { withChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { runChange } from "#core/session/handlers/shared/change.ts"
 import type { VerifyUntil } from "#core/session/handlers/shared/converge.ts"
-import { converge } from "#core/session/handlers/shared/converge.ts"
+import { converge, toFailedVerifyMessage } from "#core/session/handlers/shared/converge.ts"
 import { compareCheck } from "#core/session/handlers/shared/ensure/comparison.ts"
 import type { Fix } from "#core/session/handlers/shared/ensure/fix.ts"
 import { fixSchema, toFixDifference } from "#core/session/handlers/shared/ensure/fix.ts"
@@ -70,10 +70,16 @@ export const handleEnsure = async (
   const { want, check, fix, verify, needs } = validOptions
   recordOptions({ verify })
 
+  // Fail when the wait's timeout passes, in its own words, because only the wait knows its timeout.
   const verifyAfterFix: boolean | VerifyUntil =
     typeof verify === "boolean"
       ? verify
-      : async (verifyOnce) => waitUntil(verifyOnce, { ...verify, trigger: undefined })
+      : async (verifyOnce) => {
+          const isInSync = await waitUntil(verifyOnce, { ...verify, trigger: undefined })
+          if (isErr(isInSync)) return isInSync
+          if (!isInSync) return err(toFailedVerifyMessage(verify.timeout), undefined)
+          return isInSync
+        }
 
   const status = await converge(ctx, {
     needs,

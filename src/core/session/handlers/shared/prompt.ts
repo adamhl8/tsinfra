@@ -1,10 +1,10 @@
 import process from "node:process"
 
-import prettyMilliseconds from "pretty-ms"
 import type { Result } from "ts-explicit-errors"
-import { err } from "ts-explicit-errors"
+import { err, isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
+import { toFailedVerifyMessage } from "#core/session/handlers/shared/converge.ts"
 import type { WaitTiming } from "#core/session/handlers/shared/wait.ts"
 import { waitUntil } from "#core/session/handlers/shared/wait.ts"
 import {
@@ -21,7 +21,8 @@ const CANT_PROMPT_MESSAGE = "can't prompt, because stdin or stderr isn't a termi
 const SKIPPED_MESSAGE = "skipped at the prompt"
 // Say a check's result in `verify`'s words, because these checks are the step's verify phase.
 // Only a check makes `isDone` return false, so only a step with one shows these.
-const NOT_VERIFIED_WARNING = "not verified yet: the host's state still differs"
+// Say what comes next, so the warning after an Enter doesn't read as the end of the step.
+const VERIFY_AGAIN_WARNING = `${toFailedVerifyMessage()}, press Enter to verify again`
 
 /**
  * What a step prompts with, beside its prompt, and how it waits for the person: at each Enter, and every `interval` too
@@ -36,15 +37,15 @@ interface PromptUntilOptions extends WaitTiming {
 
 /**
  * Prompts a person to do the step's work on the terminal, and asks `isDone` at each Enter, and every `interval` when
- * there is one, until it returns true. Returns whether it did before the timeout. Records the prompt, and makes Ctrl-D
- * skip the host.
+ * there is one, until it returns true. Fails at the timeout, at Ctrl-D, which skips the host, or when `isDone` fails.
+ * Records the prompt.
  */
 export const promptUntil = async (
   ctx: HandlerContext,
   prompt: string,
   isDone: () => Promise<Result<boolean>>,
   options: PromptUntilOptions,
-): Promise<Result<boolean>> => {
+): Promise<Result<true>> => {
   const { terminal } = ctx.cli
   const { recordPrompt } = ctx.step.recorder
   const { timeout, interval, enterAction, doneText } = options
@@ -77,7 +78,7 @@ export const promptUntil = async (
     // Say when `isDone` returns false after an Enter, because the person pressed it and waits for an answer.
     const tryAndWarn = async (): Promise<Result<boolean>> => {
       const isDoneNow = await isDone()
-      if (isDoneNow === false && isTryAtEnter) stderr.write(`${promptWarningElement(NOT_VERIFIED_WARNING)}\n`)
+      if (isDoneNow === false && isTryAtEnter) stderr.write(`${promptWarningElement(VERIFY_AGAIN_WARNING)}\n`)
       isTryAtEnter = false
       return isDoneNow
     }
@@ -89,17 +90,23 @@ export const promptUntil = async (
       return err(SKIPPED_MESSAGE, undefined)
     }
 
-    // Say why the host stops at the timeout.
+    // Leave a blank line after a check that fails, the same as after a match.
+    if (isErr(isWorkDone)) {
+      stderr.write("\n")
+      return isWorkDone
+    }
+
+    // Fail at the timeout with the words the terminal warns with, so the report says what the person saw.
     // The timeout is the only way the wait ends with the work not done.
-    if (isWorkDone === false && timeout !== undefined) {
-      warnSkippingHost(`not verified after the ${prettyMilliseconds(timeout)} timeout`)
-      return false
+    if (!isWorkDone) {
+      const failedVerifyMessage = toFailedVerifyMessage(timeout)
+      warnSkippingHost(failedVerifyMessage)
+      return err(failedVerifyMessage, undefined)
     }
 
     // Say the work is done, because with `autoVerify` nothing else marks the moment it was.
     // Leave a blank line before what comes next, like the sudo prompt after a right password.
-    if (isWorkDone === true) stderr.write(`${promptSuccessElement(doneText)}\n`)
-    stderr.write("\n")
+    stderr.write(`${promptSuccessElement(doneText)}\n\n`)
     return isWorkDone
   } finally {
     keyReader.close()
