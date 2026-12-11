@@ -97,7 +97,6 @@ Pieces 1 to 5 built `h.manual` (see [Steps](./steps.md#manual)), with the termin
 
 Piece 6 is the review's findings. Each item is decided when it comes up, may be dropped, and lands as its own commit, under the subject it names:
 
-- **6h: a wait that nothing ends** (`refactor: refuse a wait that nothing ends`). `waitUntil` in `handlers/shared/wait.ts` hangs when it has no `timeout`, no `interval`, and no `trigger`, because `Promise.race([])` never settles. No caller does that: `ensure`'s wait always has an interval and a timeout, and `manual` always has a trigger. The types still allow it. The recommendation is to leave it, because types that rule it out cost more than they save.
 - **6i: the preview's facts about each pass** (`refactor(preview): keep each pass's facts in one table`). `PASS_MODES`, the `sudoNote` ternary in `previewHostPass`, and the three near-identical host-pass wrappers in `PASS_PREVIEWS` each branch on the pass. One table of each pass's mode, title note, and runner would hold all three. It's preview code and works, so it's low priority.
 - **6j: a failed `manual` with a fix shows `will prompt:`** (`fix(report): show may prompt for a failed manual with a fix`). In `apply`, `promptUntil` records `dependsOnFix: false`, which is true at that moment, and `toStepFailureDetails` treats a failed step's prompt as still ahead. The next `apply` runs the fix again before it would prompt, so strictly it may prompt. The recommendation is to keep `will prompt:`, because the fix already wasn't enough once, so the person should expect the prompt. Changing it means recording whether the step has a fix apart from whether its prompt still depends on it.
 - **6k: the success line's color** (`refactor: color the prompt's success line without the report's statuses`). `promptSuccessElement` in `core/terminal/prompt.ts` reads `STATUS_COLORS.unchanged`, the only use of `STATUS_COLORS` outside the report, which ties core's prompt to the report's status keys. `styleWanted` is the same green without that tie, but it means the wanted side of a comparison, so neither name fits exactly. A `styleSuccess` in `styles.ts` would fit both. The recommendation is to leave it.
@@ -563,6 +562,7 @@ Opt-in features with no real case yet:
 
   It reuses the sudo prompt's pieces and the terminal lock, the same way a [`manual`](./steps.md#manual) step does.
 
+- **`--prompt-timeout`** fails any prompt nobody ends in time and skips its host, for a run left at a terminal nobody is watching, like one in tmux. With [hosts in parallel](#running-hosts-in-parallel), it also keeps one prompt from holding the [terminal lock](#interactive-commands) while every other host waits on it. It's a flag on the run, not an option on a step, because whether someone is at the terminal is a fact about the run, and it covers every prompt, Enter-only ones included. A default `timeout` on `autoVerify` doesn't do the same job, because it covers only the prompts that also verify on their own, and it cuts off slow work someone is still doing, like a browser login.
 - **Ordering between integrations,** not just between steps. To be expanded.
 
 ### Removed resources

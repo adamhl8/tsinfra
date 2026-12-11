@@ -7,9 +7,19 @@ import { isErr } from "ts-explicit-errors"
 import type { Milliseconds } from "#core/utils.ts"
 
 /** How long `waitUntil` keeps trying, and what starts each try. */
-interface WaitUntilOptions extends WaitTiming {
+type WaitUntilOptions = TriggeredWait | TimedWait
+
+/** A wait a person can start and end, like with Enter and Ctrl-D, so it needs no timing of its own. */
+interface TriggeredWait extends WaitTiming {
   /** Also tries again when this resolves, like at Enter. An error ends the wait with it. */
-  trigger: Trigger | undefined
+  trigger: Trigger
+}
+
+/** A wait nothing outside it can start or end, so it needs both an interval and a timeout. */
+interface TimedWait {
+  timeout: Milliseconds
+  interval: Milliseconds
+  trigger: undefined
 }
 
 /** How long a wait keeps trying, and how long it waits between tries. */
