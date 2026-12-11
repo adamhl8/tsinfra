@@ -36,7 +36,7 @@ const toPhaseStderrDetails = (entries: StepEntryRecord[], phase: FailedVerifyPha
 
 /**
  * Returns what a failed converge step found: the values its last verify attempt found and their stderr, when its
- * verification failed, or the values before the fix.
+ * verification failed, or the values its check found before that.
  */
 export const toFailureValuesDetails = (stepRecord: ConvergeStepRecord): Detail[] => {
   const { kind, check, fix, verify } = stepRecord
@@ -47,24 +47,21 @@ export const toFailureValuesDetails = (stepRecord: ConvergeStepRecord): Detail[]
     // Show nothing for a check that came back in sync, because a failure the script caught is what failed the step.
     if (lastComparison.inSync) return []
 
-    // Look at what the fix did and what the last check saw, because the failure is about the state after the fix.
-    // Leave out the check before the fix, because it ran earlier, so it can't explain that state.
+    // Look at what the fix did and what the last check saw, because the failure is about the state the verify phase
+    // ended on. Leave out the check before the fix, because it ran earlier, so it can't explain that state.
     const stderrDetails = [
-      ...toPhaseStderrDetails(fix, "fix"),
+      ...toPhaseStderrDetails(fix ?? [], "fix"),
       ...toPhaseStderrDetails(lastVerifyCheck.entries, "verify"),
     ]
     return [...toComparisonValuesDetails(lastComparison.values, kind, 0), ...stderrDetails]
   }
 
   const checkComparison = check?.comparison
-  // Show the state from before the fix only from level 1, because the error already says what went wrong.
-  // Label it, because it may no longer be true.
-  if (checkComparison && !checkComparison.inSync) {
-    return [
-      { kind: "note", note: { kind: "valuesBeforeFix" }, from: 1 },
-      ...toComparisonValuesDetails(checkComparison.values, kind, 1),
-    ]
-  }
+  if (!checkComparison || checkComparison.inSync) return []
 
-  return []
+  // Show the state the check found only from level 1, because the error already says what went wrong.
+  // Label it only once a fix started, because the fix may have changed what the check found.
+  const checkValuesDetails = toComparisonValuesDetails(checkComparison.values, kind, 1)
+  if (fix === undefined) return checkValuesDetails
+  return [{ kind: "note", note: { kind: "valuesBeforeFix" }, from: 1 }, ...checkValuesDetails]
 }

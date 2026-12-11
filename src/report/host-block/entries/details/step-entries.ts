@@ -92,7 +92,7 @@ const toStepEntries = (stepRecord: StepRecord): StepEntries => {
   }
 
   const check = (stepRecord.check?.entries ?? []).map((entry) => toStepEntry(entry))
-  const fix = stepRecord.fix.map((entry) => toStepEntry(entry))
+  const fix = (stepRecord.fix ?? []).map((entry) => toStepEntry(entry))
   const verify = toVerifyAttempts(stepRecord.verify)
   return { isConvergeStep: true, check, fix, verify }
 }

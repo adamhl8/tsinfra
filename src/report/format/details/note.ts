@@ -7,7 +7,7 @@ import { countOf } from "#utils.ts"
 // Say when the commands ran, in the note's own words, because a note is a sentence.
 const PHASE_DESCRIPTIONS: Record<FailedVerifyPhase, string> = {
   fix: "during the fix",
-  verify: "after the fix",
+  verify: "in the last verify attempt",
 }
 
 /** Returns the words of an aside under an entry, for its kind. */

@@ -1540,7 +1540,8 @@ const createNoisySession = async (filePath: string) =>
   })
 
 describe("renderHostBlock for the stderr of a step whose verification failed", () => {
-  const AFTER_FIX_NOTE = "        some commands after the fix wrote to stderr, run with -vvv to see what they printed"
+  const LAST_ATTEMPT_NOTE =
+    "        some commands in the last verify attempt wrote to stderr, run with -vvv to see what they printed"
   const DURING_FIX_NOTE = "        some commands during the fix wrote to stderr, run with -vvv to see what they printed"
 
   it("should show nothing extra when no command wrote to stderr", async () => {
@@ -1596,7 +1597,7 @@ describe("renderHostBlock for the stderr of a step whose verification failed", (
       fix: "true",
     })
 
-    expect(lines).toStrictEqual(["        got:  false", "        want: true", AFTER_FIX_NOTE])
+    expect(lines).toStrictEqual(["        got:  false", "        want: true", LAST_ATTEMPT_NOTE])
   })
 
   it("should show nothing extra when several commands wrote no stderr", async () => {
@@ -1652,7 +1653,7 @@ describe("renderHostBlock for the stderr of a step whose verification failed", (
       },
     })
 
-    expect(lines).toStrictEqual(["        got:  false", "        want: true", DURING_FIX_NOTE, AFTER_FIX_NOTE])
+    expect(lines).toStrictEqual(["        got:  false", "        want: true", DURING_FIX_NOTE, LAST_ATTEMPT_NOTE])
   })
 
   it("should show a phase's stderr next to a note for the phase it can't explain", async () => {
@@ -1667,7 +1668,7 @@ describe("renderHostBlock for the stderr of a step whose verification failed", (
       fix,
     })
 
-    expect(lines?.slice(2)).toStrictEqual([`        command: ${fix}`, "        stderr:  ignored", AFTER_FIX_NOTE])
+    expect(lines?.slice(2)).toStrictEqual([`        command: ${fix}`, "        stderr:  ignored", LAST_ATTEMPT_NOTE])
   })
 
   it("should leave out the stderr from before the fix", async () => {
@@ -2519,6 +2520,24 @@ describe("renderHostBlock and renderSummary for a prompt", () => {
       "a",
       "  ~ change: (manual) Grant access",
       "      1 verify attempt over 40s",
+    ])
+  })
+
+  it("should show the check's values without saying they're from before a fix, for a failed step with no fix", async () => {
+    const hostRecord = await runNamedHost(
+      "a",
+      async (h) => {
+        await h.manual("Grant access", { want: true, check: "false", prompt: "Turn on Full Disk Access." })
+      },
+      "apply",
+    )
+
+    expect(renderRecord(hostRecord, "apply", 1)?.split("\n")).toStrictEqual([
+      "a",
+      "  ! failed: (manual) Grant access",
+      "      can't prompt, because stdin or stderr isn't a terminal",
+      "        got:  exit code 1",
+      "        want: exit code 0",
     ])
   })
 

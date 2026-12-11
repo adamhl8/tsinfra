@@ -330,7 +330,7 @@ describe("ConvergeStepRecorder", () => {
 
     expect({
       check: stepRecord?.check && toPlainCheck(stepRecord.check),
-      fix: stepRecord && toCmds(stepRecord.fix),
+      fix: stepRecord && toCmds(stepRecord.fix ?? []),
       verify: stepRecord?.verify.map(toPlainCheck),
     }).toStrictEqual({
       check: { cmds: ["echo before"], comparison: OUT_OF_SYNC },

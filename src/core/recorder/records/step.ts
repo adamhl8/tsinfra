@@ -20,7 +20,7 @@ export const createConvergeStepRecord = (name: string, kind: ConvergeStepKind): 
   prompt: undefined,
   waitingOn: [],
   check: undefined,
-  fix: [],
+  fix: undefined,
   verify: [],
   verifyDuration: undefined,
   warnings: [],
@@ -42,7 +42,7 @@ export const getStepEntries = (stepRecord: StepRecord): StepEntryRecord[] => {
   if (!stepRecord.isConvergeStep) return stepRecord.entries
 
   const { check, fix, verify } = stepRecord
-  return [...(check?.entries ?? []), ...fix, ...verify.flatMap(({ entries }) => entries)]
+  return [...(check?.entries ?? []), ...(fix ?? []), ...verify.flatMap(({ entries }) => entries)]
 }
 
 /** Returns the commands a step ran, in order, without the step logs between them. */
@@ -69,8 +69,11 @@ export interface ConvergeStepRecord extends StepRecordBase {
   waitingOn: string[]
   /** Unset for a step that waited on `needs`. */
   check: CheckRecord | undefined
-  /** The commands the fix ran and the logs it logged, in the order they happened. Empty when no fix ran. */
-  fix: StepEntryRecord[]
+  /**
+   * The commands the fix ran and the logs it logged, in the order they happened. Unset until the fix starts, so a step
+   * with no fix, or one that failed before its fix, has none.
+   */
+  fix: StepEntryRecord[] | undefined
   /**
    * Each check after the fix, or after the prompt shows for a step with no fix, in order. Empty when the step didn't
    * get that far, and with `verify: false`.

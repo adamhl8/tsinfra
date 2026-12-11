@@ -92,7 +92,7 @@ describe("h.manual in apply", () => {
     expect(getFailureMessage(hostSession)).toBe(CANT_PROMPT_MESSAGE)
     expect(getStepRecords(hostSession.hostRecord).at(-1)).toMatchObject({
       prompt: undefined,
-      fix: [],
+      fix: undefined,
       verifyDuration: undefined,
     })
     expect(await readOpenChanges(hostSession)).toStrictEqual({ "Grant access": [] })

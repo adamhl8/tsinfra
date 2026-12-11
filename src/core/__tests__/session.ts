@@ -66,7 +66,7 @@ export const getCommandsByPart = (stepRecord: ConvergeStepRecord) => {
   const { check, fix, verify } = stepRecord
   return {
     check: onlyCommands(check?.entries ?? []),
-    fix: onlyCommands(fix),
+    fix: onlyCommands(fix ?? []),
     verify: verify.map(({ entries }) => onlyCommands(entries)),
   }
 }

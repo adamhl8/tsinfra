@@ -654,7 +654,7 @@ describe("what a converging step records", () => {
       status: "waiting",
       waitingOn: ["Install brew packages"],
       check: undefined,
-      fix: [],
+      fix: undefined,
       verify: [],
     })
   })

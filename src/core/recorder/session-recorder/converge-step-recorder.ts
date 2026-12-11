@@ -47,6 +47,7 @@ export const createConvergeStep = (
       runningEntries = checkRecord.entries
     },
     startFix: () => {
+      stepRecord.fix = []
       runningCheck = undefined
       runningEntries = stepRecord.fix
     },

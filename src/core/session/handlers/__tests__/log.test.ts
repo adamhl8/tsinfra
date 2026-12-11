@@ -23,7 +23,7 @@ const toEntryOrder = (entries: StepEntryRecord[]) =>
 /** Returns a converge step's entries in order, by the part they happened in, with one list for each check after the fix. */
 const toEntryOrderByPart = ({ check, fix, verify }: ConvergeStepRecord) => ({
   check: toEntryOrder(check?.entries ?? []),
-  fix: toEntryOrder(fix),
+  fix: toEntryOrder(fix ?? []),
   verify: verify.map(({ entries }) => toEntryOrder(entries)),
 })
 

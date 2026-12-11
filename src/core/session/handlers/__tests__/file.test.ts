@@ -787,7 +787,7 @@ describe("h.file with sudo", () => {
 
     expect(hostSession.hostRecord).toMatchObject({
       entries: [],
-      failure: { kind: "step", stepRecord: { check: undefined, fix: [], verify: [] } },
+      failure: { kind: "step", stepRecord: { check: undefined, fix: undefined, verify: [] } },
     })
     expect(getStepRecords(hostSession.hostRecord).map(({ options }) => options)).toStrictEqual([{}])
     expect(await readSudoCalls()).toStrictEqual([])
