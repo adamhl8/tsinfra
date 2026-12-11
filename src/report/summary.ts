@@ -43,7 +43,7 @@ const getStepLogs = (detail: Detail): StepLog[] => {
 }
 
 /**
- * Returns how many distinct `warn` step logs a step's shown details hold, so one it logged before and after the fix
+ * Returns how many distinct `warn` step logs a step's shown details hold, so one it logged in more than one check
  * counts once, wherever it shows.
  */
 const countWarnStepLogs = (statusLineEntry: StatusLineEntry): number => {

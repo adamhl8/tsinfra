@@ -47,9 +47,9 @@ const toStepLogsDetails = (stepLogs: StepLog[]): Detail[] => {
 }
 
 /**
- * Reports whether the check after the fix at `index` matches the check before it, so its attempt can be left out.
- * Compares only the entries, because they're all an attempt shows among the commands. Never leaves out the last check,
- * because it's the one that decided the step, and its number says how many attempts there were.
+ * Reports whether the verify attempt at `index` matches the one before it, so it can be left out. Compares only the
+ * entries, because they're all an attempt shows among the commands. Never leaves out the last attempt, because it's the
+ * one that decided the step, and its number says how many attempts there were.
  */
 const isRepeatedCheck = (verifyChecks: CheckRecord[], index: number): boolean => {
   const verifyCheck = verifyChecks[index]
@@ -64,8 +64,8 @@ const isRepeatedCheck = (verifyChecks: CheckRecord[], index: number): boolean =>
 }
 
 /**
- * Returns a converge step's checks after the fix as attempts, each numbered when there were several, and each with how
- * many repeated attempts after it were left out.
+ * Returns a converge step's verify checks as attempts, each numbered when there were several, and each with how many
+ * repeated attempts after it were left out.
  */
 const toVerifyAttempts = (verifyChecks: CheckRecord[]): VerifyAttempt[] => {
   // Number the attempts from the record, so a check that ran nothing keeps its place in the count.

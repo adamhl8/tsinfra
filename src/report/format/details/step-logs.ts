@@ -15,7 +15,7 @@ export const formatStepLogLines = (stepLog: StepLog, tagWidth: number): string[]
 
 /**
  * Formats step logs as rows under the step, each distinct one once, in the order it was first logged. A check that logs
- * the same thing before and after the fix shows it once.
+ * the same thing each time it runs shows it once.
  */
 export const formatStepLogRows = (stepLogs: StepLog[]): string[] => {
   const distinctLogs = uniqueWith(stepLogs, isSameLog)

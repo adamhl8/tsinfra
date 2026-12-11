@@ -44,7 +44,7 @@ export const toFailureValuesDetails = (stepRecord: ConvergeStepRecord): Detail[]
   const lastComparison = lastVerifyCheck?.comparison
 
   if (lastVerifyCheck && lastComparison) {
-    // Show nothing for a check that came back in sync, because a failure the script caught is what failed the step.
+    // Show nothing for a check that came back in sync, because values that match can't explain the failure.
     if (lastComparison.inSync) return []
 
     // Look at what the fix did and what the last check saw, because the failure is about the state the verify phase

@@ -61,7 +61,7 @@ export type FinishedStepRecord =
  */
 export type StepRecord = ConvergeStepRecord | DirectStepRecord
 
-/** The record of a step that converges: its check before the fix, its fix, and each check after the fix. */
+/** The record of a step that converges: its check, its fix, and each check in its verify phase. */
 export interface ConvergeStepRecord extends StepRecordBase {
   kind: ConvergeStepKind
   isConvergeStep: true
@@ -123,7 +123,7 @@ export interface StepLogRecord extends LogRecord {
   kind: "stepLog"
 }
 
-/** What a step prompts a person to do, and when they see it. Recorded where the step decides it, so a failure keeps it. */
+/** What a step prompts a person to do and when they see it, recorded where it decides, so a failure keeps it. */
 export interface PromptRecord {
   /** The prompt the script gave. */
   text: string
