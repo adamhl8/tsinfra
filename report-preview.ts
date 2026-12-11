@@ -535,10 +535,26 @@ const createHintsRecord = (): HostRecord => ({
   },
 })
 
-const PASS_MODES: Record<HostPass, Mode> = {
-  plan: "plan",
-  apply: "apply",
-  prompts: "apply",
+/** What sets a host pass apart from the others. */
+interface HostPassRules {
+  mode: Mode
+  /** Said in the pass's title, like how to answer its prompts. */
+  titleNote: string | undefined
+  /** Whether its steps prompt, so `apply` shows a step that fails without a terminal. */
+  canPrompt: boolean
+  /** Hosts that can't run for real, printed as records after the hosts that ran. */
+  createRecords: () => HostRecord[]
+}
+
+const HOST_PASS_RULES: Record<HostPass, HostPassRules> = {
+  plan: { mode: "plan", titleNote: undefined, canPrompt: false, createRecords: () => [] },
+  apply: {
+    mode: "apply",
+    titleNote: undefined,
+    canPrompt: false,
+    createRecords: () => [createUnknownFactRecord(), createResumeRecord(), createHintsRecord()],
+  },
+  prompts: { mode: "apply", titleNote: "fake sudo, password 'tsinfra'", canPrompt: true, createRecords: () => [] },
 }
 
 // Fail `-n`, and with `-S` accept only `tsinfra`, printing what real sudo prints for one wrong try.
@@ -569,15 +585,15 @@ const printHostBlock = (hostRecord: HostRecord, mode: Mode, verbosity: Verbosity
 /**
  * Runs the scenarios of one pass at `verbosity`, and prints each block, the summary, and the exit code the CLI would
  * return. Wires the progress line and the terminal the way `cli/run.ts` does, so a prompt looks the way it does in the
- * CLI. `apply` also prints the unknown fact, resume, and hints hosts, as records, after the hosts that ran.
+ * CLI. Prints the pass's records after the hosts that ran.
  */
 const previewHostPass = async (pass: HostPass, verbosity: Verbosity) => {
-  const mode = PASS_MODES[pass]
+  const { mode, titleNote, canPrompt, createRecords } = HOST_PASS_RULES[pass]
   const dir = await mkdtemp(path.join(os.tmpdir(), "tsinfra-preview-"))
   try {
-    const sudoNote = pass === "prompts" ? " (fake sudo, password 'tsinfra')" : ""
     const verbosityFlag = verbosity > 0 ? ` -${"v".repeat(verbosity)}` : ""
-    console.log(pc.cyan(pc.bold(`==== tsinfra ${mode}${verbosityFlag}${sudoNote} ====`)))
+    const titleNoteText = titleNote === undefined ? "" : ` (${titleNote})`
+    console.log(pc.cyan(pc.bold(`==== tsinfra ${mode}${verbosityFlag}${titleNoteText} ====`)))
     console.log()
 
     const scenarios = createScenarios(dir).filter((scenario) => scenario.pass === pass)
@@ -591,9 +607,8 @@ const previewHostPass = async (pass: HostPass, verbosity: Verbosity) => {
     progressDisplay.clear()
     const hostEntries = await finishHosts(hostInitializations)
 
-    // Prompt only in the `prompts` pass, so `apply` shows a step that fails without a terminal.
     const cliTerminal = createTerminal(progressDisplay)
-    const terminal: Terminal = { ...cliTerminal, canPrompt: pass === "prompts" && cliTerminal.canPrompt }
+    const terminal: Terminal = { ...cliTerminal, canPrompt: canPrompt && cliTerminal.canPrompt }
     const cliContext: CliContext = { mode, terminal, showRunningStep: progressDisplay.showStep }
     const printedHostBlocks: PrintedHostBlock[] = []
     for (const hostEntry of hostEntries) {
@@ -603,13 +618,8 @@ const previewHostPass = async (pass: HostPass, verbosity: Verbosity) => {
       progressDisplay.clear()
       printedHostBlocks.push(printHostBlock(hostRecord, mode, verbosity))
     }
-    if (pass === "apply") {
-      printedHostBlocks.push(
-        printHostBlock(createUnknownFactRecord(), mode, verbosity),
-        printHostBlock(createResumeRecord(), mode, verbosity),
-        printHostBlock(createHintsRecord(), mode, verbosity),
-      )
-    }
+    const recordHostBlocks = createRecords().map((hostRecord) => printHostBlock(hostRecord, mode, verbosity))
+    printedHostBlocks.push(...recordHostBlocks)
 
     const shownHostBlocks = printedHostBlocks.map(({ shownHostBlock }) => shownHostBlock)
     const hostBlocks = printedHostBlocks.map(({ hostBlock }) => hostBlock)
