@@ -2485,7 +2485,7 @@ describe("renderHostBlock and renderSummary for a prompt", () => {
     )
     // Record the prompt the way `promptUntil` does, because an in-process test can't prompt.
     const [, promptedRecord] = getFinishedStepRecords(hostRecord)
-    if (promptedRecord) promptedRecord.prompt = { text: "Turn on Full Disk Access.", dependsOnFix: false }
+    if (promptedRecord) promptedRecord.prompt = { text: "Turn on Full Disk Access.", when: "prompted" }
 
     expect([renderRecord(hostRecord, "apply"), renderRecordsSummary([hostRecord], "apply")]).toStrictEqual([
       [
@@ -2498,7 +2498,7 @@ describe("renderHostBlock and renderSummary for a prompt", () => {
     ])
   })
 
-  it("should show 'will prompt:' under the failure of a step that couldn't prompt", async () => {
+  it("should show only the error under the failure of a step that couldn't prompt", async () => {
     const hostRecord = await runNamedHost(
       "a",
       async (h) => {
@@ -2508,12 +2508,9 @@ describe("renderHostBlock and renderSummary for a prompt", () => {
     )
 
     expect([renderRecord(hostRecord, "apply"), renderRecordsSummary([hostRecord], "apply")]).toStrictEqual([
-      [
-        "a",
-        "  ! failed: (manual) Grant access",
-        "      can't prompt, because stdin or stderr isn't a terminal",
-        "        will prompt: Turn on Full Disk Access.",
-      ].join("\n"),
+      ["a", "  ! failed: (manual) Grant access", "      can't prompt, because stdin or stderr isn't a terminal"].join(
+        "\n",
+      ),
       "a   failed",
     ])
   })

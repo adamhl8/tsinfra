@@ -1,6 +1,5 @@
 import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { FinishedStepRecord, StepRecord } from "#core/recorder/records/step.ts"
-import type { Mode } from "#mode.ts"
 import type { Detail } from "#report/host-block.ts"
 import { toChangeValuesDetails } from "#report/host-block/entries/details/change-values.ts"
 import { toCommandsDetail } from "#report/host-block/entries/details/commands.ts"
@@ -15,15 +14,14 @@ import { toVerifyAttemptsNoteDetails } from "#report/host-block/entries/details/
  * Returns a finished step's details: its prompt, its options, how a changed step's value would change, any warnings, a
  * note on its verify attempts, its step logs, then its commands.
  */
-export const toStepDetails = (stepRecord: FinishedStepRecord, mode: Mode): Detail[] => {
+export const toStepDetails = (stepRecord: FinishedStepRecord): Detail[] => {
   const { status } = stepRecord
   const stepOptionsDetails = toStepOptionsDetails(stepRecord)
   const stepEntriesDetails = toStepEntriesDetails(stepRecord)
 
   if (status === "waiting") return [...stepOptionsDetails, ...stepEntriesDetails]
 
-  // Treat a finished step's prompt as over in `apply`, because the report prints after it.
-  const promptDetails = toPromptDetails(stepRecord, mode === "apply")
+  const promptDetails = toPromptDetails(stepRecord)
   const changeValuesDetails = toChangeValuesDetails(stepRecord)
   const stepWarningDetails = toStepWarningDetails(stepRecord)
   // Show how many verify attempts the step made from level 1, because a step that matched in the end needs no explaining.
@@ -44,8 +42,7 @@ export const toStepDetails = (stepRecord: FinishedStepRecord, mode: Mode): Detai
  * because the step found them before it failed.
  */
 export const toStepFailureDetails = (stepRecord: StepRecord): Detail[] => {
-  // Treat a failed step's prompt as still ahead, because its change stays open, so the next apply prompts again.
-  const promptDetails = toPromptDetails(stepRecord, false)
+  const promptDetails = toPromptDetails(stepRecord)
   const stepOptionsDetails = toStepOptionsDetails(stepRecord)
   // Look for values only on a converge step, because a direct step has no comparison.
   const failureValuesDetails = stepRecord.isConvergeStep ? toFailureValuesDetails(stepRecord) : []

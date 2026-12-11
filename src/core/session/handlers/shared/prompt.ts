@@ -38,7 +38,7 @@ interface PromptUntilOptions extends WaitTiming {
 /**
  * Prompts a person to do the step's work on the terminal, and asks `isDone` at each Enter, and every `interval` when
  * there is one, until it returns true. Fails at the timeout, at Ctrl-D, which skips the host, or when `isDone` fails.
- * Records the prompt.
+ * Records the prompt once it can show.
  */
 export const promptUntil = async (
   ctx: HandlerContext,
@@ -51,9 +51,10 @@ export const promptUntil = async (
   const { timeout, interval, enterAction, doneText } = options
   const { stderr } = process
 
-  // Record the prompt before anything can fail, so a failure keeps it. Show it as recorded, masked.
-  const recordedPrompt = recordPrompt({ text: prompt, dependsOnFix: false })
   if (!terminal.canPrompt) return err(CANT_PROMPT_MESSAGE, undefined)
+
+  // Record the prompt before anything else can fail, so a failure after it shows keeps it. Show it as recorded, masked.
+  const recordedPrompt = recordPrompt({ text: prompt, when: "prompted" })
 
   const giveBack = await terminal.borrow()
   // Open the key reader before printing, so raw mode keeps the terminal from echoing what's typed at the prompt.

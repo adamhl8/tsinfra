@@ -1,7 +1,7 @@
+import type { PromptWhen } from "#core/recorder/records/step.ts"
 import { promptLabelElement, promptTextElement } from "#report/format/elements/prompt.ts"
 import { layoutRowsInOwnColumn } from "#report/format/layout.ts"
 import { PROMPT_WORDS } from "#report/format/prompt.ts"
-import type { PromptWhen } from "#report/host-block.ts"
 import { splitLines } from "#report/utils.ts"
 
 /**

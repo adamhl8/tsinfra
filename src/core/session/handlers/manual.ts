@@ -112,7 +112,7 @@ export const handleManual = async (
   })
 
   // Record the prompt where `apply` would prompt, because `plan` stops before the fix and the prompt.
-  if (mode === "plan" && status === "changed") recordPrompt({ text: prompt, dependsOnFix: hasFix })
+  if (mode === "plan" && status === "changed") recordPrompt({ text: prompt, when: hasFix ? "mayPrompt" : "willPrompt" })
 
   return withChangeStepResult(ctx, status)
 }

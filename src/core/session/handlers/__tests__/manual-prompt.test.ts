@@ -125,13 +125,18 @@ describe("h.manual in a terminal", () => {
     expect(countShown(screen, VERIFY_AGAIN)).toBe(1)
   })
 
-  it("should fail the host when autoVerify's timeout passes, and leave its change open", async () => {
+  it("should fail the host when autoVerify's timeout passes, show its prompt as prompted, and leave its change open", async () => {
     const { screen, exitCode, openChanges } = await applyInTerminal("auto-verify-timeout", 99, [])
 
     expect(exitCode).toBe(1)
     expect(screen).toContain("verification failed after the 500ms timeout, skipping host\r\n\r\n")
     expect(screen).toContain(
-      "  ! failed: (manual) Grant access\r\n      verification failed after the 500ms timeout\r\n",
+      [
+        "  ! failed: (manual) Grant access",
+        "      verification failed after the 500ms timeout",
+        "        prompted: Turn on Full Disk Access.",
+        "",
+      ].join("\r\n"),
     )
     expect(screen).not.toContain(VERIFIED_LINE)
     expect(openChanges).toStrictEqual({ "Grant access": [] })

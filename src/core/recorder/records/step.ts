@@ -118,13 +118,18 @@ export interface StepLogRecord extends LogRecord {
   kind: "stepLog"
 }
 
-/** What a step prompts a person to do, recorded where it decides to prompt, so a failure keeps it. */
+/** What a step prompts a person to do, and when they see it, recorded where the step decides it, so a failure keeps it. */
 export interface PromptRecord {
   /** The prompt the script gave. */
   text: string
-  /** Whether the step prompts only if its fix isn't enough, which `plan` can't tell, because it doesn't run the fix. */
-  dependsOnFix: boolean
+  when: PromptWhen
 }
+
+/**
+ * When a step's prompt reaches the person. `plan` says it's ahead, or maybe ahead, because `plan` doesn't run the fix
+ * that might be enough. `apply` records only a prompt that showed.
+ */
+export type PromptWhen = "willPrompt" | "mayPrompt" | "prompted"
 
 /** A warning about a step, recorded as its kind, so the report picks the words. */
 export interface StepWarningRecord {

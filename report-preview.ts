@@ -397,7 +397,7 @@ const createScenarios = (dir: string): Scenario[] => {
       },
     },
     {
-      // A `manual` that can't prompt, because the pass has no terminal, with `will prompt:` above the failure's values.
+      // A `manual` that can't prompt, because the pass has no terminal, which shows only its error.
       name: "no-terminal",
       target: "@local",
       pass: "apply",
@@ -455,7 +455,7 @@ const createScenarios = (dir: string): Scenario[] => {
     },
     {
       // A `manual` whose `autoVerify` timeout runs out, with its warning on the terminal, then its failure with
-      // `will prompt:`.
+      // `prompted:`.
       name: "manual-timeout",
       target: "@local",
       pass: "prompts",

@@ -1089,11 +1089,11 @@ verified
 - **The progress line stays above it,** so it names the host and the step that's prompting (see [CLI](./cli.md#how-the-report-is-built)). Without `autoVerify`, the shortcuts start `press Enter to verify now`.
 - **The prompt shows masked,** the way it's recorded, so a `secretEnv` value in it shows as `[MASKED]`.
 - **Ctrl-D skips the host,** and the step fails with "skipped at the prompt". **Ctrl-C cancels the run.** Both work the way they do at the sudo password prompt (see [Transport](./transport.md#sudo)).
-- **Without a terminal,** when stdin or stderr isn't a TTY, a step that would prompt fails where it would prompt, with "can't prompt, because stdin or stderr isn't a terminal". A step whose check already matches needs no terminal.
+- **Without a terminal,** when stdin or stderr isn't a TTY, a step that would prompt fails where it would prompt, with "can't prompt, because stdin or stderr isn't a terminal", and shows no prompt, because none showed. `plan` shows what it would ask. A step whose check already matches needs no terminal.
 - **A step that stops short leaves its change open,** because the change opens right before the step's work: the fix, or the prompt when there's no fix (see [When an apply doesn't finish](#when-an-apply-doesnt-finish)). If you do the work before the next `apply`, the step is `resume` there, and the runs that follow it still trigger. If not, it prompts again.
 - **Hosts run one at a time,** so a step prompts straight away. Once hosts run in parallel, a prompt waits its turn for the terminal (see [Interactive commands](./roadmap.md#interactive-commands)).
 
-**`plan` never prompts.** It runs the check once, and a step that would change shows the prompt under its line, as `will prompt:`, or `may prompt:` for a step with a fix, because it prompts only if the fix isn't enough, and `plan` doesn't run the fix. In `apply`, a step that prompted shows `prompted:`, and a step whose fix was enough shows only its change (see [CLI](./cli.md#output)).
+**`plan` never prompts.** It runs the check once, and a step that would change shows the prompt under its line, as `will prompt:`, or `may prompt:` for a step with a fix, because it prompts only if the fix isn't enough, and `plan` doesn't run the fix. In `apply`, a step that prompted shows `prompted:`, even when it failed after, like at its timeout, and a step whose fix was enough shows only its change (see [CLI](./cli.md#output)).
 
 ```
   ~ change: (manual) Grant Full Disk Access to Terminal

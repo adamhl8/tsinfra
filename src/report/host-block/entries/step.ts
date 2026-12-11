@@ -54,7 +54,7 @@ export const toFinishedStepEntry = (stepRecord: FinishedStepRecord, mode: Mode):
 
   const name = toStepName(stepRecord)
   const reason = toStatusReason(stepRecord)
-  const details = toStepDetails(stepRecord, mode)
+  const details = toStepDetails(stepRecord)
   const from = getEntryLevel(status, mode)
 
   return { name, kind, status, reason, details, from }

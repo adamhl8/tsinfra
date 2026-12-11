@@ -3,7 +3,7 @@ import { isDeepEqual, uniqueWith } from "remeda"
 import type { FailureHint } from "#core/recorder/failure-hints.ts"
 import type { HostRecord, HostWarningRecord } from "#core/recorder/records/host.ts"
 import type { UnownedFailureRecord } from "#core/recorder/records/host/failure.ts"
-import type { StepWarningRecord } from "#core/recorder/records/step.ts"
+import type { PromptWhen, StepWarningRecord } from "#core/recorder/records/step.ts"
 import type { FileComparisonValues } from "#core/session/handlers/file/comparison.ts"
 import type { LinkComparisonValues } from "#core/session/handlers/link/comparison.ts"
 import type { LogKind } from "#core/session/handlers/log.ts"
@@ -145,9 +145,6 @@ export type Detail = PieceLevels
     // How to fix a failure, like setting the host's `sudo` option.
     | { kind: "hint"; hint: FailureHint }
   )
-
-/** When a step's prompt reaches the person: ahead, maybe only if the fix isn't enough, or already over. */
-export type PromptWhen = "willPrompt" | "mayPrompt" | "prompted"
 
 /**
  * One option the script set on a step, like `sudo`, or one entry of an option, like a variable of `env`. Its name

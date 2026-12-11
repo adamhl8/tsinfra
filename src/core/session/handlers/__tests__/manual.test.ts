@@ -28,20 +28,20 @@ const createMarkerOptions = async () => {
 }
 
 describe("h.manual in plan", () => {
-  it("should record the prompt as depending on the fix for a step with a fix that would change", async () => {
+  it("should record that the prompt may come for a step with a fix that would change", async () => {
     const { marker, options } = await createMarkerOptions()
     const { host: h, hostRecord } = await createSession("plan")
 
     expect(await manualOrMessage(h, options)).toMatchObject({ changed: true })
     expect(await bun.file(marker).exists()).toBe(false)
-    expect(getConvergeStepRecords(hostRecord)[0]?.prompt).toStrictEqual({ text: PROMPT, dependsOnFix: true })
+    expect(getConvergeStepRecords(hostRecord)[0]?.prompt).toStrictEqual({ text: PROMPT, when: "mayPrompt" })
   })
 
-  it("should record the prompt as not depending on a fix for a step with no fix that would change", async () => {
+  it("should record that the prompt will come for a step with no fix that would change", async () => {
     const { host: h, hostRecord } = await createSession("plan")
 
     expect(await manualOrMessage(h, { want: true, check: "false", prompt: PROMPT })).toMatchObject({ changed: true })
-    expect(getConvergeStepRecords(hostRecord)[0]?.prompt).toStrictEqual({ text: PROMPT, dependsOnFix: false })
+    expect(getConvergeStepRecords(hostRecord)[0]?.prompt).toStrictEqual({ text: PROMPT, when: "willPrompt" })
   })
 
   it("should record no prompt for a step in sync", async () => {
@@ -73,17 +73,17 @@ describe("h.manual in apply", () => {
     expect(getConvergeStepRecords(hostRecord)[0]?.prompt).toBeUndefined()
   })
 
-  it("should fail without a terminal after a fix that isn't enough, with the prompt recorded and its change open", async () => {
+  it("should fail without a terminal after a fix that isn't enough, with no prompt recorded and its change open", async () => {
     const hostSession = await createSession("apply")
 
     expect(await manualOrMessage(hostSession.host, { want: true, check: "false", fix: "true", prompt: PROMPT })).toBe(
       CANT_PROMPT_MESSAGE,
     )
-    expect(getStepRecords(hostSession.hostRecord).at(-1)?.prompt).toStrictEqual({ text: PROMPT, dependsOnFix: false })
+    expect(getStepRecords(hostSession.hostRecord).at(-1)?.prompt).toBeUndefined()
     expect(await readOpenChanges(hostSession)).toStrictEqual({ "Grant access": [] })
   })
 
-  it("should fail without a terminal for a step with no fix, with no fix phase, the prompt recorded, and its change open", async () => {
+  it("should fail without a terminal for a step with no fix, with no fix phase, no prompt recorded, and its change open", async () => {
     const hostSession = await createSession("apply")
 
     expect(await manualOrMessage(hostSession.host, { want: true, check: "false", prompt: PROMPT })).toBe(
@@ -91,7 +91,7 @@ describe("h.manual in apply", () => {
     )
     expect(getFailureMessage(hostSession)).toBe(CANT_PROMPT_MESSAGE)
     expect(getStepRecords(hostSession.hostRecord).at(-1)).toMatchObject({
-      prompt: { text: PROMPT, dependsOnFix: false },
+      prompt: undefined,
       fix: [],
     })
     expect(await readOpenChanges(hostSession)).toStrictEqual({ "Grant access": [] })
