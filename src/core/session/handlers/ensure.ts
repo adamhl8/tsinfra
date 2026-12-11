@@ -42,7 +42,7 @@ export interface EnsureOptions<T extends WantOf<T>> extends NeedsOptions, EnvOpt
 // Validate the options at runtime too, because a script can get past the types, like with `as` or `@ts-ignore`.
 // Set the defaults in a pipe, because ArkType only allows a default on a required key.
 // Tag `want` with its kind in the same pipe, so later code switches on it instead of working the kind out again.
-// Declare the input side, because a wait's schema sets its own default.
+// Declare the input side, because `verify`'s schema sets its own default.
 const ensureOptionsSchema = type
   .declare<HandlerOptions<EnsureOptions<Want>>, { side: "in" }>()
   .type(

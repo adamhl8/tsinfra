@@ -75,7 +75,7 @@ export const promptUntil = async (
       isTryAtEnter = true
     }
 
-    // Say when `isDone` returns false after an Enter, because the person pressed it and waits for an answer.
+    // Say when `isDone` returns false after an Enter, because the person pressed it and waits for the result.
     const tryAndWarn = async (): Promise<Result<boolean>> => {
       const isDoneNow = await isDone()
       if (isDoneNow === false && isTryAtEnter) stderr.write(`${promptWarningElement(VERIFY_AGAIN_WARNING)}\n`)

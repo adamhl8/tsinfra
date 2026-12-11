@@ -70,8 +70,8 @@ export interface ConvergeStepRecord extends StepRecordBase {
   /** The commands the fix ran and the logs it logged, in the order they happened. Empty when no fix ran. */
   fix: StepEntryRecord[]
   /**
-   * Each check after the fix, or after the question for a step with no fix, in order. Empty when the step didn't get
-   * that far, and with `verify: false`.
+   * Each check after the fix, or after the prompt shows for a step with no fix, in order. Empty when the step didn't
+   * get that far, and with `verify: false`.
    */
   verify: CheckRecord[]
 }

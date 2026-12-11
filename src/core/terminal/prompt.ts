@@ -10,7 +10,7 @@ export const CANCEL_RUN_SHORTCUT = "Ctrl-C to cancel the entire run"
 
 /**
  * Formats the prompt's keyboard shortcuts on one line after `press`, like `press Enter to verify now · Ctrl-D to ...`.
- * Mutes them so the question after them stands out.
+ * Mutes them so the prompt after them stands out.
  */
 export const keyboardShortcutsElement = (shortcuts: string[]): string => styleMuted(`press ${shortcuts.join(" · ")}`)
 

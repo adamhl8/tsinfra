@@ -2,13 +2,13 @@ import process from "node:process"
 import type { Key } from "node:readline"
 import readline from "node:readline"
 
-/** What a person answered a prompt with: Enter, or Ctrl-D to skip the host. */
-type KeyAnswer = "enter" | "skip"
+/** The key a person pressed at a prompt: Enter, or Ctrl-D to skip the host. */
+type PromptKey = "enter" | "skip"
 
 /** Reads a prompt's keys from the terminal, without echoing them, until it's closed. */
 interface KeyReader {
   /** Resolves at the next Enter, or at Ctrl-D, at once when Ctrl-D was already pressed. */
-  nextKey: () => Promise<KeyAnswer>
+  nextKey: () => Promise<PromptKey>
   /** Returns whether Ctrl-D was pressed since the reader opened. */
   isSkipped: () => boolean
   /** Stops reading, and leaves stdin as it was found. */
@@ -22,10 +22,10 @@ interface KeyReader {
 export const openKeyReader = (): KeyReader => {
   const { stdin } = process
   let isSkipped = false
-  let pendingKey: PromiseWithResolvers<KeyAnswer> | undefined
+  let pendingKey: PromiseWithResolvers<PromptKey> | undefined
 
-  const answer = (keyAnswer: KeyAnswer) => {
-    pendingKey?.resolve(keyAnswer)
+  const resolveNextKey = (promptKey: PromptKey) => {
+    pendingKey?.resolve(promptKey)
     pendingKey = undefined
   }
 
@@ -38,8 +38,8 @@ export const openKeyReader = (): KeyReader => {
       process.kill(process.pid, "SIGINT")
     } else if (key?.ctrl === true && key.name === "d") {
       isSkipped = true
-      answer("skip")
-    } else if (key?.name === "return" || key?.name === "enter") answer("enter")
+      resolveNextKey("skip")
+    } else if (key?.name === "return" || key?.name === "enter") resolveNextKey("enter")
   }
 
   const close = () => {
@@ -56,7 +56,7 @@ export const openKeyReader = (): KeyReader => {
   return {
     nextKey: async () => {
       if (isSkipped) return "skip"
-      pendingKey ??= Promise.withResolvers<KeyAnswer>()
+      pendingKey ??= Promise.withResolvers<PromptKey>()
       return pendingKey.promise
     },
     isSkipped: () => isSkipped,

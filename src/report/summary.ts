@@ -70,9 +70,9 @@ const countWarnings = (hostBlock: HostBlock): number => {
 
 /**
  * Formats how many prompts the status lines show, by when each reaches the person, like `(1 will prompt, 1 may
- * prompt)`, or nothing when none do.
+ * prompt)`. Returns undefined when none do.
  */
-const formatPromptCounts = (statusLineEntries: StatusLineEntry[]): string => {
+const formatPromptCounts = (statusLineEntries: StatusLineEntry[]): string | undefined => {
   const promptWhens = statusLineEntries.flatMap(({ details }) =>
     details.flatMap((detail) => (detail.kind === "prompt" ? [detail.when] : [])),
   )
@@ -80,7 +80,7 @@ const formatPromptCounts = (statusLineEntries: StatusLineEntry[]): string => {
     const count = promptWhens.filter((promptWhen) => promptWhen === when).length
     return count > 0 ? [`${count} ${word}`] : []
   })
-  return promptCounts.length === 0 ? "" : promptCountsElement(`(${promptCounts.join(", ")})`)
+  return promptCounts.length === 0 ? undefined : promptCountsElement(`(${promptCounts.join(", ")})`)
 }
 
 const formatHostStatus = (hostBlock: HostBlock): string => {
@@ -98,7 +98,7 @@ const formatHostStatus = (hostBlock: HostBlock): string => {
   // Leave the comma between the counts unstyled.
   const counts: string[] = []
   const changeCountText = statusTextElement("changed", countOf(changeCount, "change", "changes"))
-  if (changeCount > 0) counts.push(promptCounts === "" ? changeCountText : `${changeCountText} ${promptCounts}`)
+  if (changeCount > 0) counts.push(promptCounts === undefined ? changeCountText : `${changeCountText} ${promptCounts}`)
   if (waitingCount > 0) counts.push(statusTextElement("waiting", `${waitingCount} waiting`))
   if (counts.length === 0) counts.push(statusTextElement("unchanged", "unchanged"))
   if (warningCount > 0) counts.push(warningCountElement(countOf(warningCount, "warning", "warnings")))

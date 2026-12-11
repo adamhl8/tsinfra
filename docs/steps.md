@@ -1086,7 +1086,7 @@ In System Settings, open Privacy & Security, then Full Disk Access, and turn on 
 verified
 ```
 
-- **The progress line stays above it,** so it names the host and the step that's asking (see [CLI](./cli.md#how-the-report-is-built)). Without `autoVerify`, the shortcuts start `press Enter to verify now`.
+- **The progress line stays above it,** so it names the host and the step that's prompting (see [CLI](./cli.md#how-the-report-is-built)). Without `autoVerify`, the shortcuts start `press Enter to verify now`.
 - **The prompt shows masked,** the way it's recorded, so a `secretEnv` value in it shows as `[MASKED]`.
 - **Ctrl-D skips the host,** and the step fails with "skipped at the prompt". **Ctrl-C cancels the run.** Both work the way they do at the sudo password prompt (see [Transport](./transport.md#sudo)).
 - **Without a terminal,** when stdin or stderr isn't a TTY, a step that would prompt fails where it would prompt, with "can't prompt, because stdin or stderr isn't a terminal". A step whose check already matches needs no terminal.
