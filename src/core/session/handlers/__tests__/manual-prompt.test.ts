@@ -21,6 +21,8 @@ const VERIFIED_LINE = "\r\nverified\r\n"
 // Match the prompt's first line, and the warning after a check that doesn't verify, because each waits for a key.
 const KEY_PROMPT = /Enter to verify now|press Enter to verify again/v
 const ENTER = "\r"
+// Match the verify attempts note's time, in milliseconds, because the timeouts here are under a second.
+const VERIFY_DURATION_MS = /verify attempts? over (?<duration>\d+)ms/v
 const CTRL_C = "\u0003"
 const CTRL_D = "\u0004"
 
@@ -140,5 +142,7 @@ describe("h.manual in a terminal", () => {
     )
     expect(screen).not.toContain(VERIFIED_LINE)
     expect(openChanges).toStrictEqual({ "Grant access": [] })
+    // Time the verify phase from when the prompt shows, though its first check waits an interval.
+    expect(Number(VERIFY_DURATION_MS.exec(screen)?.groups?.["duration"])).toBeGreaterThanOrEqual(500)
   })
 })

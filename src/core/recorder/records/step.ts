@@ -9,6 +9,7 @@ import type {
   DirectStepStatus,
   StepKind,
 } from "#core/session/step.ts"
+import type { Milliseconds } from "#core/utils.ts"
 
 /** Returns a new, empty record for the converge step `name` of `kind`, which the session records on while it runs. */
 export const createConvergeStepRecord = (name: string, kind: ConvergeStepKind): ConvergeStepRecord => ({
@@ -21,6 +22,7 @@ export const createConvergeStepRecord = (name: string, kind: ConvergeStepKind): 
   check: undefined,
   fix: [],
   verify: [],
+  verifyDuration: undefined,
   warnings: [],
 })
 
@@ -74,6 +76,8 @@ export interface ConvergeStepRecord extends StepRecordBase {
    * get that far, and with `verify: false`.
    */
   verify: CheckRecord[]
+  /** How long the verify phase took, from its first check to the end of its wait. Recorded only when it waited. */
+  verifyDuration: Milliseconds | undefined
 }
 
 /** The record of a direct step, which holds its entries as they happened. */
@@ -86,8 +90,6 @@ export interface DirectStepRecord extends StepRecordBase {
 
 /** One check of the host by a step that converges. */
 export interface CheckRecord {
-  /** When the check started, in milliseconds since the epoch. */
-  startedAt: number
   /** The commands the check ran and the logs it logged, in the order they happened. */
   entries: StepEntryRecord[]
   /** Unset when the check failed before it compared. */
@@ -118,7 +120,7 @@ export interface StepLogRecord extends LogRecord {
   kind: "stepLog"
 }
 
-/** What a step prompts a person to do, and when they see it, recorded where the step decides it, so a failure keeps it. */
+/** What a step prompts a person to do, and when they see it. Recorded where the step decides it, so a failure keeps it. */
 export interface PromptRecord {
   /** The prompt the script gave. */
   text: string

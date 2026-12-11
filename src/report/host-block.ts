@@ -175,9 +175,8 @@ export type DetailNote =
   | { kind: "valuesBeforeFix" }
   // Several commands in one phase of a failed step wrote to stderr, which shows only at a higher level.
   | { kind: "commandsWroteStderr"; phase: FailedVerifyPhase }
-  // The verify phase ran the check more than once, waiting for the fix to take effect, over the span from the first
-  // attempt's start to the last one's.
-  | { kind: "verifyAttempts"; count: number; span: Milliseconds }
+  // The verify phase waited for the host to match, with how many times it checked and how long the phase took.
+  | { kind: "verifyAttempts"; count: number; duration: Milliseconds }
   // The host function threw outside any step.
   | { kind: "hostFunctionFailure" }
   // The host's saved state couldn't be cleared after every step ran, so the next apply shows the steps that changed as

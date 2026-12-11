@@ -47,7 +47,7 @@ export const toStepFailureDetails = (stepRecord: StepRecord): Detail[] => {
   // Look for values only on a converge step, because a direct step has no comparison.
   const failureValuesDetails = stepRecord.isConvergeStep ? toFailureValuesDetails(stepRecord) : []
   const stepWarningDetails = toStepWarningDetails(stepRecord)
-  // Show how many verify attempts the step made at every level, because the error doesn't say the step waited.
+  // Show the verify attempts note at every level, because only it says how often and how long the step tried.
   const verifyAttemptsNoteDetails = toVerifyAttemptsNoteDetails(stepRecord, 0)
   const stepEntriesDetails = toStepEntriesDetails(stepRecord)
   return [

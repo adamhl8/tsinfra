@@ -1,3 +1,5 @@
+import { performance } from "node:perf_hooks"
+
 import prettyMilliseconds from "pretty-ms"
 import type { Result } from "ts-explicit-errors"
 import { err, isErr } from "ts-explicit-errors"
@@ -6,6 +8,7 @@ import type { HandlerContext } from "#core/session/context.ts"
 import type { StepNeeds } from "#core/session/handlers/options/step.ts"
 import type { ComparisonValues, ConvergeStepKind, ConvergeStepStatus } from "#core/session/step.ts"
 import type { Milliseconds } from "#core/utils.ts"
+import { toMilliseconds } from "#core/utils.ts"
 
 /**
  * How the part of the host one step manages compared with what the step wants, and the values it compared. Takes the
@@ -86,7 +89,7 @@ export const converge = async <HostDetails, V extends ComparisonValues>(
   const { savedStateManager, stepHistory } = ctx.host
   const { name: stepName, recorder } = ctx.step
   const { changedNames } = stepHistory
-  const { startCheck, startFix, recordComparison, recordWaitingOn } = recorder
+  const { startCheck, startFix, recordComparison, recordWaitingOn, recordVerifyDuration } = recorder
   const { needs, getHostDetails, compare, fix, verify } = spec
 
   const runCheck = async (phase: CheckPhase): Promise<Result<CheckResult<HostDetails, V>>> => {
@@ -125,21 +128,31 @@ export const converge = async <HostDetails, V extends ComparisonValues>(
   }
   if (verify === false) return "changed"
 
+  let verifyCount = 0
   const verifyOnce: VerifyOnce = async () => {
+    verifyCount += 1
     const verifyResult = await runCheck("verify")
     if (isErr(verifyResult)) return err(FAILED_COMPARE_MESSAGE, verifyResult)
     return verifyResult.comparison.inSync
   }
 
   const keepVerifying = async (verifyUntil: VerifyUntil): Promise<Result<boolean>> => {
+    // Time the verify phase from its first check, so the time covers every attempt and the whole wait.
+    // Keep time with `performance.now()`, because a change to the system clock can't move it.
+    const verifyStart = performance.now()
+    // Check once before waiting, so a fix that's enough never waits, and records no time.
     // Start waiting at once for a step with no fix, because nothing ran since the check, and it differed.
-    if (!hasFix) return verifyUntil(verifyOnce)
+    if (hasFix) {
+      const isInSyncAfterFix = await verifyOnce()
+      if (isErr(isInSyncAfterFix)) return isInSyncAfterFix
+      if (isInSyncAfterFix) return isInSyncAfterFix
+    }
 
-    // Check once before waiting, so a fix that's enough never waits.
-    const isInSyncAfterFix = await verifyOnce()
-    if (isErr(isInSyncAfterFix)) return isInSyncAfterFix
-    if (isInSyncAfterFix) return isInSyncAfterFix
-    return verifyUntil(verifyOnce)
+    // Record the time whether or not the wait matched, because a failure shows it too.
+    // Record none for a wait that ended before its first check, like one with no terminal, because it has no attempts.
+    const isInSync = await verifyUntil(verifyOnce)
+    if (verifyCount > 0) recordVerifyDuration(toMilliseconds(performance.now() - verifyStart))
+    return isInSync
   }
 
   // Fail the step when the one check after the fix didn't match, because it didn't converge.

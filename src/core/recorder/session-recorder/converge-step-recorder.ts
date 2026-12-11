@@ -5,6 +5,7 @@ import type { CreatedStep, StepRecorder } from "#core/recorder/session-recorder/
 import { createStepRecorder } from "#core/recorder/session-recorder/step-recorder.ts"
 import type { CheckPhase, Comparison } from "#core/session/handlers/shared/converge.ts"
 import type { ConvergeStepKind, ConvergeStepStatus } from "#core/session/step.ts"
+import type { Milliseconds } from "#core/utils.ts"
 
 /** What a converge step's code records through: what every step records, and its checks, its fix, and what it waited on. */
 export interface ConvergeStepRecorder extends StepRecorder {
@@ -19,6 +20,8 @@ export interface ConvergeStepRecorder extends StepRecorder {
   recordComparison: (comparison: Comparison) => void
   /** Records the names of the needed steps the step waited on. */
   recordWaitingOn: (stepNames: string[]) => void
+  /** Records how long the verify phase took, once it waited. */
+  recordVerifyDuration: (verifyDuration: Milliseconds) => void
 }
 
 /**
@@ -37,7 +40,7 @@ export const createConvergeStep = (
   const stepRecorder: ConvergeStepRecorder = {
     ...createStepRecorder(stepRecord, mask),
     startCheck: (phase) => {
-      const checkRecord: CheckRecord = { startedAt: Date.now(), entries: [], comparison: undefined }
+      const checkRecord: CheckRecord = { entries: [], comparison: undefined }
       if (phase === "check") stepRecord.check = checkRecord
       else stepRecord.verify.push(checkRecord)
       runningCheck = checkRecord
@@ -53,6 +56,9 @@ export const createConvergeStep = (
     },
     recordWaitingOn: (_stepNames) => {
       stepRecord.waitingOn = mask(_stepNames)
+    },
+    recordVerifyDuration: (verifyDuration) => {
+      stepRecord.verifyDuration = verifyDuration
     },
   }
 

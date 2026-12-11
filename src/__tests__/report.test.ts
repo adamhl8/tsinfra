@@ -40,6 +40,7 @@ import type { Host } from "#core/session.ts"
 import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
 import type { Want, WantOf } from "#core/session/handlers/shared/ensure/want.ts"
 import type { Exec, ReadTools } from "#core/session/handlers/tools.ts"
+import { toMilliseconds } from "#core/utils.ts"
 import type { Mode } from "#mode.ts"
 import { renderHostBlock, renderStepKindAndName } from "#report.ts"
 import { toShownHostBlock } from "#report/filter.ts"
@@ -2201,7 +2202,7 @@ const createReadyCommand = async (readyRun: number) => {
 
 /**
  * Applies an `ensure` whose check logs, then runs a command that prints `waiting` twice after the fix, then `ready`, so
- * its 2nd check after the fix matches the 1st. Pins the checks 29 seconds apart.
+ * its 2nd check after the fix matches the 1st. Pins the verify phase's time at 58 seconds.
  */
 const applyRepeatedChecks = async () => {
   const command = await createReadyCommand(4)
@@ -2221,10 +2222,9 @@ const applyRepeatedChecks = async () => {
     },
     "apply",
   )
-  // Pin each check's `startedAt`, so the note's span doesn't depend on how fast the checks ran.
+  // Pin the verify phase's time, so the note doesn't depend on how fast the checks ran.
   const [stepRecord] = getStepRecords(hostRecord)
-  for (const [index, verifyCheck] of (stepRecord?.isConvergeStep ? stepRecord.verify : []).entries())
-    verifyCheck.startedAt = index * 29_000
+  if (stepRecord?.isConvergeStep) stepRecord.verifyDuration = toMilliseconds(58_000)
 
   return { command, hostRecord }
 }
@@ -2234,7 +2234,7 @@ const TIMED_OUT_WAIT_MS = 1000
 
 /**
  * Applies an `ensure` whose check never matches, so it fails when its wait's time is up. Ends the wait at its 4th
- * verify attempt, however fast the host runs commands, and pins the attempts 2 seconds apart.
+ * verify attempt, however fast the host runs commands, and pins the verify phase's time at 6 seconds.
  */
 const applyTimedOutEnsure = async () => {
   let checkCount = 0
@@ -2255,10 +2255,9 @@ const applyTimedOutEnsure = async () => {
     },
     "apply",
   )
-  // Pin each check's `startedAt`, so the note's span doesn't depend on how fast the checks ran.
+  // Pin the verify phase's time, so the note doesn't depend on how fast the checks ran.
   const [stepRecord] = getStepRecords(hostRecord)
-  for (const [index, verifyCheck] of (stepRecord?.isConvergeStep ? stepRecord.verify : []).entries())
-    verifyCheck.startedAt = index * 2000
+  if (stepRecord?.isConvergeStep) stepRecord.verifyDuration = toMilliseconds(6000)
 
   return hostRecord
 }
@@ -2495,6 +2494,31 @@ describe("renderHostBlock and renderSummary for a prompt", () => {
         "      prompted: Turn on Full Disk Access.",
       ].join("\n"),
       "a   2 changes (1 prompted)",
+    ])
+  })
+
+  it("should show 1 verify attempt in the singular with -v, for a verify phase that waited", async () => {
+    const marker = path.join(await makeTempDir(), "marker")
+    const hostRecord = await runNamedHost(
+      "a",
+      async (h) => {
+        await h.manual("Grant access", {
+          want: true,
+          check: `test -f '${marker}'`,
+          fix: `touch '${marker}'`,
+          prompt: "Turn on Full Disk Access.",
+        })
+      },
+      "apply",
+    )
+    // Record the time the way `converge` does once a wait ran, because an in-process test can't prompt.
+    const [stepRecord] = getStepRecords(hostRecord)
+    if (stepRecord?.isConvergeStep) stepRecord.verifyDuration = toMilliseconds(40_000)
+
+    expect(renderRecord(hostRecord, "apply", 1)?.split("\n")).toStrictEqual([
+      "a",
+      "  ~ change: (manual) Grant access",
+      "      1 verify attempt over 40s",
     ])
   })
 

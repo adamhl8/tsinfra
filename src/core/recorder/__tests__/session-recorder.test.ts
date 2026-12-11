@@ -327,13 +327,11 @@ describe("ConvergeStepRecorder", () => {
     stepRecorder.recordComparison(IN_SYNC)
 
     const stepRecord = getRunningConvergeStep(hostRecord)
-    const startTimes = stepRecord?.verify.map(({ startedAt }) => startedAt) ?? []
 
     expect({
       check: stepRecord?.check && toPlainCheck(stepRecord.check),
       fix: stepRecord && toCmds(stepRecord.fix),
       verify: stepRecord?.verify.map(toPlainCheck),
-      startTimes,
     }).toStrictEqual({
       check: { cmds: ["echo before"], comparison: OUT_OF_SYNC },
       fix: ["echo fix"],
@@ -341,7 +339,6 @@ describe("ConvergeStepRecorder", () => {
         { cmds: ["echo first"], comparison: OUT_OF_SYNC },
         { cmds: ["echo second"], comparison: IN_SYNC },
       ],
-      startTimes: startTimes.toSorted((a, b) => a - b),
     })
   })
 

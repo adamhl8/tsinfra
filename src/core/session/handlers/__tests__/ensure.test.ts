@@ -1327,6 +1327,26 @@ describe("h.ensure with verify's wait", () => {
     })
   })
 
+  it("should record how long the verify phase took, from the check after the fix to the end of the wait", async () => {
+    const { host: h, hostRecord } = await createSession()
+    const check = await createCountingCheck()
+
+    await ensureOrMessage(h, { want: "never", check, fix: "true", verify: { timeout: 100, interval: 10 } })
+    const failedRecord = getStepRecords(hostRecord).at(-1)
+
+    expect(failedRecord?.isConvergeStep ? failedRecord.verifyDuration : undefined).toBeGreaterThanOrEqual(100)
+  })
+
+  it("should record no verify phase time when the check after the fix matches", async () => {
+    const { host: h, hostRecord } = await createSession()
+    const check = await createCountingCheck()
+
+    expect(
+      await ensureOrMessage(h, { want: "2", check, fix: "true", verify: { timeout: 5000, interval: 10 } }),
+    ).toMatchObject({ changed: true })
+    expect(getConvergeStepRecords(hostRecord)[0]).toMatchObject({ verify: [{}], verifyDuration: undefined })
+  })
+
   it("should fail the step at once when a check fails", async () => {
     const { host: h, hostRecord } = await createSession()
     let checkCount = 0

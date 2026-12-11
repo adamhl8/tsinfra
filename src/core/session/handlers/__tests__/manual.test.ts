@@ -83,7 +83,7 @@ describe("h.manual in apply", () => {
     expect(await readOpenChanges(hostSession)).toStrictEqual({ "Grant access": [] })
   })
 
-  it("should fail without a terminal for a step with no fix, with no fix phase, no prompt recorded, and its change open", async () => {
+  it("should fail without a terminal for a step with no fix, with no fix phase, prompt, or verify time, and its change open", async () => {
     const hostSession = await createSession("apply")
 
     expect(await manualOrMessage(hostSession.host, { want: true, check: "false", prompt: PROMPT })).toBe(
@@ -93,6 +93,7 @@ describe("h.manual in apply", () => {
     expect(getStepRecords(hostSession.hostRecord).at(-1)).toMatchObject({
       prompt: undefined,
       fix: [],
+      verifyDuration: undefined,
     })
     expect(await readOpenChanges(hostSession)).toStrictEqual({ "Grant access": [] })
   })
