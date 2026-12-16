@@ -1,15 +1,18 @@
 import { describe, expect, it } from "bun:test"
 
-import { toCheckRecord, toExtensionApps } from "#integrations/macos/file-handlers/extensions.ts"
+import { toCurrentApps, toExtensionApps } from "#integrations/macos/file-handlers/extensions.ts"
 
 const PREVIEW = "/System/Applications/Preview.app"
 const ACROBAT = "/Applications/Acrobat.app"
 
 const previewPdf = {
+  extension: "pdf",
   contentType: "com.adobe.pdf",
-  app: { bundleId: "com.apple.Preview" },
-  handler: { bundleId: "com.apple.Preview", path: PREVIEW },
+  app: { path: PREVIEW, bundleId: "com.apple.Preview" },
+  currentApp: { bundleId: "com.apple.Preview", path: PREVIEW },
 }
+
+const previewJpeg = { ...previewPdf, extension: "jpeg", contentType: "public.jpeg" }
 
 describe("toExtensionApps", () => {
   it("should key each app by extension", () => {
@@ -24,6 +27,10 @@ describe("toExtensionApps", () => {
     expect(() => toExtensionApps({ [PREVIEW]: ["pdf"], [ACROBAT]: ["PDF"] })).toThrow(
       `Extension 'pdf' is listed under both '${PREVIEW}' and '${ACROBAT}'`,
     )
+  })
+
+  it("should key an extension named like a property of every object", () => {
+    expect(toExtensionApps({ [PREVIEW]: ["constructor"] })).toStrictEqual({ constructor: PREVIEW })
   })
 
   it("should allow an extension listed twice under one app", () => {
@@ -43,62 +50,59 @@ describe("toExtensionApps", () => {
   })
 })
 
-describe("toCheckRecord", () => {
-  it("should report the wanted app when it's the handler, whatever the bundle ID's case", () => {
-    const handler = { bundleId: "com.apple.preview", path: "/Other/Preview.app" }
+describe("toCurrentApps", () => {
+  it("should report the wanted app when it opens the extension, whatever the bundle ID's case", () => {
+    const currentApp = { bundleId: "com.apple.preview", path: "/Other/Preview.app" }
 
-    expect(toCheckRecord({ pdf: PREVIEW }, { pdf: { ...previewPdf, handler } })).toStrictEqual({ pdf: PREVIEW })
+    expect(toCurrentApps([{ ...previewPdf, currentApp }])).toStrictEqual({ pdf: PREVIEW })
   })
 
-  it("should report another handler's path", () => {
-    const app = { bundleId: "com.adobe.Acrobat.Pro" }
+  it("should report the path of another app that opens the extension", () => {
+    const app = { path: ACROBAT, bundleId: "com.adobe.Acrobat.Pro" }
 
-    expect(toCheckRecord({ pdf: ACROBAT }, { pdf: { ...previewPdf, app } })).toStrictEqual({ pdf: PREVIEW })
+    expect(toCurrentApps([{ ...previewPdf, app }])).toStrictEqual({ pdf: PREVIEW })
   })
 
-  it("should report a handler that isn't installed by its bundle ID", () => {
-    const handler = { bundleId: "com.example.gone", path: undefined }
+  it("should report an app that opens the extension but isn't installed by its bundle ID", () => {
+    const currentApp = { bundleId: "com.example.gone" }
 
-    expect(toCheckRecord({ pdf: PREVIEW }, { pdf: { ...previewPdf, handler } })).toStrictEqual({
-      pdf: "com.example.gone",
-    })
+    expect(toCurrentApps([{ ...previewPdf, currentApp }])).toStrictEqual({ pdf: "com.example.gone" })
   })
 
   it("should leave out an extension nothing opens", () => {
-    expect(toCheckRecord({ pdf: PREVIEW }, { pdf: { ...previewPdf, handler: undefined } })).toStrictEqual({})
+    const { currentApp: _, ...lookup } = previewPdf
+
+    expect(toCurrentApps([lookup])).toStrictEqual({})
   })
 
   it("should refuse an app that isn't installed", () => {
-    const lookup = { ...previewPdf, app: undefined }
+    const app = { path: ACROBAT }
 
-    expect(() => toCheckRecord({ pdf: ACROBAT }, { pdf: lookup })).toThrow(`'${ACROBAT}' isn't an installed app`)
+    expect(() => toCurrentApps([{ ...previewPdf, app }])).toThrow(`'${ACROBAT}' isn't an installed app`)
   })
 
   it("should refuse an extension macOS has no type for", () => {
-    const lookup = { ...previewPdf, contentType: "dyn.age81k652" }
+    const lookup = { ...previewPdf, extension: "tsx", contentType: "dyn.age81k652" }
 
-    expect(() => toCheckRecord({ tsx: PREVIEW }, { tsx: lookup })).toThrow(
+    expect(() => toCurrentApps([lookup])).toThrow(
       "macOS has no content type for extension 'tsx', so nothing can be set for it",
     )
   })
 
   it("should refuse two apps for extensions that share a type", () => {
-    const lookups = {
-      jpg: { ...previewPdf, contentType: "public.jpeg" },
-      jpeg: { ...previewPdf, contentType: "public.jpeg" },
-    }
+    const lookups = [
+      { ...previewJpeg, extension: "jpg" },
+      { ...previewJpeg, app: { path: ACROBAT, bundleId: "com.adobe.Acrobat.Pro" } },
+    ]
 
-    expect(() => toCheckRecord({ jpg: PREVIEW, jpeg: ACROBAT }, lookups)).toThrow(
+    expect(() => toCurrentApps(lookups)).toThrow(
       `Extensions 'jpg' and 'jpeg' are the same type to macOS, 'public.jpeg', but are listed under different apps`,
     )
   })
 
   it("should allow one app for extensions that share a type", () => {
-    const lookups = {
-      jpg: { ...previewPdf, contentType: "public.jpeg" },
-      jpeg: { ...previewPdf, contentType: "public.jpeg" },
-    }
+    const lookups = [{ ...previewJpeg, extension: "jpg" }, previewJpeg]
 
-    expect(toCheckRecord({ jpg: PREVIEW, jpeg: PREVIEW }, lookups)).toStrictEqual({ jpg: PREVIEW, jpeg: PREVIEW })
+    expect(toCurrentApps(lookups)).toStrictEqual({ jpg: PREVIEW, jpeg: PREVIEW })
   })
 })

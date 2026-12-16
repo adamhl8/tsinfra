@@ -95,12 +95,6 @@ describe.skipIf(process.platform !== "darwin")("fileHandlers", () => {
     },
     TIMEOUT_MS,
   )
-
-  it("should fail before the step for a path that isn't an app's", async () => {
-    const { message } = await planHandlers({ "/Applications/Preview": ["pdf"] })
-
-    expect(message).toBe("'/Applications/Preview' isn't a path to an app, because it doesn't end in '.app'")
-  })
 })
 
 describe.skipIf(process.platform !== "darwin")("readKnownExtensions", () => {
@@ -139,6 +133,18 @@ describe.skipIf(process.platform !== "darwin")("readInfoPlist", () => {
   })
 })
 
+describe("fileHandlers on any host", () => {
+  it("should fail before the step for a path that isn't an app's", async () => {
+    const { host: h, hostRecord } = await createSessionWithFacts("plan", { platform: "darwin" })
+    const result = await attempt(async () => fileHandlers(h, { "/Applications/Preview": ["pdf"] }))
+
+    expect(isErr(result) ? result.message : result).toBe(
+      "'/Applications/Preview' isn't a path to an app, because it doesn't end in '.app'",
+    )
+    expect(getStepRecords(hostRecord)).toStrictEqual([])
+  })
+})
+
 describe("the file handlers functions on a host that isn't a Mac", () => {
   it.each([
     ["fileHandlers", async (h: Host) => fileHandlers(h, { [PREVIEW]: ["pdf"] })],
@@ -148,9 +154,7 @@ describe("the file handlers functions on a host that isn't a Mac", () => {
     const { host: h, hostRecord } = await createSessionWithFacts("plan", { platform: "linux" })
     const result = await attempt(async () => call(h))
 
-    expect(isErr(result) ? result.message : result).toBe(
-      `The '${name}' integration needs a 'darwin' host, but this host is 'linux'`,
-    )
+    expect(isErr(result) ? result.message : result).toBe(`'${name}' needs a 'darwin' host, but this host is 'linux'`)
     expect(getStepRecords(hostRecord)).toStrictEqual([])
   })
 })

@@ -1,26 +1,14 @@
 import { type } from "arktype"
 
-import type { ObjCBridge, ObjCRef } from "#integrations/macos/jxa.ts"
+import type { NSBundleRef, NSStringRef, ObjCBridge, ObjCRef } from "#integrations/macos/jxa.ts"
 
 /** The parts of the JXA bridge that the `Info.plist` script uses. */
 interface InfoPlistJxa {
   $: {
     (value: string): NSStringRef
-    NSBundle: { bundleWithPath: (path: ObjCRef) => BundleRef }
+    NSBundle: { bundleWithPath: (path: ObjCRef) => NSBundleRef }
   }
   ObjC: ObjCBridge
-}
-
-interface NullableRef extends ObjCRef {
-  isNil: () => boolean
-}
-
-interface NSStringRef extends NullableRef {
-  stringByExpandingTildeInPath: NSStringRef
-}
-
-interface BundleRef extends NullableRef {
-  infoDictionary: { objectForKey: (key: ObjCRef) => NullableRef }
 }
 
 /** What the script found: no app at the path, an app without the key, or the key's value. */

@@ -1,66 +1,62 @@
-import type { HandlerLookup, HandlerLookups } from "#integrations/macos/file-handlers/launch-services.ts"
+import type { HandlerLookup } from "#integrations/macos/file-handlers/launch-services.ts"
 
-// Match the prefix of a type macOS makes up for an extension nothing declares.
-const DYNAMIC_TYPE_PREFIX = "dyn."
+/** Returns whether macOS made up `contentType` because nothing declares it, which it marks with a `dyn.` prefix. */
+export const isDynamicType = (contentType: string) => contentType.startsWith("dyn.")
 
-/** Returns whether macOS made up `contentType` because nothing declares it. */
-export const isDynamicType = (contentType: string) => contentType.startsWith(DYNAMIC_TYPE_PREFIX)
-
-/** Returns the app to open each extension with. Throws when an app's path or an extension isn't one, or repeats. */
-export const toExtensionApps = (handlers: Record<string, string[]>): Record<string, string> => {
-  const extensionApps: Record<string, string> = {}
-  for (const [app, extensions] of Object.entries(handlers)) {
+/**
+ * Returns the app to open each extension with, from the extensions of each app. Throws when an app's path or an
+ * extension isn't one, or repeats.
+ */
+export const toExtensionApps = (appExtensions: Record<string, string[]>): Record<string, string> => {
+  const extensionApps = new Map<string, string>()
+  for (const [app, extensions] of Object.entries(appExtensions)) {
     if (!app.endsWith(".app")) throw new Error(`'${app}' isn't a path to an app, because it doesn't end in '.app'`)
     for (const extension of extensions) {
       if (extension.includes(".")) throw new Error(`Extension '${extension}' has a dot, so write it without one`)
       const name = extension.toLowerCase()
-      const otherApp = extensionApps[name]
+      const otherApp = extensionApps.get(name)
       if (otherApp !== undefined && otherApp !== app)
         throw new Error(`Extension '${name}' is listed under both '${otherApp}' and '${app}'`)
-      extensionApps[name] = app
+      extensionApps.set(name, app)
     }
   }
-  return extensionApps
+  return Object.fromEntries(extensionApps)
 }
 
-const assertTypesAgree = (extensionApps: Record<string, string>, lookups: HandlerLookups) => {
-  const firstExtensions: Record<string, string> = {}
-  for (const [extension, { contentType }] of Object.entries(lookups)) {
-    const firstExtension = firstExtensions[contentType] ?? extension
-    firstExtensions[contentType] = firstExtension
-    if (extensionApps[firstExtension] !== extensionApps[extension]) {
+const assertTypesAgree = (lookups: HandlerLookup[]) => {
+  const firstLookups = new Map<string, HandlerLookup>()
+  for (const lookup of lookups) {
+    const { extension, contentType, app } = lookup
+    const firstLookup = firstLookups.getOrInsert(contentType, lookup)
+    if (firstLookup.app.path !== app.path) {
       throw new Error(
-        `Extensions '${firstExtension}' and '${extension}' are the same type to macOS, '${contentType}', but are listed under different apps`,
+        `Extensions '${firstLookup.extension}' and '${extension}' are the same type to macOS, '${contentType}', but are listed under different apps`,
       )
     }
   }
 }
 
-const toHandler = (extension: string, app: string, lookup: HandlerLookup): string | undefined => {
-  const { contentType, app: wantedApp, handler } = lookup
-  if (wantedApp === undefined) throw new Error(`'${app}' isn't an installed app`)
+const toCurrentApp = (lookup: HandlerLookup): string | undefined => {
+  const { extension, contentType, app, currentApp } = lookup
+  if (app.bundleId === undefined) throw new Error(`'${app.path}' isn't an installed app`)
   if (isDynamicType(contentType))
     throw new Error(`macOS has no content type for extension '${extension}', so nothing can be set for it`)
-  if (handler === undefined) return undefined
+  if (currentApp === undefined) return undefined
 
   // Compare bundle IDs lowercased because Launch Services matches them without regard to case.
-  const isWantedApp = handler.bundleId.toLowerCase() === wantedApp.bundleId.toLowerCase()
-  return isWantedApp ? app : (handler.path ?? handler.bundleId)
+  const isWantedApp = currentApp.bundleId.toLowerCase() === app.bundleId.toLowerCase()
+  return isWantedApp ? app.path : (currentApp.path ?? currentApp.bundleId)
 }
 
 /**
- * Returns what the check reports: the path of the app that opens each extension in `extensionApps`, leaving out an
- * extension nothing opens. Throws when one can't be set.
+ * Returns what the check reports: the path of the app that opens each extension now, leaving out an extension nothing
+ * opens. Throws when one can't be set.
  */
-export const toCheckRecord = (
-  extensionApps: Record<string, string>,
-  lookups: HandlerLookups,
-): Record<string, string> => {
-  const handlers: Record<string, string> = {}
-  for (const [extension, lookup] of Object.entries(lookups)) {
-    const handler = toHandler(extension, extensionApps[extension] ?? "", lookup)
-    if (handler !== undefined) handlers[extension] = handler
-  }
-  assertTypesAgree(extensionApps, lookups)
-  return handlers
+export const toCurrentApps = (lookups: HandlerLookup[]): Record<string, string> => {
+  const currentApps = lookups.flatMap((lookup) => {
+    const currentApp = toCurrentApp(lookup)
+    return currentApp === undefined ? [] : [[lookup.extension, currentApp] as const]
+  })
+  assertTypesAgree(lookups)
+  return Object.fromEntries(currentApps)
 }
