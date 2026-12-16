@@ -41,18 +41,17 @@ In the order they'll be built.
 
 ### More integrations
 
-Each ships one at a time, in this order, most as an export path of its own (see [Integrations](./integrations.md)):
+Each ships as its own export path, one at a time, in this order (see [Integrations](./integrations.md)):
 
-1. **`hotkeys` for `macos/defaults`,** which sets macOS keyboard shortcuts by the name System Settings gives them (see [macOS defaults](./integrations.md#macos-defaults)). It comes with a generator that reads the IDs of macOS's keyboard shortcuts from the Mac it runs on, and a bask task that runs it. It merges the shortcut keys into the other keys with Remeda's `mergeDeep`, which replaces an array whole rather than merging it item by item.
-2. **`macos/power`,** for macOS power settings.
-3. **`brew`,** for Homebrew packages (see [Homebrew](#homebrew)). It removes packages the script doesn't list by default.
-4. **`bun`,** for Bun global packages. It removes packages the script doesn't list by default, like `brew`.
-5. **`node`,** for the Node versions `fnm` installs. Each spec, like `latest` or `22`, gets the newest stable release it matches, and it removes the versions no spec matches, like `bun`.
-6. **`macos/dock`,** for the apps in the Dock.
-7. **`macos/wallpaper`,** for the desktop picture.
-8. **`git`,** for a repo's git config.
-9. **`hostname`,** for the host's name.
-10. **`ssh`,** for SSH keypairs in `~/.ssh`, with the private key's mode and the trailing newline OpenSSH needs. The script passes each key's contents, so they can come from any secret store. The export path leaves room for `authorized_keys`, `known_hosts`, and `sshd_config` later.
+1. **`macos/power`,** for macOS power settings.
+2. **`brew`,** for Homebrew packages (see [Homebrew](#homebrew)). It removes packages the script doesn't list by default.
+3. **`bun`,** for Bun global packages. It removes packages the script doesn't list by default, like `brew`.
+4. **`node`,** for the Node versions `fnm` installs. Each spec, like `latest` or `22`, gets the newest stable release it matches, and it removes the versions no spec matches, like `bun`.
+5. **`macos/dock`,** for the apps in the Dock.
+6. **`macos/wallpaper`,** for the desktop picture.
+7. **`git`,** for a repo's git config.
+8. **`hostname`,** for the host's name.
+9. **`ssh`,** for SSH keypairs in `~/.ssh`, with the private key's mode and the trailing newline OpenSSH needs. The script passes each key's contents, so they can come from any secret store. The export path leaves room for `authorized_keys`, `known_hosts`, and `sshd_config` later.
 
 ## Planned
 

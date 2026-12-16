@@ -17,7 +17,7 @@ import {
 } from "#core/__tests__/session.ts"
 import { getStepEntries } from "#core/recorder/records/step.ts"
 import { writeFloat32 } from "#integrations/macos/defaults/__tests__/fixtures/write-float32.ts"
-import type { PlainDefaults } from "#integrations/macos/defaults/index.ts"
+import type { MacosDefaults, PlainDefaults } from "#integrations/macos/defaults/index.ts"
 import { data, macosDefaults } from "#integrations/macos/defaults/index.ts"
 import { runJxa } from "#integrations/macos/jxa.ts"
 
@@ -58,7 +58,7 @@ const applyDefaults = async (settings: PlainDefaults) => {
   return macosDefaults(h, settings)
 }
 
-const planDefaults = async (settings: PlainDefaults) => {
+const planDefaults = async (settings: MacosDefaults) => {
   const { host: h, hostRecord } = await createSession("plan")
   const { changed } = await macosDefaults(h, settings)
   return { changed, hostRecord }
@@ -318,6 +318,50 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
           text: `'count' in '${domain}' is set only with -currentHost, so it probably belongs under currentHost`,
         })
       }),
+    TIMEOUT_MS,
+  )
+})
+
+// Only plan, because applying would change this Mac's own hotkeys.
+describe.skipIf(process.platform !== "darwin")("macosDefaults' hotkeys", () => {
+  it(
+    "should want each hotkey by its ID, over the same raw hotkey",
+    async () => {
+      const { hostRecord } = await planDefaults({
+        hotkeys: { switchToSpace16: { enabled: true, shortcut: ["control", "option", "shift", "command", " "] } },
+        "com.apple.symbolichotkeys": {
+          AppleSymbolicHotKeys: {
+            "133": { enabled: "raw", value: { type: "raw", parameters: [1, 2, 3, 4] } },
+            "99999": { enabled: "raw" },
+          },
+        },
+      })
+      const values = getConvergeStepRecords(hostRecord)[0]?.check?.comparison?.values
+      const want = values?.kind === "record" ? values.want : undefined
+
+      // The space bar is key code 49 on every layout.
+      expect(want).toStrictEqual({
+        "com.apple.symbolichotkeys": {
+          AppleSymbolicHotKeys: {
+            "133": { enabled: true, value: { type: "standard", parameters: [32, 49, 1_966_080] } },
+            "99999": { enabled: "raw" },
+          },
+        },
+      })
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    "should refuse a character that needs Shift on this Mac's layout",
+    async () => {
+      const hotkeys: MacosDefaults["hotkeys"] = { showSpotlightSearch: { enabled: true, shortcut: ["command", "A"] } }
+      const result = await attempt(async () => planDefaults({ hotkeys }))
+
+      expect(isErr(result) ? result.message : result).toBe(
+        "No key types 'A' without Shift on this Mac, for shortcut 'command+A'",
+      )
+    },
     TIMEOUT_MS,
   )
 })

@@ -10,6 +10,7 @@ import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
 
 - [How integrations work](#how-integrations-work)
 - [macOS defaults](#macos-defaults)
+  - [Hotkeys](#hotkeys)
 - [macOS file handlers](#macos-file-handlers)
   - [Extensions and types](#extensions-and-types)
   - [Choosing extensions from an app](#choosing-extensions-from-an-app)
@@ -53,6 +54,25 @@ await h.run("Restart Dock and Finder", { after: [defaults], command: "killall Do
 - **A key stored as a 32-bit float** compares at its own precision, so a wanted `0.2` matches a stored `0.2`, like the Dock's `autohide-delay`.
 - **A key set only in the other host scope logs a warning,** like `'showClock' in 'com.example.app' is set only with -currentHost, so it probably belongs under currentHost`.
 - **To find a setting's key,** save `defaults read` and `defaults -currentHost read` before and after you change it in System Settings, and compare them.
+
+### Hotkeys
+
+`hotkeys` sets macOS's keyboard shortcuts, the ones under Keyboard Shortcuts in System Settings, by name:
+
+```ts
+await macosDefaults(h, {
+  hotkeys: {
+    showSpotlightSearch: { enabled: false },
+    askSiriAboutActiveWindow: { enabled: true, shortcut: ["control", "option", "command", "`"] },
+  },
+})
+```
+
+- **Name each hotkey by its label in System Settings,** in camel case, like `showSpotlightSearch` for "Show Spotlight search". The names come from the shortcut tables in macOS, and the type lists every one.
+- **`enabled` turns a hotkey on or off, and `shortcut` sets its keys:** any of `control`, `option`, `shift`, and `command`, then the character the key types without Shift on the host's keyboard layout, like `/` for `?`. Without `shortcut`, the hotkey keeps the keys it has.
+- **A `shortcut` reads the host's keyboard layout** to find its key, with an `h.read` that runs before the step, in `plan` too.
+- **Changed hotkeys apply right away,** because the step runs macOS's `activateSettings -u` after it writes them. Otherwise macOS would pick them up at the next login.
+- **A hotkey under `hotkeys` wins over the same one under `com.apple.symbolichotkeys`.** Set a hotkey there by its ID, in `AppleSymbolicHotKeys`, only when `hotkeys` can't name it.
 
 ## macOS file handlers
 

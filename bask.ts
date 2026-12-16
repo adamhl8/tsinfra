@@ -18,6 +18,16 @@ export const reportPreview = task(
   },
 )
 
+const HOTKEYS_DIR = "src/integrations/macos/defaults/hotkeys"
+
+export const hotkeysGenerate = task(
+  { desc: "Generate the IDs of macOS's hotkeys from the shortcut tables of the Mac it runs on" },
+  async ({ sh }) => {
+    await sh`bun ${HOTKEYS_DIR}/generate.ts`
+    await sh`oxfmt ${HOTKEYS_DIR}/ids.json`
+  },
+)
+
 // Use one distro per shell: Alpine for busybox, and Debian for dash.
 const DOCKER_DISTROS = ["alpine", "debian"]
 
