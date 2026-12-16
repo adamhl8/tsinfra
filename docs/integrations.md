@@ -32,18 +32,22 @@ The integrations that might ship next are in [the roadmap](./roadmap.md#integrat
 
 ## Homebrew
 
-`tsinfra/integrations/brew` keeps a host's Homebrew packages to exactly what the script lists. It runs one [`ensure`](./steps.md#ensure) step, named `Brew packages`, then two runs after it changes anything: `brew autoremove` and `brew cleanup --prune=all --scrub`. It returns the `ensure`'s result, for the `needs` of steps that use what it installs.
+`tsinfra/integrations/brew` keeps a host's Homebrew packages to exactly what the script lists. It runs one [`ensure`](./steps.md#ensure) step, named `Brew packages`, and with `upgrade`, a second one named `Upgrade brew packages`. Two runs follow whichever of them changes anything: `brew autoremove` and `brew cleanup --prune=all --scrub`. It returns the `Brew packages` result, for the `needs` of steps that use what it installs.
 
 ```ts
 import { brewPackages } from "tsinfra/integrations/brew"
 
-const brew = await brewPackages(h, {
-  taps: ["user/tap"],
-  brews: ["git", "fish", "user/tap/tool"],
-  casks: ["firefox"],
-  mas: { Xcode: "497799835" },
-  uv: ["ruff"],
-})
+const brew = await brewPackages(
+  h,
+  {
+    taps: ["user/tap"],
+    brews: ["git", "fish", "user/tap/tool"],
+    casks: ["firefox"],
+    mas: { Xcode: "497799835" },
+    uv: ["ruff"],
+  },
+  { updateBrew: true, upgrade: true },
+)
 ```
 
 - **It removes what the script doesn't list,** with `brew bundle cleanup`: any tap, formula, cask, App Store app, or uv tool, and any orphaned dependency. `plan` shows each one as extra first. An entry type the script can't list, like a VS Code extension that `brew bundle dump` prints, shows as extra too, because cleanup removes it as well.
@@ -51,9 +55,11 @@ const brew = await brewPackages(h, {
 - **It marks each extra formula as a dependency before cleanup,** with `brew tab --no-installed-on-request`, so cleanup keeps one that a listed package still needs.
 - **An App Store app is matched by its ID,** so its name in the script can differ from the App Store's. The report shows it with both, like `Xcode (497799835)`.
 - **A package brew bundle skips counts as installed,** the way `brew bundle check` counts it. The skip lists are the `HOMEBREW_BUNDLE_*_SKIP` variables, from the environment or a `brew.env` file.
-- **Brew never updates itself during a run.** Every brew command gets `HOMEBREW_NO_AUTO_UPDATE`, so installs use the package lists already on the host, and a formula a tap added since the last `brew update` isn't found yet.
+- **Brew updates only with `updateBrew: true`.** Every brew command gets `HOMEBREW_NO_AUTO_UPDATE`, so without it, installs and upgrades use the package lists already on the host, and a formula a tap added since the last `brew update` isn't found yet. `updateBrew` runs `brew update --force` first, as a read, so it runs in `plan` too and the plan sees the newest versions.
+- **`upgrade: true` upgrades every outdated formula and cask,** with `brew upgrade`, dependencies included, but not App Store apps or uv tools. It leaves out pinned formulae, which `brew upgrade` skips, and casks whose version is `latest`. The plan shows each upgrade as the installed version and the new one, like `2.51.0 -> 2.52.0`. The upgrade step needs `Brew packages`, so a `plan` that installs or removes anything shows it as waiting, and lists the upgrades once the packages are in place (see [Needs](./needs.md)).
+- **`greedy: true`,** with `upgrade`, also upgrades casks that update themselves, with `--greedy`. It does nothing without `upgrade`.
 - **`force: true`** installs over apps and files brew didn't put there, instead of failing.
-- **Brew's own `sudo` gets the host's password.** Some casks run an installer as root, and brew runs `sudo` itself, which tsinfra's `sudo` function doesn't reach. On a host with a sudo password, it writes an askpass helper to `~/.tsinfra/brew/askpass.sh` and points brew at it, the way [Recipes](./recipes.md#a-program-that-runs-sudo-itself) describes. Only the `ensure` gets the password, through `secretEnv`.
+- **Brew's own `sudo` gets the host's password.** Some casks run an installer as root, and brew runs `sudo` itself, which tsinfra's `sudo` function doesn't reach. On a host with a sudo password, it writes an askpass helper to `~/.tsinfra/brew/askpass.sh` and points brew at it, the way [Recipes](./recipes.md#a-program-that-runs-sudo-itself) describes. Only the two `ensure` steps get the password, through `secretEnv`.
 - **Casks and App Store apps need a Mac.** On Linux, Homebrew installs taps, formulae, and uv tools, and a script that lists a cask or an App Store app throws before any step.
 
 ## macOS defaults

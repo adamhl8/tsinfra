@@ -3,6 +3,7 @@ import path from "node:path"
 
 import { makeTempDir } from "@adamhl8/configs/test"
 import bun from "bun"
+import { mapValues } from "remeda"
 import { attempt, isErr } from "ts-explicit-errors"
 
 import {
@@ -14,6 +15,8 @@ import {
 } from "#core/__tests__/session.ts"
 import type { BrewOptions, BrewPackages } from "#integrations/brew/index.ts"
 import { brewPackages } from "#integrations/brew/index.ts"
+import { upgradeBrewPackages } from "#integrations/brew/upgrade.ts"
+import type { Mode } from "#mode.ts"
 
 const FAKE_BREW = path.join(import.meta.dir, "fixtures/fake-brew.sh")
 const TIMEOUT_MS = 30_000
@@ -21,22 +24,30 @@ const TIMEOUT_MS = 30_000
 // A formula's line in `brew bundle dump` output, like `brew "git"`.
 const FORMULA_LINE = /^brew "(?<name>[^"]+)"/mv
 
-// The commands the check runs, which every apply repeats.
-const READ_COMMANDS = ["bundle dump ", "autoremove --dry-run", "ruby -e "]
+// The commands the checks and the reads before them run, which every apply repeats.
+const READ_COMMANDS = ["bundle dump ", "autoremove --dry-run", "ruby -e ", "outdated ", "info ", "update "]
 
 /** What the fake `brew` starts with: what's installed, as `brew bundle dump` prints it, and its orphans. */
 interface FakeBrewState {
   installed: string[]
   orphans?: string[]
   skipLists?: Record<string, string[]>
+  /** What `brew outdated --json=v2` prints. */
+  outdated?: unknown
+  /** What `brew info --json=v2 --installed` prints, before an upgrade and after it. */
+  info?: { before: unknown; after: unknown }
 }
 
 const createFakeBrewState = async (state: FakeBrewState) => {
-  const { installed, orphans = [], skipLists } = state
+  const { installed, orphans = [], skipLists, outdated, info } = state
   const stateDir = await makeTempDir()
+  const writeJson = async (name: string, value: unknown) => bun.write(path.join(stateDir, name), JSON.stringify(value))
   await bun.write(path.join(stateDir, "installed"), installed.map((line) => `${line}\n`).join(""))
   await bun.write(path.join(stateDir, "orphans"), orphans.map((line) => `${line}\n`).join(""))
-  if (skipLists !== undefined) await bun.write(path.join(stateDir, "skip-lists.json"), JSON.stringify(skipLists))
+  if (skipLists !== undefined) await writeJson("skip-lists.json", skipLists)
+  if (outdated !== undefined) await writeJson("outdated.json", outdated)
+  if (info !== undefined)
+    await Promise.all([writeJson("info.json", info.before), writeJson("info-after-upgrade.json", info.after)])
   return stateDir
 }
 
@@ -50,11 +61,44 @@ const readChangeCalls = async (stateDir: string) =>
 
 const clearCalls = async (stateDir: string) => bun.write(path.join(stateDir, "calls.log"), "")
 
-const applyWithFakeBrew = async (stateDir: string, packages: BrewPackages, options?: BrewOptions) => {
+const runWithFakeBrew = async (mode: Mode, stateDir: string, packages: BrewPackages, options?: BrewOptions) => {
   const fakeBrew = `BREW_STATE='${stateDir}' exec sh '${FAKE_BREW}' "$@"`
-  const { host: h } = await createFakeToolSession("apply", { brew: fakeBrew })
-  return brewPackages(h, packages, options)
+  const { host: h, hostRecord } = await createFakeToolSession(mode, { brew: fakeBrew })
+  const { changed } = await brewPackages(h, packages, options)
+  return { changed, hostRecord }
 }
+
+const applyWithFakeBrew = async (stateDir: string, packages: BrewPackages, options?: BrewOptions) =>
+  runWithFakeBrew("apply", stateDir, packages, options)
+
+// A formula with two kegs, a pinned one, a cask, and a `version :latest` cask, which `--greedy` lists.
+const OUTDATED = {
+  formulae: [
+    { name: "git", current_version: "2.52.0", pinned: false },
+    { name: "jq", current_version: "1.8.0", pinned: true },
+  ],
+  casks: [
+    { name: "firefox", current_version: "140.0" },
+    { name: "zed", current_version: "latest" },
+  ],
+}
+
+const toInfo = (gitVersion: string, firefoxVersion: string) => ({
+  formulae: [
+    { full_name: "git", installed: [{ version: "2.40.0" }, { version: gitVersion }] },
+    { full_name: "jq", installed: [{ version: "1.7.1" }] },
+  ],
+  casks: [
+    { token: "firefox", installed: firefoxVersion },
+    { token: "zed", installed: "latest" },
+  ],
+})
+
+const INSTALLED_GIT_AND_JQ = ['brew "git"', 'brew "jq"']
+
+/** Returns the package names under each key of an upgrade step's versions, like `{ brew: ["git"], cask: [] }`. */
+const toNames = (versions: Record<string, unknown>) =>
+  mapValues(versions, (packageVersions) => Object.keys(packageVersions ?? {}))
 
 describe("brewPackages", () => {
   it(
@@ -129,6 +173,59 @@ describe("brewPackages", () => {
     TIMEOUT_MS,
   )
 
+  it(
+    "should upgrade what's outdated but pinned formulae and :latest casks, planned from the installed versions",
+    async () => {
+      const info = { before: toInfo("2.51.0", "139.0"), after: toInfo("2.52.0", "140.0") }
+      const stateDir = await createFakeBrewState({ installed: INSTALLED_GIT_AND_JQ, outdated: OUTDATED, info })
+      const packages = { brews: ["git", "jq"] }
+      const firstApply = await applyWithFakeBrew(stateDir, packages, { upgrade: true })
+      const firstCalls = await readChangeCalls(stateDir)
+      const upgradeRecord = getConvergeStepRecords(firstApply.hostRecord).find(
+        ({ name }) => name === "Upgrade brew packages",
+      )
+      await clearCalls(stateDir)
+      const secondApply = await applyWithFakeBrew(stateDir, packages, { upgrade: true })
+
+      // The result is the install step's, which has nothing to install.
+      expect(firstApply.changed).toBe(false)
+      expect(firstCalls).toStrictEqual(["upgrade", "autoremove", "cleanup --prune=all --scrub"])
+      expect(upgradeRecord?.check?.comparison?.values).toMatchObject({
+        got: { brew: { git: "2.51.0" }, cask: { firefox: "139.0" } },
+        want: { brew: { git: "2.52.0" }, cask: { firefox: "140.0" } },
+      })
+      expect(secondApply.changed).toBe(false)
+      expect(await readChangeCalls(stateDir)).toStrictEqual([])
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    "should list and upgrade casks that update themselves with greedy",
+    async () => {
+      const info = { before: toInfo("2.51.0", "139.0"), after: toInfo("2.52.0", "140.0") }
+      const stateDir = await createFakeBrewState({ installed: INSTALLED_GIT_AND_JQ, outdated: OUTDATED, info })
+      await applyWithFakeBrew(stateDir, { brews: ["git", "jq"] }, { upgrade: true, greedy: true })
+
+      expect(await readLines(stateDir, "calls.log")).toContain("outdated --json=v2 --greedy")
+      expect(await readChangeCalls(stateDir)).toContain("upgrade --greedy")
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    "should update brew in plan, before reading what's installed, and change nothing",
+    async () => {
+      const stateDir = await createFakeBrewState({ installed: [] })
+      await runWithFakeBrew("plan", stateDir, { brews: ["git"] }, { updateBrew: true })
+      const calls = await readLines(stateDir, "calls.log")
+
+      expect(calls.slice(0, 2)).toStrictEqual(["update --force", "bundle dump --file=-"])
+      expect(await readChangeCalls(stateDir)).toStrictEqual([])
+    },
+    TIMEOUT_MS,
+  )
+
   it("should stop before any step when it lists casks or App Store apps on a host that isn't a Mac", async () => {
     const { host: h, hostRecord } = await createSessionWithFacts("plan", { platform: "linux" })
     const packages = { brews: ["git"], casks: ["firefox"], mas: { Xcode: "497799835" } }
@@ -155,6 +252,22 @@ describe.skipIf(bun.which("brew") === null)("brewPackages with the real brew", (
 
       expect(formula).not.toBe("")
       expect(unmet).not.toHaveProperty("brew")
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    "should find each outdated package's installed version, by the name brew outdated gives",
+    async () => {
+      const { host: h, hostRecord } = await createSession("plan")
+      // Call the upgrade step without `brewPackages`, because its install step would make it wait on this machine.
+      const brewEnv = { env: { HOMEBREW_NO_AUTO_UPDATE: "1" }, secretEnv: {} }
+      await upgradeBrewPackages(h, { needs: [], greedy: true, brewEnv })
+      const values = getConvergeStepRecords(hostRecord)[0]?.check?.comparison?.values
+      const [got, want] = values?.kind === "record" ? [values.got, values.want] : [{}, {}]
+
+      expect(Object.keys(want)).toStrictEqual(["brew", "cask"])
+      expect(toNames(got)).toStrictEqual(toNames(want))
     },
     TIMEOUT_MS,
   )
