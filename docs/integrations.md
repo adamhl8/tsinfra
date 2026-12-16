@@ -9,6 +9,7 @@ import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
 <!-- toc -->
 
 - [How integrations work](#how-integrations-work)
+- [macOS defaults](#macos-defaults)
 - [macOS file handlers](#macos-file-handlers)
   - [Extensions and types](#extensions-and-types)
   - [Choosing extensions from an app](#choosing-extensions-from-an-app)
@@ -24,6 +25,34 @@ import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
 - **An integration with a fixed step name can be called once per host,** because a change step's name must be unique in a host script (see [Steps](./steps.md#steps)).
 
 The integrations that might ship next are in [the roadmap](./roadmap.md#integration-ideas).
+
+## macOS defaults
+
+`tsinfra/integrations/macos/defaults` sets `defaults` keys on a Mac. It checks that the host is a Mac, then runs one [`ensure`](./steps.md#ensure) step, named `macOS defaults`.
+
+```ts
+import { data, macosDefaults } from "tsinfra/integrations/macos/defaults"
+
+const defaults = await macosDefaults(h, {
+  NSGlobalDomain: { AppleShowAllExtensions: true, KeyRepeat: 2 },
+  "com.apple.dock": { autohide: true, tilesize: 48 },
+  "com.apple.finder": { FXPreferredViewStyle: "Nlsv" },
+  currentHost: { "com.apple.controlcenter": { BatteryShowPercentage: true } },
+})
+
+await h.run("Restart Dock and Finder", { after: [defaults], command: "killall Dock Finder" })
+```
+
+- **Give each key under its domain,** as `{ domain: { key: value } }`. `NSGlobalDomain` is the global domain, which `defaults write -g` writes. A key that `defaults -currentHost` reads goes under `currentHost`, because it belongs to the Mac's hardware.
+- **A value keeps its type.** A boolean is written as a bool, a whole number as an integer, any other number as a float, and a string, an array, and a dict as themselves. Wrap binary data's base64 in `data()`, like `data("AAEC")`. It takes what `defaults export` prints, line breaks and all.
+- **The plan compares types too,** so `true` and `1` differ. It reads through the `CFPreferences` API, not `defaults read`, because `defaults read` prints a bool as `1` and cuts data short.
+- **A dict sets only the entries it lists,** at every level, and leaves the rest of the stored dict alone. An array is replaced whole.
+- **`null` removes a key,** or an entry in a dict. A key the script stops listing stays as it was.
+- **Restart the apps that read the keys yourself.** Many apps, like the Dock and Finder, read their defaults only at launch. Which ones need a restart depends on the keys, so the integration leaves it to a [`run`](./steps.md#run) with `after`, like above. `killall` exits 1 for an app that isn't running, and an app that macOS doesn't relaunch stays quit.
+- **A sandboxed app's domain works too.** Its defaults live in its container, and the step reads and writes them there. `currentHost` keys for one fail the step, because `CFPreferences` ignores the host scope for a container, so they would land with its other keys.
+- **A key stored as a 32-bit float** compares at its own precision, so a wanted `0.2` matches a stored `0.2`, like the Dock's `autohide-delay`.
+- **A key set only in the other host scope logs a warning,** like `'showClock' in 'com.example.app' is set only with -currentHost, so it probably belongs under currentHost`.
+- **To find a setting's key,** save `defaults read` and `defaults -currentHost read` before and after you change it in System Settings, and compare them.
 
 ## macOS file handlers
 

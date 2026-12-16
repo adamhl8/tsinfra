@@ -737,6 +737,7 @@ await fileHandlers(h, { "/System/Applications/Preview.app": ["pdf"] })
 
 | Import                                     | Sets up                                      |
 | ------------------------------------------ | -------------------------------------------- |
+| `tsinfra/integrations/macos/defaults`      | `defaults` keys on a Mac                     |
 | `tsinfra/integrations/macos/file-handlers` | Which app opens each file extension on a Mac |
 
 See [Integrations](./docs/integrations.md) for each one's options and caveats.

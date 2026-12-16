@@ -41,17 +41,18 @@ In the order they'll be built.
 
 ### More integrations
 
-Each ships as its own export path, one at a time, in this order (see [Integrations](./integrations.md)):
+Each ships one at a time, in this order, most as an export path of its own (see [Integrations](./integrations.md)):
 
-1. **`macos/defaults`,** for macOS `defaults` keys (see [macOS defaults](#macos-defaults)). It comes with a generator that reads the IDs of macOS's keyboard shortcuts from the Mac it runs on, and a bask task that runs it. It merges the shortcut keys into the other keys with Remeda's `mergeDeep`, which must replace an array whole rather than merge it item by item.
+1. **`hotkeys` for `macos/defaults`,** which sets macOS keyboard shortcuts by the name System Settings gives them (see [macOS defaults](./integrations.md#macos-defaults)). It comes with a generator that reads the IDs of macOS's keyboard shortcuts from the Mac it runs on, and a bask task that runs it. It merges the shortcut keys into the other keys with Remeda's `mergeDeep`, which replaces an array whole rather than merging it item by item.
 2. **`macos/power`,** for macOS power settings.
 3. **`brew`,** for Homebrew packages (see [Homebrew](#homebrew)). It removes packages the script doesn't list by default.
 4. **`bun`,** for Bun global packages. It removes packages the script doesn't list by default, like `brew`.
-5. **`macos/dock`,** for the apps in the Dock.
-6. **`macos/wallpaper`,** for the desktop picture.
-7. **`git`,** for a repo's git config.
-8. **`hostname`,** for the host's name.
-9. **`ssh`,** for SSH keys.
+5. **`node`,** for the Node versions `fnm` installs. Each spec, like `latest` or `22`, gets the newest stable release it matches, and it removes the versions no spec matches, like `bun`.
+6. **`macos/dock`,** for the apps in the Dock.
+7. **`macos/wallpaper`,** for the desktop picture.
+8. **`git`,** for a repo's git config.
+9. **`hostname`,** for the host's name.
+10. **`ssh`,** for SSH keypairs in `~/.ssh`, with the private key's mode and the trailing newline OpenSSH needs. The script passes each key's contents, so they can come from any secret store. The export path leaves room for `authorized_keys`, `known_hosts`, and `sshd_config` later.
 
 ## Planned
 
@@ -383,12 +384,11 @@ Integrations that might ship (see [Integrations worth shipping](#integrations-wo
 - git config
 - a shell setup: rc lines and `PATH` entries
 - per-program config, like home-manager's `programs.*` for git, ssh, or a prompt
-- [macOS `defaults` keys](#macos-defaults)
 - maybe: fonts
 
 **System**
 
-- maybe: [system settings](#system-settings) in one integration: hostname, timezone, locale, `/etc/hosts`, sysctl, kernel modules, mounts, swap, cron, logrotate, motd, and macOS power settings
+- maybe: [system settings](#system-settings) in one integration: timezone, locale, `/etc/hosts`, sysctl, kernel modules, mounts, swap, cron, logrotate, and motd
 - maybe: a firewall, like ufw
 - maybe: wait for a port or URL
 
@@ -422,7 +422,7 @@ Like pyinfra's `files.download`, Ansible's `get_url`, and Chef's `remote_file`: 
 
 #### System settings
 
-One integration that takes an object of the settings to set, and sets only the keys given, like hostname, timezone, locale, `/etc/hosts` entries, sysctl, kernel modules, mounts, swap, cron, logrotate, motd, and macOS power settings. Other tools have a step per setting (pyinfra's `server.hostname`, `server.sysctl`, and so on).
+One integration that takes an object of the settings to set, and sets only the keys given, like timezone, locale, `/etc/hosts` entries, sysctl, kernel modules, mounts, swap, cron, logrotate, and motd. Other tools have a step per setting (pyinfra's `server.hostname`, `server.sysctl`, and so on). The hostname and macOS power settings aren't part of it, because each ships as its own integration (see [More integrations](#more-integrations)).
 
 #### Docker images
 
@@ -431,10 +431,6 @@ One integration that takes an object of the settings to set, and sets only the k
 #### Lines in a file
 
 `tsinfra/integrations/files`: a managed block between marker lines, like Ansible's `blockinfile`, Salt's `file.blockreplace`, and pyinfra's `files.block`. Maybe a single-line function too, though Ansible itself warns against overusing `lineinfile`, and pyinfra's unanchored `files.line` match also catches `#foo` when you meant `foo`. Puppet's `file_line` has the cleanest options: `line`, `match`, `after`, and `multiple`.
-
-#### macOS defaults
-
-`tsinfra/integrations/macos/defaults`: each `defaults` key as an `ensure`, with `defaults read` as the check and `defaults write` as the fix, and a run that restarts Dock or Finder after. `defaults read` prints booleans as `1` and `0`. Like nix-darwin, a removed key stays as it was.
 
 #### launchd
 
