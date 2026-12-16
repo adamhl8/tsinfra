@@ -739,6 +739,7 @@ await fileHandlers(h, { "/System/Applications/Preview.app": ["pdf"] })
 | ------------------------------------------ | -------------------------------------------- |
 | `tsinfra/integrations/macos/defaults`      | `defaults` keys on a Mac                     |
 | `tsinfra/integrations/macos/file-handlers` | Which app opens each file extension on a Mac |
+| `tsinfra/integrations/macos/power`         | `pmset` power settings on a Mac              |
 
 See [Integrations](./docs/integrations.md) for each one's options and caveats.
 

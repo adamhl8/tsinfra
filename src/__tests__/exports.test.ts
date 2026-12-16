@@ -14,6 +14,7 @@ const SRC = path.resolve(import.meta.dir, "..")
 const PATH_EXPORTS: Record<string, string[]> = {
   "./integrations/macos/defaults": ["data", "macosDefaults"],
   "./integrations/macos/file-handlers": ["fileHandlers", "readInfoPlist", "readKnownExtensions"],
+  "./integrations/macos/power": ["powerSettings"],
 }
 
 const PRINT_EXPORTS = "console.log(Object.keys(await import(process.argv[1])).sort().join(','))"

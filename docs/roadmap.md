@@ -43,15 +43,14 @@ In the order they'll be built.
 
 Each ships as its own export path, one at a time, in this order (see [Integrations](./integrations.md)):
 
-1. **`macos/power`,** for macOS power settings.
-2. **`brew`,** for Homebrew packages (see [Homebrew](#homebrew)). It removes packages the script doesn't list by default.
-3. **`bun`,** for Bun global packages. It removes packages the script doesn't list by default, like `brew`.
-4. **`node`,** for the Node versions `fnm` installs. Each spec, like `latest` or `22`, gets the newest stable release it matches, and it removes the versions no spec matches, like `bun`.
-5. **`macos/dock`,** for the apps in the Dock.
-6. **`macos/wallpaper`,** for the desktop picture.
-7. **`git`,** for a repo's git config.
-8. **`hostname`,** for the host's name.
-9. **`ssh`,** for SSH keypairs in `~/.ssh`, with the private key's mode and the trailing newline OpenSSH needs. The script passes each key's contents, so they can come from any secret store. The export path leaves room for `authorized_keys`, `known_hosts`, and `sshd_config` later.
+1. **`brew`,** for Homebrew packages (see [Homebrew](#homebrew)). It removes packages the script doesn't list by default.
+2. **`bun`,** for Bun global packages. It removes packages the script doesn't list by default, like `brew`.
+3. **`node`,** for the Node versions `fnm` installs. Each spec, like `latest` or `22`, gets the newest stable release it matches, and it removes the versions no spec matches, like `bun`.
+4. **`macos/dock`,** for the apps in the Dock.
+5. **`macos/wallpaper`,** for the desktop picture.
+6. **`git`,** for a repo's git config.
+7. **`hostname`,** for the host's name.
+8. **`ssh`,** for SSH keypairs in `~/.ssh`, with the private key's mode and the trailing newline OpenSSH needs. The script passes each key's contents, so they can come from any secret store. The export path leaves room for `authorized_keys`, `known_hosts`, and `sshd_config` later.
 
 ## Planned
 

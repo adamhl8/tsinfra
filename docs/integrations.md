@@ -14,6 +14,7 @@ import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
 - [macOS file handlers](#macos-file-handlers)
   - [Extensions and types](#extensions-and-types)
   - [Choosing extensions from an app](#choosing-extensions-from-an-app)
+- [macOS power](#macos-power)
 
 <!-- tocstop -->
 
@@ -126,3 +127,21 @@ await fileHandlers(h, { "/Applications/Keka.app": await readKnownExtensions(h, l
 - **`readKnownExtensions(h, extensions)`** returns the ones macOS has a content type for. An app can list an extension that nothing defines, and `fileHandlers` refuses those.
 - **No one rule finds what an app opens.** Some apps rank types they only view as their default, so read the key that fits the app, like `UTImportedTypeDeclarations` or `CFBundleDocumentTypes`, and filter it in your own function, like `toKekaExtensions` here.
 - **Both read the host straight away,** like `h.read`. So on a fresh Mac, an app that isn't installed yet gives no extensions in `plan`, and the step installs nothing for it until the next apply.
+
+## macOS power
+
+`tsinfra/integrations/macos/power` sets `pmset` settings on a Mac, for each power source. It checks that the host is a Mac, then runs one [`ensure`](./steps.md#ensure) step, named `Power settings`.
+
+```ts
+import { powerSettings } from "tsinfra/integrations/macos/power"
+
+await powerSettings(h, {
+  ac: { sleep: 0, displaysleep: 10 },
+  battery: { sleep: 1, displaysleep: 2 },
+})
+```
+
+- **Give each setting under its power source,** `ac` or `battery`, by the key `pmset -g custom` prints, like `displaysleep`, with a number.
+- **It reads `pmset -g custom` before the step,** with an `h.read` that runs in `plan` too, and skips any setting the Mac doesn't report. `pmset` exits 0 for a setting the Mac can't hold and saves nothing, so the step would show drift on every run.
+- **A skipped setting logs,** as info under a power source the Mac doesn't have, like `battery` on a Mac mini, and as a warning for a key `pmset` doesn't report, which is usually a typo. A typo doesn't throw, unlike other mistakes in what a script passes, because some keys exist only on some Macs, like `powermode`, so one script can serve several Macs.
+- **The fix runs `sudo pmset`,** once for each power source with a change, so the host needs sudo (see [Transport](./transport.md#sudo)).
