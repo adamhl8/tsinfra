@@ -1,7 +1,8 @@
 import type { Result } from "ts-explicit-errors"
 
 import type { StepOptionsRecord } from "#core/recorder/records/step/options.ts"
-import type { ToolName, ToolOptions } from "#core/session/handlers/tools.ts"
+import type { ToolOptions } from "#core/session/handlers/shared/tool-call.ts"
+import type { ToolName } from "#core/session/handlers/tools.ts"
 import type { CommandOutput } from "#core/transport.ts"
 
 export interface CommandRecord {

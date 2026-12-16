@@ -1,7 +1,7 @@
 import { describe, expect, it } from "tstyche"
 
 import type { Host } from "#core/session.ts"
-import type { ManualOptions } from "#core/session/handlers/manual.ts"
+import type { ManualOptions } from "#core/session/handlers/manual/options.ts"
 
 declare const h: Host
 

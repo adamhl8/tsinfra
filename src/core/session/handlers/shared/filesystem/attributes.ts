@@ -1,7 +1,7 @@
-import type { FileAttributeOptions, FileOwner, OwnerOptions } from "#core/session/handlers/options/attributes.ts"
 import type { ModeBits } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
 import { parseFileMode } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
 import { findOwnerChanges } from "#core/session/handlers/shared/filesystem/attributes/owner.ts"
+import type { FileAttributeOptions, FileOwner, OwnerOptions } from "#core/session/handlers/shared/options/attributes.ts"
 
 /** Who owns something on the host. */
 export interface HostOwner {

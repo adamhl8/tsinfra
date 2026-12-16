@@ -11,7 +11,7 @@ import type { HomeDirectory } from "#core/hosts/prepare/host-details/facts/home.
 import { toSavedStatePath } from "#core/hosts/prepare/tsinfra-directory.ts"
 import type { HostRecord } from "#core/recorder/records/host.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
-import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
+import type { EnsureOptions } from "#core/session/handlers/ensure/options.ts"
 
 /** Returns an `ensure` that makes `marker`, so it changes the first time it runs. */
 const makeMarker = (marker: string): EnsureOptions<boolean> => ({

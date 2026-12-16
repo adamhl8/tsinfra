@@ -1,11 +1,11 @@
 import type { IsNever, UndefinedOnPartial } from "type-fest"
 
-import type { ValidEnsureOptions } from "#core/session/handlers/ensure.ts"
-import type { FileOptions } from "#core/session/handlers/file.ts"
-import type { LinkOptions } from "#core/session/handlers/link.ts"
-import type { ValidManualOptions } from "#core/session/handlers/manual.ts"
-import type { InputOptions, MaskOptions } from "#core/session/handlers/options/command.ts"
-import type { StepShellOptions } from "#core/session/handlers/options/step.ts"
+import type { ValidEnsureOptions } from "#core/session/handlers/ensure/options.ts"
+import type { FileOptions } from "#core/session/handlers/file/options.ts"
+import type { LinkOptions } from "#core/session/handlers/link/options.ts"
+import type { ValidManualOptions } from "#core/session/handlers/manual/options.ts"
+import type { InputOptions, MaskOptions } from "#core/session/handlers/shared/options/command.ts"
+import type { StepShellOptions } from "#core/session/handlers/shared/options/step.ts"
 
 const NO_VARIABLES: Record<string, string> = {}
 

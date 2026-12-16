@@ -125,12 +125,14 @@ Each name should say which side of a comparison it is. When naming anything in a
 
 `handlers/` is the boundary where arguments from the script enter, so the rule is visible from the file tree.
 
-- The top level holds only handlers. Each takes the script's values as `unknown` and validates them, with the public types and schemas for that input next to it: one file per step, and `tools.ts`.
+- The top level holds only handlers. Each takes the script's values as `unknown` and validates them: one file per step, and `tools.ts`.
+- A step's options interface, its schema, and the validated type sit in `<step>/options.ts`, like `file/options.ts`, so the handler reads as validate, then act, and its parts import the options from beside them. `read` and `inspect` keep their one-line options interface in the handler, because `shared/tool-call.ts` validates it.
 - `handlers/<step>/` holds one handler's own stages, named without the step prefix. A step's own read, comparison, and write stay in its folder.
 - `handlers/shared/` holds code more than one handler uses. Its helpers may take `unknown` and validate it, like `validateInput` and `validateHostPath`. It's for building blocks no one step owns.
 - Code a second step needs moves into `shared/`, so a step's folder holds only its own code. `shared/ensure/` holds the `want`, the check, the fix, and their comparison, which `dir` also uses for its attributes, through `compareRecords`.
 - `handlers/shared/filesystem/` holds the filesystem building blocks (paths, sizes, stat commands, write-script pieces, and attributes), even when only one step uses one. `attributes.ts` holds the attribute types and their comparison, and its parts sit in `attributes/`: modes, owners, and the claims that keep two steps from setting one differently.
-- `handlers/options/` holds the options interfaces that steps' and tools' options extend, grouped by what the option is about, not by who takes it. `command.ts` holds how a command runs (`sudo`, `env`, `input`, `maskOutput`), `step.ts` what only steps take (`needs`) and the shell options `callStep` handles, and `attributes.ts` a path's owner and mode. Each handler keeps its own options interface and schema, extending these.
+- `handlers/shared/options/` holds the options interfaces that steps' and tools' options extend, grouped by what the option is about, not by who takes it. `command.ts` holds how a command runs (`sudo`, `env`, `input`, `maskOutput`), `step.ts` what only steps take (`needs`) and the shell options `callStep` handles, and `attributes.ts` a path's owner and mode. Each step's own options interface and schema extend these, in its `<step>/options.ts`. It sits inside `shared/` because its schemas use shared code, like the mode patterns, and shared code uses its schemas, which sibling folders can't both do at runtime.
+- `handlers/shared/tool-call.ts` validates and runs one command the way a tool does, with `ToolOptions` and its schema, and `InspectResult`, because the `read` and `inspect` steps run the same command as their tools. `tools.ts` keeps what the script sees of the tools, and their entry points.
 - A value a script function returns is validated where it's used, not in `handlers/`'s top level.
 
 ### `src/integrations/`

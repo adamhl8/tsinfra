@@ -7,7 +7,7 @@ import { loadHostDefinition, prepareAndRunHost, throwBoom } from "#core/__tests_
 import type { HostFunction } from "#core/hosts/host.ts"
 import { host } from "#core/hosts/host.ts"
 import type { Host } from "#core/session.ts"
-import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
+import type { EnsureOptions } from "#core/session/handlers/ensure/options.ts"
 import type { Mode } from "#mode.ts"
 import { toHostBlock } from "#report/host-block.ts"
 

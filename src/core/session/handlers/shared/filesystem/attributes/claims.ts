@@ -3,8 +3,8 @@ import type { Result } from "ts-explicit-errors"
 import { err } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
-import type { FileAttributeOptions, FileOwner } from "#core/session/handlers/options/attributes.ts"
 import { parseFileMode, toOctalMode } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
+import type { FileAttributeOptions, FileOwner } from "#core/session/handlers/shared/options/attributes.ts"
 import type { StepKind } from "#core/session/step.ts"
 
 /** A step's claim on one attribute of a path: the value it sets, like a file's mode or a link target's user. */

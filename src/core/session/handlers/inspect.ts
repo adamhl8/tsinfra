@@ -2,9 +2,9 @@ import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
-import type { EnvOptions, InputOptions, MaskOptions } from "#core/session/handlers/options/command.ts"
-import type { InspectResult } from "#core/session/handlers/tools.ts"
-import { runInspectCommand, validateToolCall } from "#core/session/handlers/tools.ts"
+import type { EnvOptions, InputOptions, MaskOptions } from "#core/session/handlers/shared/options/command.ts"
+import type { InspectResult } from "#core/session/handlers/shared/tool-call.ts"
+import { runInspectCommand, validateToolCall } from "#core/session/handlers/shared/tool-call.ts"
 import type { HandlerReturn } from "#core/session/step.ts"
 
 /** The options `h.inspect` takes. */

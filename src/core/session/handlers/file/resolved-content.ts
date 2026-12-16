@@ -2,10 +2,16 @@ import { CryptoHasher } from "bun"
 import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
 
+import type { Content } from "#core/content.ts"
 import type { Bytes } from "#core/content/bytes.ts"
 import { toBytes } from "#core/content/bytes.ts"
 import { readContentBytes } from "#core/content/read.ts"
-import type { FileContent } from "#core/session/handlers/file.ts"
+
+/**
+ * What the file should hold: a string or bytes computed on the control machine, or a `Blob` like `bun.file(...)` for a
+ * file there.
+ */
+export type FileContent = Content
 
 /** What the script's content is, worked out once before reading the host's state. */
 export interface ResolvedFileContent {

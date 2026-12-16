@@ -1,67 +1,21 @@
-import { type } from "arktype"
 import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
 
-import type { Content } from "#core/content.ts"
 import { contentSchema, INVALID_CONTENT_REASON } from "#core/content.ts"
 import type { HandlerContext } from "#core/session/context.ts"
 import { compareFile } from "#core/session/handlers/file/comparison.ts"
 import { getHostFileDetails } from "#core/session/handlers/file/host-file-details.ts"
+import { fileOptionsSchema } from "#core/session/handlers/file/options.ts"
 import { resolveContent } from "#core/session/handlers/file/resolved-content.ts"
 import { buildValidateCommand } from "#core/session/handlers/file/validate-command.ts"
 import type { FileWrite } from "#core/session/handlers/file/write.ts"
 import { writeFile } from "#core/session/handlers/file/write.ts"
-import type { FileAttributeOptions } from "#core/session/handlers/options/attributes.ts"
-import { fileAttributeOptionsSchema } from "#core/session/handlers/options/attributes.ts"
-import type { SudoOptions } from "#core/session/handlers/options/command.ts"
-import type { HandlerOptions, NeedsOptions } from "#core/session/handlers/options/step.ts"
-import { needsOptionsSchema, NO_NEEDS } from "#core/session/handlers/options/step.ts"
 import type { ChangeHandlerReturn } from "#core/session/handlers/shared/change-step-result.ts"
 import { withChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { converge } from "#core/session/handlers/shared/converge.ts"
 import { claimPathAttributes } from "#core/session/handlers/shared/filesystem/attributes/claims.ts"
 import { validateHostPath } from "#core/session/handlers/shared/filesystem/path.ts"
 import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
-
-/**
- * What the file should hold: a string or bytes computed on the control machine, or a `Blob` like `bun.file(...)` for a
- * file there.
- */
-export type FileContent = Content
-
-/** Returns a command that checks the new content, given the temp file's path already quoted for the shell. */
-export type ValidateFunction = (tempPath: string) => string
-
-export interface FileOptions extends FileAttributeOptions, SudoOptions, NeedsOptions {
-  /** Never fetches or shows the old content, because it may hold a secret. */
-  secret?: boolean
-  /**
-   * Writes the file only when it's missing. `false` leaves an existing file alone, its mode and owner included, because
-   * an app that rewrites its own file sets those too.
-   */
-  overwrite?: boolean
-  /**
-   * Checks the new content before it replaces the file, with a command run against the temp file, like `sshd -t -f`. A
-   * non-zero exit fails the step and leaves the old file as it was. It runs only in `apply`, as the write does.
-   */
-  validate?: ValidateFunction
-}
-
-// Validate the options at runtime too, because a script can get past the types, like with `as` or `@ts-ignore`.
-// Set the defaults in a pipe, because ArkType only allows a default on a required key.
-const fileOptionsSchema = type
-  .declare<HandlerOptions<FileOptions>>()
-  .type(
-    fileAttributeOptionsSchema.merge(needsOptionsSchema).merge({
-      "secret?": "boolean",
-      "overwrite?": "boolean",
-      "validate?": type("Function").as<ValidateFunction>(),
-    }),
-  )
-  .pipe((options) => ({ secret: false, overwrite: true, needs: NO_NEEDS, ...options }))
-
-/** The options after validation, with their defaults set. */
-export type ValidFileOptions = typeof fileOptionsSchema.infer
 
 export const handleFile = async (
   ctx: HandlerContext<"file">,

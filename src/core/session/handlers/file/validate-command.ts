@@ -1,7 +1,7 @@
 import type { Result } from "ts-explicit-errors"
 import { attempt, err, isErr } from "ts-explicit-errors"
 
-import type { ValidateFunction } from "#core/session/handlers/file.ts"
+import type { ValidateFunction } from "#core/session/handlers/file/options.ts"
 import { TEMP_PATH_ARG } from "#core/session/handlers/shared/filesystem/write-script.ts"
 import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
 import { nonEmptyStringSchema } from "#core/session/step.ts"

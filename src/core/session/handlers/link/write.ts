@@ -2,9 +2,9 @@ import type { Result } from "ts-explicit-errors"
 import { err, isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
-import type { ValidLinkOptions } from "#core/session/handlers/link.ts"
 import { findLinkChanges, isLinkItselfInSync } from "#core/session/handlers/link/comparison.ts"
 import type { HostLinkDetails } from "#core/session/handlers/link/host-link-details.ts"
+import type { ValidLinkOptions } from "#core/session/handlers/link/options.ts"
 import { parseFileMode } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
 import {
   REMOVE_TEMP_DIRECTORY_LINES,

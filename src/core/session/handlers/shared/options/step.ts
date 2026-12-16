@@ -1,9 +1,9 @@
 import { type } from "arktype"
 
-import type { EnvOptions, SudoOptions } from "#core/session/handlers/options/command.ts"
-import { envOptionsSchema, sudoOptionsSchema } from "#core/session/handlers/options/command.ts"
 import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { changeStepResultSchema } from "#core/session/handlers/shared/change-step-result.ts"
+import type { EnvOptions, SudoOptions } from "#core/session/handlers/shared/options/command.ts"
+import { envOptionsSchema, sudoOptionsSchema } from "#core/session/handlers/shared/options/command.ts"
 import type { ConvergeStepKind } from "#core/session/step.ts"
 import { CONVERGE_STEP_KINDS } from "#core/session/step.ts"
 

@@ -5,7 +5,7 @@ import { $ } from "bun"
 import { createSessionOn, dirOrMessage } from "#core/__tests__/session.ts"
 import { SSHD_TARGET, startSshd, stopSshd } from "#core/__tests__/sshd.ts"
 import type { Host } from "#core/session.ts"
-import type { DirOptions } from "#core/session/handlers/dir.ts"
+import type { DirOptions } from "#core/session/handlers/dir/options.ts"
 import { closeConnections } from "#core/transport.ts"
 
 const getModeAndOwner = async (dirPath: string) => (await $`sudo stat -c '%a %U %G' ${dirPath}`.text()).trim()

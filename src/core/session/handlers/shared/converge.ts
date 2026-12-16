@@ -5,7 +5,7 @@ import type { Result } from "ts-explicit-errors"
 import { err, isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
-import type { StepNeeds } from "#core/session/handlers/options/step.ts"
+import type { StepNeeds } from "#core/session/handlers/shared/options/step.ts"
 import type { ComparisonValues, ConvergeStepKind, ConvergeStepStatus } from "#core/session/step.ts"
 import type { Milliseconds } from "#core/utils.ts"
 import { toMilliseconds } from "#core/utils.ts"
@@ -56,7 +56,7 @@ interface ConvergeSpec<HostDetails, V extends ComparisonValues> {
 export type VerifyUntil = (verifyOnce: VerifyOnce) => Promise<Result<true>>
 
 /** Runs the check after the fix once, and returns whether it matched. */
-type VerifyOnce = () => Promise<Result<boolean>>
+export type VerifyOnce = () => Promise<Result<boolean>>
 
 /** What one check read from the host, and how it compared. */
 interface CheckResult<HostDetails, V extends ComparisonValues> {

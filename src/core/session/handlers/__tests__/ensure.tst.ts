@@ -1,7 +1,7 @@
 import { describe, expect, it } from "tstyche"
 
 import type { Host } from "#core/session.ts"
-import type { EnsureOptions } from "#core/session/handlers/ensure.ts"
+import type { EnsureOptions } from "#core/session/handlers/ensure/options.ts"
 import type { Check } from "#core/session/handlers/shared/ensure/check.ts"
 import type { RecordPrimitive, RecordValue } from "#core/session/handlers/shared/ensure/comparison/record.ts"
 import type {
