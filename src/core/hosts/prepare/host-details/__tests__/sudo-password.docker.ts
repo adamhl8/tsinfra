@@ -81,7 +81,7 @@ describe("a user whose sudo needs a password", () => {
     const { host: h } = await createSession("apply", { sudo: { password: PASSWORD } })
 
     expect(bun.inspect(h.meta)).not.toContain(PASSWORD)
-    expect(Object.keys({ ...h.meta })).toStrictEqual(["name"])
+    expect(Object.keys({ ...h.meta })).toStrictEqual(["name", "tsinfraDirectory"])
     expect(JSON.stringify(h.meta)).not.toContain(PASSWORD)
   })
 

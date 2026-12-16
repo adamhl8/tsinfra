@@ -14,6 +14,7 @@ import { finishHosts, initializeHosts } from "#core/hosts/prepare.ts"
 import { buildHostDetails } from "#core/hosts/prepare/host-details.ts"
 import type { HostFacts } from "#core/hosts/prepare/host-details/facts.ts"
 import type { HomeDirectory } from "#core/hosts/prepare/host-details/facts/home.ts"
+import { validateHome } from "#core/hosts/prepare/host-details/facts/home.ts"
 import { toSavedStatePath } from "#core/hosts/prepare/tsinfra-directory.ts"
 import { runHost } from "#core/hosts/run.ts"
 import { createPreparationRecorder } from "#core/recorder/preparation-recorder.ts"
@@ -43,6 +44,13 @@ import { LOCAL_TARGET } from "#core/transport.ts"
 import type { Mode } from "#mode.ts"
 
 const FIXTURES_DIR = path.join(import.meta.dir, "fixtures")
+
+/** Returns `rawHome` checked the way preparation checks it, or throws why it isn't a home directory. */
+export const toHome = (rawHome: string): HomeDirectory => {
+  const home = validateHome(rawHome)
+  if (isErr(home)) throw home
+  return home
+}
 
 /** Returns every step a host recorded, in order: the steps that finished, then the step that failed, if one did. */
 export const getStepRecords = (hostRecord: HostRecord): (FinishedStepRecord | StepRecord)[] => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test"
 
 import { err, isErr, messageChain } from "ts-explicit-errors"
 
-import { getStepCommandsOf } from "#core/__tests__/session.ts"
+import { getStepCommandsOf, toHome } from "#core/__tests__/session.ts"
 import { createHostMeta } from "#core/hosts/prepare/host-meta.ts"
 import type { HostRecord } from "#core/recorder/records/host.ts"
 import { createHostRecord, getFinishedStepRecords } from "#core/recorder/records/host.ts"
@@ -22,6 +22,7 @@ const transport: Transport = async (cmd) => runLocal(`sudo() { echo "sudo $*"; "
 
 const NO_SHELL_OPTIONS: ValidStepShellOptions = { sudo: false, env: {}, secretEnv: {} }
 const NO_TOOL_OPTIONS: ValidToolOptions = { env: {}, secretEnv: {}, input: undefined, maskOutput: false }
+const META = createHostMeta("a", toHome("/home/alice"), undefined)
 
 /** Starts a step on `sessionRecorder` and returns its recorder and its finisher, and throws when it can't start. */
 const startStep = <K extends StepKind>(sessionRecorder: SessionRecorder, stepName: string, kind: K) => {
@@ -36,7 +37,7 @@ const startStep = <K extends StepKind>(sessionRecorder: SessionRecorder, stepNam
  */
 const startStepWithShells = (shellOptions: ValidStepShellOptions) => {
   const hostRecord = createHostRecord("a", "@local")
-  const sessionRecorder = createSessionRecorder(hostRecord, { sudo: false }, transport, createHostMeta("a", undefined))
+  const sessionRecorder = createSessionRecorder(hostRecord, { sudo: false }, transport, META)
   const { stepRecorder, finishStep } = startStep(sessionRecorder, "a", "run")
   const stepShells = sessionRecorder.getStepShells(shellOptions, stepRecorder)
   return { hostRecord, sessionRecorder, stepRecorder, finishStep, ...stepShells }
@@ -45,7 +46,7 @@ const startStepWithShells = (shellOptions: ValidStepShellOptions) => {
 /** Starts a `file` step on a new recorder, and returns the host record, the step's recorder, and its shell. */
 const startConvergeStepWithShell = (shellOptions: ValidStepShellOptions = NO_SHELL_OPTIONS) => {
   const hostRecord = createHostRecord("a", "@local")
-  const sessionRecorder = createSessionRecorder(hostRecord, { sudo: false }, transport, createHostMeta("a", undefined))
+  const sessionRecorder = createSessionRecorder(hostRecord, { sudo: false }, transport, META)
   const { stepRecorder } = startStep(sessionRecorder, "a", "file")
   const { stepShell } = sessionRecorder.getStepShells(shellOptions, stepRecorder)
   return { hostRecord, stepRecorder, stepShell }
@@ -138,12 +139,7 @@ describe("SessionRecorder.getStepShells", () => {
 describe("SessionRecorder steps", () => {
   it("should keep a step as the running step until it finishes, then add it to the step records", async () => {
     const hostRecord = createHostRecord("a", "@local")
-    const sessionRecorder = createSessionRecorder(
-      hostRecord,
-      { sudo: false },
-      transport,
-      createHostMeta("a", undefined),
-    )
+    const sessionRecorder = createSessionRecorder(hostRecord, { sudo: false }, transport, META)
     const { stepRecorder, finishStep } = startStep(sessionRecorder, "a", "run")
     await sessionRecorder.getStepShells(NO_SHELL_OPTIONS, stepRecorder).stepShell.exec("echo hi")
     const whileRunning = [hostRecord.runningStep?.name, getFinishedStepRecords(hostRecord).length]
@@ -162,12 +158,7 @@ describe("SessionRecorder steps", () => {
 
   it("should give a failed step to the host's failure, not to the host's entries", () => {
     const hostRecord = createHostRecord("a", "@local")
-    const sessionRecorder = createSessionRecorder(
-      hostRecord,
-      { sudo: false },
-      transport,
-      createHostMeta("a", undefined),
-    )
+    const sessionRecorder = createSessionRecorder(hostRecord, { sudo: false }, transport, META)
     const error = new Error("boom")
     sessionRecorder.startStep("a", "file")
 

@@ -76,6 +76,12 @@ describe("h.meta", () => {
 
     expect(Object.isFrozen(h.meta)).toBe(true)
   })
+
+  it("should give the tsinfra directory under the SSH user's home", async () => {
+    const { host: h, home } = await createSession()
+
+    expect(h.meta.tsinfraDirectory).toBe(`${home}/.tsinfra`)
+  })
 })
 
 describe("step results", () => {

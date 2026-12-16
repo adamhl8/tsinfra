@@ -48,6 +48,7 @@ interface Host<O extends HostOptions = HostOptions> {
 // Each field's type is derived from the host's options.
 interface HostMeta<O extends HostOptions = HostOptions> {
   readonly name: string // the host script's name, e.g. "sonarr"
+  readonly tsinfraDirectory: string // where tsinfra keeps its files on the host, e.g. "/home/alice/.tsinfra"
   // `string` with sudo: { password }, `string | undefined` with sudo: true, `undefined` with sudo off.
   // See Transport's sudo section.
   readonly sudoPassword: SudoPassword<O["sudo"]>
