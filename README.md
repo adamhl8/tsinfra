@@ -525,13 +525,14 @@ await h.file("/srv/sonarr/config.xml", sonarrConfig, { needs: [data], user: "son
 h.run(name: string, options: RunOptions): Promise<ChangeStepResult>
 ```
 
-Runs a command with no check, for work that something in the run triggers.
+Runs a command, or prompts a person, with no check, for work that something in the run triggers.
 
 - `after`: when to run
   - An array of change step results: run when any of them changed, or when an apply that didn't finish left the run to do
   - `"always"`: run on every `apply`
 - `command`: a command, or an async function given `{ exec, inspect }` that runs several commands. It only runs in `apply`.
-- `env`, `secretEnv`: see [Values and secrets](#values-and-secrets)
+- `prompt`: what a person does once the run triggers, in place of `command`. Enter means it's done. It only prompts in `apply`.
+- `env`, `secretEnv`: see [Values and secrets](#values-and-secrets). Only a run with `command` takes them.
 
 ```ts
 const unit = await h.file("/etc/systemd/system/sonarr.service", sonarrUnit, { sudo: true })
@@ -546,12 +547,20 @@ await h.run("Update the stack", {
     await exec("docker compose up -d")
   },
 })
+
+await h.run("Log out and back in", { after: [shell], prompt: "Log out and back in so the new shell takes effect." })
+```
+
+```
+press Enter when it's done · Ctrl-D to skip this host · Ctrl-C to cancel the entire run
+Log out and back in so the new shell takes effect.
 ```
 
 - `plan` never runs it, and shows it as `> triggered` when it would run.
-- A run with `after: "always"`, or one that follows only those, shows as `> always`. `plan` shows it only with `-v`, because it runs on every `apply`.
+- A run with `after: "always"`, or one that follows only those, shows as `> always`. `plan` shows it only with `-v`, because it runs on every `apply`, unless it prompts, because then it stops for you.
 - A run counts as drift only when an apply that didn't finish left it to do.
 - A run can follow another run, like `after: [reload]`.
+- A run with `prompt` that you skip with Ctrl-D, or that can't prompt without a terminal, prompts again on the next `apply`. Ctrl-C cancels the run.
 
 > [!NOTE]
 > If a run fails, or the host fails between a change and its run, the next `apply` still triggers the run. tsinfra keeps the changes an apply made on the host until the host finishes an `apply` cleanly, and shows a step whose change is still open as `^ resume`.
@@ -775,7 +784,7 @@ Exit codes:
 | `apply` | success  | any host failed | not used |
 
 - A failed host wins over drift.
-- A `run` never counts as drift.
+- A `run` counts as drift only when an apply that didn't finish left it to do.
 
 ## Design
 

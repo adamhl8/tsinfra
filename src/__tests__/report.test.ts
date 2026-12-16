@@ -2423,7 +2423,7 @@ describe("renderHostBlock for a step still open from an earlier apply", () => {
         "  an earlier apply didn't finish, so follow-ups that didn't complete still trigger",
         "  ^ resume: (ensure) Make marker",
         "  ! failed: (run) Restart",
-        "      failed to run the step -> exited with code 1",
+        "      exited with code 1",
       ].join("\n"),
     )
   })
@@ -2462,6 +2462,21 @@ describe("renderHostBlock and renderSummary for a prompt", () => {
         "",
         "a   2 changes (1 will prompt, 1 may prompt)",
       ].join("\n"),
+    ])
+  })
+
+  it("should show a ranAlways run that would prompt in plan at the default level, and count its prompt", async () => {
+    const hostRecord = await runNamedHost(
+      "a",
+      async (h) => {
+        await h.run("Log out", { after: "always", prompt: "Log out and back in." })
+      },
+      "plan",
+    )
+
+    expect([renderRecord(hostRecord, "plan"), renderRecordsSummary([hostRecord], "plan")]).toStrictEqual([
+      ["a", "  > always: (run) Log out", "      will prompt: Log out and back in."].join("\n"),
+      "a   1 change (1 will prompt)",
     ])
   })
 

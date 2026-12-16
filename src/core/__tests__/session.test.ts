@@ -159,7 +159,7 @@ describe("h inside a step", () => {
       },
     })
 
-    expect(result).toBe("failed to run the step -> 'run' can't run while run step 'Make marker' is running")
+    expect(result).toBe("'run' can't run while run step 'Make marker' is running")
   })
 
   it("should fail the host when steps run at once with Promise.all", async () => {

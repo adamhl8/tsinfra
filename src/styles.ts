@@ -62,6 +62,9 @@ export const styleError = createStyle(pc.redBright)
 /** Colors a warning bright yellow, so it stands apart from the plain yellow of a change. */
 export const styleWarning = createStyle(pc.yellowBright)
 
+/** Colors work that's done green, like what a prompt asked for. */
+export const styleSuccess = createStyle(pc.green)
+
 /** Colors text magenta, the one color the report uses for nothing else, so it only ever means one thing. */
 export const styleAccent = createStyle(pc.magenta)
 

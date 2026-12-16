@@ -1,6 +1,6 @@
 import process from "node:process"
 
-import { STATUS_COLORS, styleMuted, styleValue, styleWarning } from "#styles.ts"
+import { styleMuted, styleSuccess, styleValue, styleWarning } from "#styles.ts"
 
 /** The shortcut that skips the host a prompt is for. */
 export const SKIP_HOST_SHORTCUT = "Ctrl-D to skip this host"
@@ -20,8 +20,8 @@ export const promptNameElement = (name: string): string => styleValue(name)
 /** Formats a warning in the prompt, like that it moves on, in the warning color. */
 export const promptWarningElement = (warning: string): string => styleWarning(warning)
 
-/** Formats that the work a prompt asked for is done, in the color of `= unchanged`, because the step is now in sync. */
-export const promptSuccessElement = (text: string): string => STATUS_COLORS.unchanged(text)
+/** Formats that the work a prompt asked for is done, in the success color. */
+export const promptSuccessElement = (text: string): string => styleSuccess(text)
 
 /** Warns that the run moves on to the next host, after `reason` when there is one, with a blank line after it. */
 export const warnSkippingHost = (reason?: string) => {

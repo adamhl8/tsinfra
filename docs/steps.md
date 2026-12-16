@@ -22,6 +22,7 @@ Everything a host script does to its host goes through `h`, the context passed t
   - [`fix`](#fix)
 - [`manual`](#manual)
 - [`run`](#run)
+  - [Runs that prompt](#runs-that-prompt)
   - [When an apply doesn't finish](#when-an-apply-doesnt-finish)
 - [Logs](#logs)
 - [Failure](#failure)
@@ -1052,10 +1053,10 @@ type AutoVerifyOptions = {
 
 A `manual` is an `ensure` where a mismatch after the fix goes to a person instead of failing the step. It's for work no command can do, when a check can see that it's done, like turning on a macOS permission, approving a prompt macOS shows, or signing in through a browser. A person's work gets the same split as tsinfra's, by what decides whether the step acts:
 
-|                   | tsinfra does it      | a person does it                                                   |
-| ----------------- | -------------------- | ------------------------------------------------------------------ |
-| a check decides   | `ensure` with `fix`  | `manual` with `prompt`, and an optional `fix` first                |
-| a trigger decides | `run` with `command` | `run` with `prompt` (see [Roadmap](./roadmap.md#runs-that-prompt)) |
+|                   | tsinfra does it      | a person does it                                                |
+| ----------------- | -------------------- | --------------------------------------------------------------- |
+| a check decides   | `ensure` with `fix`  | `manual` with `prompt`, and an optional `fix` first             |
+| a trigger decides | `run` with `command` | `run` with `prompt` (see [Runs that prompt](#runs-that-prompt)) |
 
 ```ts
 await h.manual("Grant Full Disk Access to Terminal", {
@@ -1105,18 +1106,25 @@ verified
 ## `run`
 
 ```ts
-type RunOptions = EnvOptions & {
+type RunOptions = CommandRunOptions | PromptRunOptions // one or the other, never both
+
+type CommandRunOptions = EnvOptions & {
   after: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "manual" | "run">[] | "always" // run when any of these changed, or "always" on every pass
   command: string | ((tools: ChangeTools) => Promise<void>) // a command, or a function that calls exec once per command
 }
+
+type PromptRunOptions = {
+  after: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "manual" | "run">[] | "always" // the same as a command run's
+  prompt: string // what a person does once the run triggers, and Enter means it's done
+}
 ```
 
-A step with no check. Its `command` is one command, or a function given `exec` for one action that takes several commands. `env` and `secretEnv` reach the command, or each `exec` in the function. Write `sudo` inside the command where it's needed. The function can log with `h.log`, and the log shows under the run (see [Logs](#logs)).
+A step with no check. It runs a `command`, or prompts a person with `prompt` (see [Runs that prompt](#runs-that-prompt)). Its `command` is one command, or a function given `exec` for one action that takes several commands. `env` and `secretEnv` reach the command, or each `exec` in the function. Write `sudo` inside the command where it's needed. The function can log with `h.log`, and the log shows under the run (see [Logs](#logs)).
 
 A run is for work that something in this run triggers, not the host's state. There are two kinds, and both go in `after`, which is required, so a forgotten trigger is a type error:
 
 - **A follow-up to a change** takes `after`, the results of the steps it follows. It runs when any of them changed. Restarting a service after its config changed is one. No state on the host says a restart is needed, because a process started before the change looks the same as one started after it.
-- **Unconditional upkeep** takes `after: "always"`, like `docker system prune -f`. A check for "anything to prune?" would cost as much as pruning. It reports `ranAlways`, and so does a run that follows only runs like it, because it runs on every pass too. `plan` shows it only from `-v`, because a run that happens on every apply is never news about the host.
+- **Unconditional upkeep** takes `after: "always"`, like `docker system prune -f`. A check for "anything to prune?" would cost as much as pruning. It reports `ranAlways`, and so does a run that follows only runs like it, because it runs on every pass too. `plan` shows it only from `-v`, because a run that happens on every apply is never news about the host. A run with a prompt shows at the default level anyway, because it stops for a person on every apply.
 
 ```ts
 const unit = await h.file("/etc/systemd/system/sonarr.service", sonarrUnit, { sudo: true })
@@ -1138,6 +1146,8 @@ await h.run("Prune docker", { after: "always", command: "docker system prune -f"
 | `after`, none changed or open for it         | does not run, reports `unchanged`  | does not run, reports `unchanged`                        |
 | `after: "always"`                            | runs, reports `ranAlways`          | does not run, reports `ranAlways` (a `>` line from `-v`) |
 
+A run with a prompt shows at the default level in `plan`, whatever its row says, because its prompt does (see [Runs that prompt](#runs-that-prompt)).
+
 A `ran` or `ranAlways` step returns `changed: true` in `plan` too, so one `run` can follow another (`after: [reload]`), and the plan shows the chain exactly as it would run for real.
 
 A condition based on a fact, like the CPU architecture, is an `if` around the `run`, the same as for any other step. Prefer `after` over wrapping a run in `if (unit.changed)`. They decide the same thing, but with `after` tsinfra still knows the run exists when nothing changed, so verbose output can list it.
@@ -1145,7 +1155,7 @@ A condition based on a fact, like the CPU architecture, is an `if` around the `r
 **Why a run is not an `ensure`.** A run is an `ensure` whose check is "did a trigger fire", with two differences:
 
 - **There is no check after the fix.** "The unit changed" is still true after the reload, so the check would fail again and the step would fail.
-- **Only a `ranAlways` run never counts as drift,** an `"always"` run or one that follows only those (see [CLI](./cli.md#exit-codes)). An `"always"` run's check would never pass, so `plan` would exit 2 on every run. A triggered run counts, but a step it follows changed, and that step already counts, so the run never decides the exit code. One that only open changes trigger counts on its own. `plan` also hides a `ranAlways` run at the default level, so it isn't in the summary's count either, and a plan with nothing else reads `unchanged`.
+- **Only a `ranAlways` run never counts as drift,** an `"always"` run or one that follows only those (see [CLI](./cli.md#exit-codes)). An `"always"` run's check would never pass, so `plan` would exit 2 on every run. A triggered run counts, but a step it follows changed, and that step already counts, so the run never decides the exit code. One that only open changes trigger counts on its own. `plan` also hides a `ranAlways` run at the default level, unless it prompts, so it isn't in the summary's count either, and a plan with nothing else reads `unchanged`.
 
 Two actions are usually two runs, each with its own name in the output. The function form is for one action that takes several commands under one trigger:
 
@@ -1185,11 +1195,45 @@ await h.run("Set up sonarr", {
 
 It works, but it never counts as drift, and `plan` shows it whether or not anything would change. Nothing can stop it, because a function can run any code.
 
+### Runs that prompt
+
+A run takes `prompt` in place of `command` for a person's work that nothing can see, like logging out and back in after a change. It's the cell [`manual`](#manual) leaves open, where a trigger decides and a person does the work. One run can also cover several changes, like one logout after several steps.
+
+```ts
+const shell = await h.ensure("Set the login shell", { ... })
+await h.run("Log out and back in", { after: [shell], prompt: "Log out and back in so the new shell takes effect." })
+```
+
+It prompts each time it triggers, and Enter means the work is done:
+
+- **It takes `command` or `prompt`, never both.** A script that gives both, or neither, gets a type error, and validation refuses one that gets past the types. A command and then a person is two runs, the second following the first. When you skip the prompt, the next `apply` prompts again without running the command again, because the first run is `resume` and still triggers the second.
+- **It takes no `env` or `secretEnv`,** because it runs nothing on the host. It has no check, so it has no `autoVerify`.
+- **It keeps every run rule** (see [When an apply doesn't finish](#when-an-apply-doesnt-finish)). Its own change opens right before it prompts, so a run that follows it still triggers. It's listed on the open changes it follows only once you press Enter, so Ctrl-D, Ctrl-C, or a missing terminal leaves it unlisted, and the next `apply` prompts again, as `ranFromOpenChanges`, until you press Enter. `after: "always"` is an unconditional pause, for a script that really wants one.
+- **Without a terminal, it fails where it would prompt,** after its change opens, like a command that fails, with the same error as a `manual`'s.
+
+A prompt that you finished reads:
+
+```
+Applying host 'macbook' · (run) Log out and back in...
+press Enter when it's done · Ctrl-D to skip this host · Ctrl-C to cancel the entire run
+Log out and back in so the new shell takes effect.
+done
+```
+
+The progress line stays above it, and `done` shows in green once you press Enter. Ctrl-D and Ctrl-C work the way they do at a `manual`'s prompt.
+
+**`plan` never prompts.** A run that would trigger shows its prompt under its line, as `will prompt:`, the way a `manual`'s does, and `apply` shows `prompted:` under a run that prompted. A run with `after: "always"` and a prompt shows at the default level, though such a run otherwise shows only from `-v`, because it stops for a person on every apply. It still isn't drift.
+
+```
+  > triggered: (run) Log out and back in
+      will prompt: Log out and back in so the new shell takes effect.
+```
+
 ### When an apply doesn't finish
 
 A run with `after` triggers when a step it follows changed. When the run fails, or the apply stops before it, after another step's failure, Ctrl-C, or a dropped connection, the next `apply` finds those steps already right. Every other step reads the host's state, so the next apply finds whatever is left to do. Only a trigger, a step's `changed` used by a later step, exists in one apply alone. So tsinfra keeps the changes an apply made on the host, with the follow-ups that already ran after each one, until the host finishes an `apply` cleanly. Each is an **open change**. A follow-up is a step whose `after` names the steps it follows, like a `run`.
 
-- **A change opens right before it's made:** before a step's fix, before a `manual`'s prompt when it has no fix, and before a run's command, so a run after a run can still trigger. Opening before the fix covers a connection that drops right after the fix succeeds. A step that was already right opens nothing.
+- **A change opens right before it's made:** before a step's fix, before a `manual`'s prompt when it has no fix, and before a run's command or its prompt, so a run after a run can still trigger. Opening before the fix covers a connection that drops right after the fix succeeds. A step that was already right opens nothing.
 - **Every changed step opens a change,** because tsinfra can't tell at that point whether a run follows it. A run names its steps only when the script reaches it. An open change that nothing follows has no effect.
 - **Every fix opens a fresh change,** with no follow-ups listed, even when the step's change is already open, so its follow-ups trigger for the new change.
 - **A run that succeeds is listed** on the open change of each step in its `after` that has one. A run that fails isn't, so it triggers again.

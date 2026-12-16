@@ -1,4 +1,5 @@
 import { type } from "arktype"
+import type { DistributedOmit } from "type-fest"
 
 import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { changeStepResultSchema } from "#core/session/handlers/shared/change-step-result.ts"
@@ -41,5 +42,8 @@ export const stepShellOptionsSchema = type
 /** The shell options after validation, with their defaults set. */
 export type ValidStepShellOptions = typeof stepShellOptionsSchema.infer
 
-/** Removes the options `callStep` handles from `T`, leaving the ones a step's handler validates. */
-export type HandlerOptions<T> = Omit<T, keyof StepShellOptions>
+/**
+ * Removes the options `callStep` handles from `T`, leaving the ones a step's handler validates. Keeps a union a union,
+ * like a run's options, so a schema of one can declare it.
+ */
+export type HandlerOptions<T> = DistributedOmit<T, keyof StepShellOptions>

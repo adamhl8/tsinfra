@@ -102,11 +102,11 @@ export interface Host<O extends HostOptions = HostOptions> extends Record<StepKi
    */
   manual: EnsureMethod<"manual">
   /**
-   * Runs `command`, a command or a function given `exec`, when a step in `after` changed, or on every pass with `after:
-   * "always"`. It doesn't read the host's state, so it never counts as drift. In `plan` it never runs, and reports
-   * changed when it would.
+   * Runs `command`, a command or a function given `exec`, or prompts a person with `prompt`, when a step in `after`
+   * changed, or on every pass with `after: "always"`. Enter at the prompt means the person's work is done. It doesn't
+   * read the host's state, so it never counts as drift. In `plan` it never runs, and reports changed when it would.
    *
-   * A failing command fails the host and throws.
+   * A failing command, a prompt with no terminal to show it on, or Ctrl-D at the prompt fails the host and throws.
    */
   run: (name: string, options: RunOptions) => Promise<ChangeStepResult<"run">>
 }

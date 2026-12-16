@@ -5,7 +5,8 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 <!-- toc -->
 
 - [Next](#next)
-  - [Runs that prompt](#runs-that-prompt)
+  - [`fileHandlers` on `manual`](#filehandlers-on-manual)
+  - [Integrations on tsinfra's exports](#integrations-on-tsinfras-exports)
   - [More integrations](#more-integrations)
 - [Planned](#planned)
   - [Running hosts in parallel](#running-hosts-in-parallel)
@@ -40,41 +41,9 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 
 In the order they'll be built.
 
-### Runs that prompt
+### `fileHandlers` on `manual`
 
-For a person's work nothing can see, like logging out and back in after a change, a run takes `prompt` in place of `command`. It's the cell [`manual`](./steps.md#manual) leaves open: a trigger decides, and a person does the work. It also covers one action for several changes, like one logout after several steps.
-
-```ts
-type RunOptions =
-  | (EnvOptions & { after: RunTrigger; command: string | ((tools: ChangeTools) => Promise<void>) })
-  | { after: RunTrigger; prompt: string }
-```
-
-```ts
-const shell = await h.ensure("Set the login shell", { ... })
-await h.run("Log out and back in", { after: [shell], prompt: "Log out and back in so the new shell takes effect." })
-```
-
-A script that gives a run both `command` and `prompt`, or neither, gets a type error, and validation refuses it for a script that gets past the types.
-
-**A run with `prompt` prompts each time it triggers,** and Enter means done:
-
-- **It takes `command` or `prompt`, never both.** A command and then a person is two runs, the second following the first. When you skip the prompt, the next `apply` prompts again without running the command again, because the first run is `resume` and still triggers the second.
-- **It takes no shell options,** because it runs nothing on the host. It has no check, so it has no `autoVerify`.
-- **It keeps every run rule** (see [When an apply doesn't finish](./steps.md#when-an-apply-doesnt-finish)). Its own change opens right before it prompts, so a run that follows it still triggers. It's listed on the open changes it follows only once you press Enter, so Ctrl-D, Ctrl-C, or a missing terminal leaves it unlisted, and the next `apply` prompts again, as `ranFromOpenChanges`, until you confirm. `after: "always"` is an unconditional pause, for a script that really wants one.
-- **Without a TTY, it fails where it would prompt,** after its change opens, like a command that fails. It triggers again on the next `apply` anyway, because the open changes it follows don't list it, so it prompts again before any run that follows it is reached.
-
-**In the report,** it's `> triggered`, with its status reason, and its prompt under it as `will prompt:`, the way a `manual`'s shows (see [CLI](./cli.md#how-the-report-is-built)):
-
-```
-  > triggered: (run) Log out and back in
-      will prompt: Log out and back in so the new shell takes effect.
-```
-
-- **`StepRecord.prompt` holds it** in `plan` for a run that would trigger, never depending on the fix, because a run has none.
-- **A step that prompts shows at the default level,** whatever its status. A `ranAlways` run otherwise shows only from `-v`, but one that stops for you is always news. Showing it doesn't make it drift.
-
-**`fileHandlers` moves onto `manual`** after it. Its fix only sends the requests, and `waitForHandlers`, `pendingExtensionsSchema`, and its timeout error go:
+`fileHandlers` moves onto [`manual`](./steps.md#manual). Its fix only sends the requests, and `waitForHandlers`, `pendingExtensionsSchema`, and its timeout error go:
 
 ```ts
 await h.manual("File handlers", {
@@ -93,17 +62,7 @@ await h.manual("File handlers", {
 
 #### Implementation
 
-Pieces 1 to 6 built `h.manual` (see [Steps](./steps.md#manual)), with the terminal, the prompt, and the report's prompt detail, and worked through a review of them. Two pieces are left. A run's `prompt` only adds its trigger's rules to what `manual` built, and `fileHandlers` moves last, onto the finished feature.
-
-Piece 7, `feat(run): prompt a person after a change`:
-
-- **7a: the run prompts.**
-  - `getEntryLevel` shows a step with a prompt from 0, whatever its status, so a `ranAlways` run that would prompt in `plan` shows too. Every `manual` with a prompt is `changed` or failed, which already show from 0.
-  - `RunOptions` becomes a union of a command run, which keeps `EnvOptions`, and a prompt run, which takes only `after` and `prompt`. The schema refuses both and neither, with TSTyche tests in a new `run.tst.ts`.
-  - In `plan`, a triggered prompt run records its prompt as `willPrompt`. In `apply`, it opens its change and calls `promptUntil` with an `isDone` that's always true, so Enter means done, so one that can't prompt fails after its change opens, like a command run whose command fails. Its shortcut reads `Enter when it's done`, and it passes `done` as its `doneText`, because a run has no check to verify. `recordFollowUp` runs only after Enter, so Ctrl-D leaves the run unlisted on the open changes it follows, and the next `apply` prompts again as `ranFromOpenChanges`.
-  - `promptSuccessElement` in `core/terminal/prompt.ts` colors its line with a new `styleSuccess` in `styles.ts`, a green for work that's done, in place of `STATUS_COLORS.unchanged`. Its reason today, that a verified step is in sync like `= unchanged`, doesn't hold for a run's `done`, and it's the only use of `STATUS_COLORS` outside the report.
-  - Tests in `run.test.ts` and `open-changes.test.ts`, without a terminal: `plan` records the prompt for a triggered run, and not for one that isn't. `apply` fails with its own change open, and the next `apply` triggers it again and prompts again, because the open changes it follows don't list it. A prompt run that follows a command run prompts again without the command running again. In `manual-prompt.test.ts`: Enter lists the run on the open changes it follows. Ctrl-D leaves it unlisted, and the next `apply` prompts again.
-- **7b: docs.** `steps.md`'s run section takes `prompt` and the run rules above, and When an apply doesn't finish says a change opens before a run's prompt, the same as before its command. The `run` with `prompt` cell in `steps.md`'s `manual` table drops its link here, and the roadmap's links here for a run's prompt, in Interactive commands and the prompt step idea, point at `steps.md`'s run section. `report-preview.ts`'s `prompts` pass gets a prompt run. This section keeps only `fileHandlers`, and is renamed for it.
+Pieces 1 to 7 built `h.manual` and runs that prompt (see [Steps](./steps.md#manual) and [Runs that prompt](./steps.md#runs-that-prompt)), with the terminal, the prompt, and the report's prompt detail. One piece is left: `fileHandlers` moves onto the finished feature.
 
 Piece 8, `feat(integrations): move fileHandlers onto manual steps`:
 
@@ -113,6 +72,18 @@ Piece 8, `feat(integrations): move fileHandlers onto manual steps`:
   - Its tests only read and `plan`, so they gain a `plan` test that records the prompt.
   - `integrations.md`'s bullet on macOS's prompts says the step shows the prompt, checks every 2 seconds, and moves on at Enter.
   - This section leaves the roadmap. The TOC is regenerated.
+
+### Integrations on tsinfra's exports
+
+tsinfra's own integrations are built only on what `index.ts` exports, the same surface a script's own integration gets, so nothing they do needs more than a script has. Inside tsinfra they import those names from `#index.ts`, not from the module that declares them, because that import is the boundary. Importing `"tsinfra"` by its own name would resolve through `package.json`'s `exports` to `dist/`, so type checks and tests would need a build first.
+
+Piece 9, `refactor(integrations): import only from tsinfra's exports`:
+
+- The four imports from `core/` in the integrations' code take `#index.ts` instead: `Host` and `Platform` in `integrations/utils.ts`, and `Host` and `StepNeeds` in `macos/file-handlers/index.ts`. `index.ts` already exports all three.
+- A `no-restricted-imports` override in `oxlint.config.ts`, for `src/integrations/**` outside `__tests__/`, refuses every `#` import but `#index.ts` and `#integrations/...`. Packages stay allowed. Tests stay exempt, because a test may import any module, like `createSessionWithFacts` from core's test helpers and `getOwnValue` from `#utils.ts`.
+- AGENTS.md's bullet on integrations says they import from `#index.ts`, and why, in place of importing each name from the module that declares it. It also says that something an integration needs that `index.ts` doesn't export becomes public API first, as its own decision.
+- `integrations.md`'s How integrations work says tsinfra's own integrations use only what `tsinfra` exports, so a script's own integration can do anything they do.
+- This section leaves the roadmap. The TOC is regenerated.
 
 ### More integrations
 
@@ -293,7 +264,7 @@ A wrong guess either hangs the run or sends what you typed to the wrong place, s
 **An interactive command borrows the terminal.** It's one command, and you answer whatever it asks, as many times as it asks:
 
 - **What takes it.** A `run`'s or a `fix`'s command takes `interactive: true` as a step option. In a function, `exec` takes it as a tool option, so only the command that asks borrows the terminal. `read` and `inspect` don't take it, because they run in `plan`, which never stops for input. It can't go with `input`, because stdin is the person.
-- **A terminal lock in the CLI.** A host waits for the lock before its interactive command starts, and releases it when the command exits. Hosts waiting for it queue in the order they asked. With hosts one at a time, nothing ever waits. With `--parallel`, other hosts keep running until they reach an interactive command of their own, then wait their turn. The sudo password prompts in preparation, and the prompt of a [`manual`](./steps.md#manual) step or a [run that prompts](#runs-that-prompt), go through the same lock.
+- **A terminal lock in the CLI.** A host waits for the lock before its interactive command starts, and releases it when the command exits. Hosts waiting for it queue in the order they asked. With hosts one at a time, nothing ever waits. With `--parallel`, other hosts keep running until they reach an interactive command of their own, then wait their turn. The sudo password prompts in preparation, and the prompt of a [`manual`](./steps.md#manual) step or a [run that prompts](./steps.md#runs-that-prompt), go through the same lock.
 - **One prompt frame for every prompt.** The sudo prompt moves onto `Terminal.borrow` with the lock, in place of the CLI's `clear` before preparation, so preparation gets the run's `Terminal`. Then what every prompt does around its prompt becomes one function in `core/terminal/`: borrow the terminal, print the shortcut line and a header, read the answer, warn `skipping host` at Ctrl-D, and give the terminal back. `promptUntil` wraps it to record a step's prompt and wait on keys, and `promptForSudoPassword` wraps it with `readHiddenLine`. Until then, each puts that frame together itself from the pieces in `terminal/prompt.ts`.
 - **What you see.** The live area pauses, and a header names the host and the step, like `host 'macbook' · Upgrade casks`. The command's output goes straight to the terminal. When it exits, the live area comes back, along with any host blocks that finished while the terminal was borrowed. Ink has no built-in pause, so how the live area steps aside is decided with [Live progress](#live-progress).
 - **The command gets a real terminal.** That's a PTY locally (`Bun.spawn`'s `terminal` option), and `ssh -tt` remotely. A PTY merges stdout and stderr, and would echo a script sent on stdin, so the script travels the normal way to a temp file on the host first, and the terminal runs `sh <file>`. The login shell still only parses a fixed command, so the content needs no quoting for it. `BatchMode` stays, because it covers ssh's own prompts, not the command's.
@@ -552,7 +523,7 @@ Opt-in features with no real case yet:
   - **Under sudo:** sudo resets PATH to its `secure_path`, so a `sudo: true` step gets the same line inside its nested shell. A `sudo` command inside a script still gets sudo's own PATH.
   - **Entries:** an entry must be absolute or start with `~/`. A `~/` entry resolves against the home directory that preparation reads, like `file`'s paths. An entry can't hold `:`, because PATH splits on it.
   - **Why not `env`:** a step's `env` sets literal values for that one step, so it can't extend `PATH`. `path` would prepend to it in every command on the host.
-- **A prompt step that returns a value,** a `read` answered by the user, like `h.prompt(name, { secret: true })`, for values that only exist at run time, like a Plex claim token or a 2FA code. The script decides when to ask, like only when a `read` shows the server isn't claimed yet. It prompts in `plan` too, so later steps can show a real diff. Ansible's `pause` saves its answer the same way. It probably needs a name other than `h.prompt`, like `h.input`, because `prompt` is already the option on `h.manual` and a run that asks a person to do the work, and `h.prompt` would read like one of those (see [`manual`](./steps.md#manual) and [Runs that prompt](#runs-that-prompt)).
+- **A prompt step that returns a value,** a `read` answered by the user, like `h.prompt(name, { secret: true })`, for values that only exist at run time, like a Plex claim token or a 2FA code. The script decides when to ask, like only when a `read` shows the server isn't claimed yet. It prompts in `plan` too, so later steps can show a real diff. Ansible's `pause` saves its answer the same way. It probably needs a name other than `h.prompt`, like `h.input`, because `prompt` is already the option on `h.manual` and a run that asks a person to do the work, and `h.prompt` would read like one of those (see [`manual`](./steps.md#manual) and [Runs that prompt](./steps.md#runs-that-prompt)).
 
   It reuses the sudo prompt's pieces and the terminal lock, the same way a [`manual`](./steps.md#manual) step does.
 

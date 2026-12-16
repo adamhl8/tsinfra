@@ -19,7 +19,7 @@ const VERIFY_AGAIN = "verification failed, press Enter to verify again"
 const VERIFIED_LINE = "\r\nverified\r\n"
 
 // Match the prompt's first line, and the warning after a check that doesn't verify, because each waits for a key.
-const KEY_PROMPT = /Enter to verify now|press Enter to verify again/v
+const KEY_PROMPT = /Enter to verify now|press Enter to verify again|Enter when it's done/v
 const ENTER = "\r"
 // Match the verify attempts note's time, in milliseconds, because the timeouts here are under a second.
 const VERIFY_DURATION_MS = /verify attempts? over (?<duration>\d+)ms/v
@@ -34,19 +34,24 @@ const buildPromptLines = (prompt: string) =>
 const NO_FIX_PROGRESS = "Applying host 'no-fix' · (manual) Grant access..."
 const NO_FIX_PROMPT = buildPromptLines("Turn on Full Disk Access.")
 
+type Project = Awaited<ReturnType<typeof createProject>>
+
 /**
- * Applies the host `hostName` from `hosts-manual` in a terminal, and types `answers` at its prompts. Its check matches
- * from call `matchOn` on. Returns what the terminal showed, how the process ended, how many times the check ran, and
- * the host's open changes.
+ * Applies the host `hostName` from `hosts-prompt` in `project`, in a terminal, with `hostEnv` added to its environment,
+ * and types `answers` at its prompts. Returns what the terminal showed, how the process ended, and the host's open
+ * changes.
  */
-const applyInTerminal = async (hostName: string, matchOn: number, answers: string[]) => {
-  const { dir, env } = await createProject()
-  const countFile = path.join(dir, "count")
-  const cmd = [process.execPath, getInstalledBin(dir), "apply", "--hosts-dir", path.join(dir, "hosts-manual"), hostName]
-  const runEnv = { ...env, NO_COLOR: "1", COUNT_FILE: countFile, MATCH_ON: String(matchOn) }
+const applyHostInTerminal = async (
+  project: Project,
+  hostName: string,
+  answers: string[],
+  hostEnv: Record<string, string>,
+) => {
+  const { dir, env } = project
+  const cmd = [process.execPath, getInstalledBin(dir), "apply", "--hosts-dir", path.join(dir, "hosts-prompt"), hostName]
+  const runEnv = { ...env, NO_COLOR: "1", ...hostEnv }
 
   const { screen, exitCode, signalCode } = await answerPrompts(cmd, KEY_PROMPT, answers, runEnv)
-  const checkCount = Number(await bun.file(countFile).text())
 
   const home = validateHome(env["HOME"] ?? "")
   if (isErr(home)) throw home
@@ -55,8 +60,33 @@ const applyInTerminal = async (hostName: string, matchOn: number, answers: strin
     ? savedStateFileSchema.assert(await savedStateFile.text()).openChanges
     : undefined
 
-  return { screen, exitCode, signalCode, checkCount, openChanges }
+  return { screen, exitCode, signalCode, openChanges }
 }
+
+/**
+ * Applies the `manual` host `hostName` in a new project, in a terminal, and types `answers` at its prompts. Its check
+ * matches from call `matchOn` on. Returns what `applyHostInTerminal` does, and how many times the check ran.
+ */
+const applyInTerminal = async (hostName: string, matchOn: number, answers: string[]) => {
+  const project = await createProject()
+  const countFile = path.join(project.dir, "count")
+  const hostEnv = { COUNT_FILE: countFile, MATCH_ON: String(matchOn) }
+
+  const terminalApply = await applyHostInTerminal(project, hostName, answers, hostEnv)
+  const checkCount = Number(await bun.file(countFile).text())
+
+  return { ...terminalApply, checkCount }
+}
+
+/** Applies the `prompt-run` host in `project`, in a terminal, and types `answers` at its prompts. */
+const applyPromptRunInTerminal = async (project: Project, answers: string[]) =>
+  applyHostInTerminal(project, "prompt-run", answers, { MARKER_FILE: path.join(project.dir, "marker") })
+
+const PROMPT_RUN_LINES = [
+  "press Enter when it's done · Ctrl-D to skip this host · Ctrl-C to cancel the entire run",
+  "Log out and back in.",
+  "",
+].join("\r\n")
 
 describe("h.manual in a terminal", () => {
   it("should prompt right after the check with no fix, check at each Enter until it matches, and report it", async () => {
@@ -144,5 +174,26 @@ describe("h.manual in a terminal", () => {
     expect(openChanges).toStrictEqual({ "Grant access": [] })
     // Time the verify phase from when the prompt shows, though its first check waits an interval.
     expect(Number(VERIFY_DURATION_MS.exec(screen)?.groups?.["duration"])).toBeGreaterThanOrEqual(500)
+  })
+})
+
+describe("h.run in a terminal", () => {
+  it("should say it's done at Enter, and record the run on the open change it follows", async () => {
+    const { screen, openChanges } = await applyPromptRunInTerminal(await createProject(), [ENTER])
+
+    expect(screen).toContain(`${PROMPT_RUN_LINES}done\r\n\r\n`)
+    expect(openChanges).toStrictEqual({ "Make marker": ["Log out"], "Log out": [], Fail: [] })
+  })
+
+  it("should leave the run off the open change it follows at Ctrl-D, and prompt again in the next apply", async () => {
+    const project = await createProject()
+    const skippedApply = await applyPromptRunInTerminal(project, [CTRL_D])
+    const nextApply = await applyPromptRunInTerminal(project, [ENTER])
+
+    expect(skippedApply.exitCode).toBe(1)
+    expect(skippedApply.screen).toContain(`${PROMPT_RUN_LINES}skipping host\r\n\r\n`)
+    expect(skippedApply.openChanges).toStrictEqual({ "Make marker": [], "Log out": [] })
+    expect(nextApply.screen).toContain(PROMPT_RUN_LINES)
+    expect(nextApply.openChanges).toStrictEqual({ "Make marker": ["Log out"], "Log out": [], Fail: [] })
   })
 })

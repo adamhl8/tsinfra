@@ -250,14 +250,14 @@ describe("SessionRecorder masking", () => {
   it("should mask a secret through the failure's error chain, and leave it the same when recorded again", () => {
     const { hostRecord, sessionRecorder } = startStepWithShells({ ...NO_SHELL_OPTIONS, secretEnv: { TOKEN: SECRET } })
     const commandError = err(`exited with code 1: ${SECRET}`, undefined)
-    sessionRecorder.failStep(err("failed to run the step", commandError))
+    sessionRecorder.failStep(commandError)
     const hostError = sessionRecorder.recordFailure(err("failed to run the host", hostRecord.failure?.error), "host fn")
 
     expect({
       chain: messageChain(hostError),
       hasSecretInStack: commandError.stack?.includes(SECRET),
     }).toStrictEqual({
-      chain: "failed to run the host -> failed to run the step -> exited with code 1: [MASKED]",
+      chain: "failed to run the host -> exited with code 1: [MASKED]",
       hasSecretInStack: false,
     })
   })

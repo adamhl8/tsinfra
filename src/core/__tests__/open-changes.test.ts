@@ -20,6 +20,9 @@ const makeMarker = (marker: string): EnsureOptions<boolean> => ({
   fix: `touch '${marker}'`,
 })
 
+const LOG_OUT_PROMPT = "Log out and back in."
+const CANT_PROMPT_MESSAGE = "can't prompt, because stdin or stderr isn't a terminal"
+
 const createMarkerPath = async () => path.join(await makeTempDir(), "made")
 
 /** Loads a test host, and returns it with an `ensure` that changes the first time it runs on it. */
@@ -67,6 +70,14 @@ describe("open changes in apply", () => {
     await getStepFailure(async () => hostSession.host.run("Restart", { after: [marker], command: "exit 1" }))
 
     expect(await readOpenChanges(hostSession)).toStrictEqual({ "Make marker": [], Restart: [] })
+  })
+
+  it("should leave a prompt run that can't prompt open, and off the steps it follows", async () => {
+    const hostSession = await createSession("apply")
+    const marker = await hostSession.host.ensure("Make marker", makeMarker(await createMarkerPath()))
+    await getStepFailure(async () => hostSession.host.run("Log out", { after: [marker], prompt: LOG_OUT_PROMPT }))
+
+    expect(await readOpenChanges(hostSession)).toStrictEqual({ "Make marker": [], "Log out": [] })
   })
 
   it("should open a change with verify off", async () => {
@@ -240,6 +251,60 @@ describe("runs triggered by open changes", () => {
 
     expect(getStatus(hostSession, "Restart")).toBe("ranFromOpenChanges")
     expect(await readOpenChanges(hostSession)).toStrictEqual({ "Make marker": ["Restart"], Restart: [] })
+  })
+
+  it("should show a prompt run that couldn't prompt in an earlier apply as triggered in plan, with its prompt", async () => {
+    const { loadedHost, marker } = await loadHostWithMarker()
+    const firstApply = await prepareSession(loadedHost, "apply")
+    const firstMarker = await firstApply.host.ensure("Make marker", marker)
+    await getStepFailure(async () => firstApply.host.run("Log out", { after: [firstMarker], prompt: LOG_OUT_PROMPT }))
+    const hostSession = await prepareSession(loadedHost, "plan")
+    await hostSession.host.run("Log out", {
+      after: [await hostSession.host.ensure("Make marker", marker)],
+      prompt: LOG_OUT_PROMPT,
+    })
+
+    expect(getFinishedStepRecords(hostSession.hostRecord).find(({ name }) => name === "Log out")).toMatchObject({
+      status: "ranFromOpenChanges",
+      prompt: { text: LOG_OUT_PROMPT, when: "willPrompt" },
+    })
+  })
+
+  it("should prompt again for a prompt run that couldn't prompt in an earlier apply", async () => {
+    const { loadedHost, marker } = await loadHostWithMarker()
+    const firstApply = await prepareSession(loadedHost, "apply")
+    const firstMarker = await firstApply.host.ensure("Make marker", marker)
+    await getStepFailure(async () => firstApply.host.run("Log out", { after: [firstMarker], prompt: LOG_OUT_PROMPT }))
+    const hostSession = await prepareSession(loadedHost, "apply")
+    const madeMarker = await hostSession.host.ensure("Make marker", marker)
+
+    expect(
+      await getStepFailure(async () =>
+        hostSession.host.run("Log out", { after: [madeMarker], prompt: LOG_OUT_PROMPT }),
+      ),
+    ).toBe(CANT_PROMPT_MESSAGE)
+  })
+
+  it("should prompt again for a prompt run after a run that ran, without running its command again", async () => {
+    const { loadedHost, marker } = await loadHostWithMarker()
+    const ranFile = await createMarkerPath()
+    const applyOnce = async () => {
+      const hostSession = await prepareSession(loadedHost, "apply")
+      const reload = await hostSession.host.run("Reload", {
+        after: [await hostSession.host.ensure("Make marker", marker)],
+        command: `echo ran >> '${ranFile}'`,
+      })
+      const failure = await getStepFailure(async () =>
+        hostSession.host.run("Log out", { after: [reload], prompt: LOG_OUT_PROMPT }),
+      )
+      return { hostSession, failure }
+    }
+    await applyOnce()
+    const { hostSession, failure } = await applyOnce()
+
+    expect(getStatus(hostSession, "Reload")).toBe("resume")
+    expect(failure).toBe(CANT_PROMPT_MESSAGE)
+    expect(await bun.file(ranFile).text()).toBe("ran\n")
   })
 
   it("should trigger a run an earlier apply never reached", async () => {

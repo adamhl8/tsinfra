@@ -454,6 +454,20 @@ const createScenarios = (dir: string): Scenario[] => {
       },
     },
     {
+      // A run with a prompt after a change, whose shortcut asks for Enter when the work is done, and says `done` at
+      // Enter. Its `prompted:` shows under its `> triggered` line.
+      name: "prompt-run",
+      target: "@local",
+      pass: "prompts",
+      fn: async (h) => {
+        const shell = await h.ensure("Set the login shell", touchStep("login-shell"))
+        await h.run("Log out and back in", {
+          after: [shell],
+          prompt: "Log out and back in so the new shell takes effect.",
+        })
+      },
+    },
+    {
       // A `manual` whose `autoVerify` timeout runs out, with its warning on the terminal, then its failure with
       // `prompted:`.
       name: "manual-timeout",

@@ -7,6 +7,9 @@ import bun from "bun"
 import { castInvalid, createSession, getFailureMessage, runOrMessage, throwBoom } from "#core/__tests__/session.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 
+const PROMPT = "Log out and back in."
+const CANT_PROMPT_MESSAGE = "can't prompt, because stdin or stderr isn't a terminal"
+
 const createMarker = async () => path.join(await makeTempDir(), "marker")
 
 describe("h.run", () => {
@@ -61,7 +64,7 @@ describe("h.run", () => {
 
   it("should fail the host with the run's name when the command fails", async () => {
     const hostSession = await createSession()
-    const message = "failed to run the step -> exited with code 2: nope"
+    const message = "exited with code 2: nope"
 
     expect(await runOrMessage(hostSession.host, { after: "always", command: "echo nope >&2; exit 2" })).toBe(message)
     expect(getFailureMessage(hostSession)).toBe(message)
@@ -73,6 +76,40 @@ const getStatuses = (hostSession: Awaited<ReturnType<typeof createSession>>) => 
   const { hostRecord } = hostSession
   return Object.fromEntries(getFinishedStepRecords(hostRecord).map(({ name, status }) => [name, status]))
 }
+
+describe("h.run with a prompt in plan", () => {
+  it("should record that the prompt will come for a run that always runs", async () => {
+    const { host: h, hostRecord } = await createSession("plan")
+
+    expect(await runOrMessage(h, { after: "always", prompt: PROMPT })).toMatchObject({ changed: true })
+    expect(getFinishedStepRecords(hostRecord)[0]?.prompt).toStrictEqual({ text: PROMPT, when: "willPrompt" })
+  })
+
+  it("should record that the prompt will come for a run after a step that would change", async () => {
+    const { host: h, hostRecord } = await createSession("plan")
+    const changed = await h.ensure("Change", { want: true, check: "false", fix: "true" })
+
+    expect(await runOrMessage(h, { after: [changed], prompt: PROMPT })).toMatchObject({ changed: true })
+    expect(getFinishedStepRecords(hostRecord)[1]?.prompt).toStrictEqual({ text: PROMPT, when: "willPrompt" })
+  })
+
+  it("should record no prompt for a run after steps that were all unchanged", async () => {
+    const { host: h, hostRecord } = await createSession("plan")
+    const unchanged = await h.ensure("Stay right", { want: true, check: "true", fix: "true" })
+
+    expect(await runOrMessage(h, { after: [unchanged], prompt: PROMPT })).toMatchObject({ changed: false })
+    expect(getFinishedStepRecords(hostRecord)[1]?.prompt).toBeUndefined()
+  })
+})
+
+describe("h.run with a prompt in apply", () => {
+  it("should fail the host where it would prompt, with no terminal", async () => {
+    const hostSession = await createSession("apply")
+
+    expect(await runOrMessage(hostSession.host, { after: "always", prompt: PROMPT })).toBe(CANT_PROMPT_MESSAGE)
+    expect(getFailureMessage(hostSession)).toBe(CANT_PROMPT_MESSAGE)
+  })
+})
 
 describe("h.run's status", () => {
   it.each(["apply", "plan"] as const)("should mark an always run ranAlways in %s", async (mode) => {
@@ -147,7 +184,7 @@ describe("h.run with a function", () => {
   it("should stop at the first failed command and fail the host with the run's name", async () => {
     const marker = await createMarker()
     const hostSession = await createSession()
-    const message = "failed to run the step -> failed to run 'exit 2' -> exited with code 2"
+    const message = "failed to run 'exit 2' -> exited with code 2"
     const result = await runOrMessage(hostSession.host, {
       after: "always",
       command: async ({ exec }) => {
@@ -164,7 +201,7 @@ describe("h.run with a function", () => {
   it("should fail the host with the run's name when the function throws", async () => {
     const { host: h } = await createSession()
 
-    expect(await runOrMessage(h, { after: "always", command: throwBoom })).toBe("failed to run the step -> boom")
+    expect(await runOrMessage(h, { after: "always", command: throwBoom })).toBe("boom")
   })
 
   it("should not call the function in plan", async () => {
@@ -200,9 +237,19 @@ describe("h.run with invalid input", () => {
       message: 'after[0].kind must be "dir", "ensure", "file", "link", "manual" or "run"',
     },
     {
-      description: "has no command",
+      description: "has neither a command nor a prompt",
       options: { after: "always" },
-      message: "command must be a string or a function (was missing)",
+      message: "a run takes a command or a prompt",
+    },
+    {
+      description: "has both a command and a prompt",
+      options: { after: "always", command: "true", prompt: "Log out and back in." },
+      message: "a run takes a command or a prompt, not both",
+    },
+    {
+      description: "has an empty prompt",
+      options: { after: "always", prompt: "" },
+      message: "prompt must be non-empty",
     },
     {
       description: "has a command that is neither a string nor a function",
