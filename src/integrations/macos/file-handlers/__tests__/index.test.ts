@@ -21,28 +21,47 @@ const TIMEOUT_MS = 30_000
 const planHandlers = async (handlers: Record<string, string[]>) => {
   const { host: h, hostRecord } = await createSession("plan")
   const result = await attempt(async () => fileHandlers(h, handlers))
-  if (isErr(result)) return { changed: undefined, got: undefined, message: messageChain(result) }
+  if (isErr(result)) return { changed: undefined, got: undefined, prompt: undefined, message: messageChain(result) }
 
   const stepRecord = getConvergeStepRecords(hostRecord).find(({ name }) => name === "File handlers")
   const values = stepRecord?.check?.comparison?.values
   const got = values?.kind === "record" ? values.got : undefined
-  return { changed: result.changed, got, message: undefined }
+  return { changed: result.changed, got, prompt: stepRecord?.prompt, message: undefined }
+}
+
+// Plan another app for an extension, then the app that opens it now.
+const planOtherAndCurrentApp = async () => {
+  const change = await planHandlers({ [TEXT_EDIT]: ["workflow"] })
+  // Take the current app from the plan, because it depends on what's installed.
+  const currentApp = getOwnValue(change.got, "workflow")
+  if (typeof currentApp !== "string") throw new TypeError("the plan found no app for 'workflow'")
+  const otherApp = currentApp === TEXT_EDIT ? PREVIEW : TEXT_EDIT
+  const otherChange = await planHandlers({ [otherApp]: ["workflow"] })
+  const noChange = await planHandlers({ [currentApp]: ["workflow"] })
+  return { otherChange, noChange }
 }
 
 describe.skipIf(process.platform !== "darwin")("fileHandlers", () => {
   it(
     "should plan a change for an extension another app opens, and none for the app that opens it",
     async () => {
-      const change = await planHandlers({ [TEXT_EDIT]: ["workflow"] })
-      // Take the current app from the plan, because it depends on what's installed.
-      const currentApp = getOwnValue(change.got, "workflow")
-      if (typeof currentApp !== "string") throw new TypeError("the plan found no app for 'workflow'")
-      const otherApp = currentApp === TEXT_EDIT ? PREVIEW : TEXT_EDIT
-      const otherChange = await planHandlers({ [otherApp]: ["workflow"] })
-      const noChange = await planHandlers({ [currentApp]: ["workflow"] })
+      const { otherChange, noChange } = await planOtherAndCurrentApp()
 
       expect(otherChange.changed).toBe(true)
       expect(noChange.changed).toBe(false)
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    "should plan that a change may prompt, and that no change won't",
+    async () => {
+      const { otherChange, noChange } = await planOtherAndCurrentApp()
+
+      expect([otherChange.prompt, noChange.prompt]).toStrictEqual([
+        { text: "Approve the prompts macOS shows for each file handler.", when: "mayPrompt" },
+        undefined,
+      ])
     },
     TIMEOUT_MS,
   )

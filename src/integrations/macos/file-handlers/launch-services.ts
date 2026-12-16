@@ -11,7 +11,6 @@ interface LaunchServicesJxa {
     LSCopyDefaultRoleHandlerForContentType: (contentType: ObjCRef, role: number) => ObjCRef
     LSSetDefaultRoleHandlerForContentType: (contentType: ObjCRef, role: number, bundleId: ObjCRef) => number
     NSBundle: { bundleWithPath: (path: ObjCRef) => BundleRef }
-    NSThread: { sleepForTimeInterval: (seconds: number) => void }
     NSWorkspace: { sharedWorkspace: { URLForApplicationWithBundleIdentifier: (bundleId: ObjCRef) => UrlRef } }
     UTTypeCreatePreferredIdentifierForTag: (tagClass: ObjCRef, tag: ObjCRef, conformsTo: ObjCRef) => ObjCRef
   }
@@ -55,8 +54,6 @@ export type HandlerLookups = Record<string, HandlerLookup>
 export const handlerLookupsSchema = type("string.json.parse").to(type({ "[string]": handlerLookupSchema }))
 
 export const contentTypesSchema = type("string.json.parse").to({ "[string]": "string" })
-
-export const pendingExtensionsSchema = type("string.json.parse").to("string[]")
 
 /** Returns the content type macOS gives each of `extensions`. */
 export const lookUpContentTypes = (jxa: LaunchServicesJxa, extensions: string[]) => {
@@ -102,47 +99,8 @@ export const lookUpHandlers = (jxa: LaunchServicesJxa, extensionApps: Record<str
 }
 
 /**
- * Checks every 2 seconds, for up to `timeoutSeconds`, until each app in `extensionApps` opens its extension. Returns
- * the extensions another app still opens.
- */
-export const waitForHandlers = (
-  jxa: LaunchServicesJxa,
-  extensionApps: Record<string, string>,
-  timeoutSeconds: number,
-) => {
-  const { $, ObjC } = jxa
-  ObjC.import("AppKit")
-  ObjC.import("CoreServices")
-  const toString = (ref: ObjCRef) => {
-    const value = ObjC.unwrap(ObjC.castRefToObject(ref))
-    return typeof value === "string" ? value : undefined
-  }
-  const wanted = Object.entries(extensionApps).map(([extension, appPath]) => {
-    const tagClass = $("public.filename-extension")
-    const contentType = toString($.UTTypeCreatePreferredIdentifierForTag(tagClass, $(extension), $())) ?? ""
-    const { bundleIdentifier } = $.NSBundle.bundleWithPath($(appPath).stringByExpandingTildeInPath)
-    // Compare bundle IDs lowercased because Launch Services matches them without regard to case.
-    const bundleId = bundleIdentifier.js.toLowerCase()
-    return { extension, contentType, bundleId }
-  })
-
-  const deadline = Date.now() + timeoutSeconds * 1000
-  for (;;) {
-    const pending = wanted
-      .filter(({ contentType, bundleId }) => {
-        const handler = toString($.LSCopyDefaultRoleHandlerForContentType($(contentType), $.kLSRolesAll))
-        const isWantedApp = handler?.toLowerCase() === bundleId
-        return !isWantedApp
-      })
-      .map(({ extension }) => extension)
-    if (pending.length === 0 || Date.now() >= deadline) return pending
-    $.NSThread.sleepForTimeInterval(2)
-  }
-}
-
-/**
  * Asks Launch Services to make each app in `extensionApps` open its extension. Throws when it refuses one. macOS may
- * ask the user first, and then applies the change after they agree, so `waitForHandlers` confirms it.
+ * ask the user first, and then applies the change after they agree, so only a check afterwards confirms it.
  */
 export const setHandlers = (jxa: LaunchServicesJxa, extensionApps: Record<string, string>) => {
   const { $, ObjC } = jxa

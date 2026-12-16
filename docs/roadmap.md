@@ -5,7 +5,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 <!-- toc -->
 
 - [Next](#next)
-  - [`fileHandlers` on `manual`](#filehandlers-on-manual)
   - [Integrations on tsinfra's exports](#integrations-on-tsinfras-exports)
   - [More integrations](#more-integrations)
 - [Planned](#planned)
@@ -40,38 +39,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 ## Next
 
 In the order they'll be built.
-
-### `fileHandlers` on `manual`
-
-`fileHandlers` moves onto [`manual`](./steps.md#manual). Its fix only sends the requests, and `waitForHandlers`, `pendingExtensionsSchema`, and its timeout error go:
-
-```ts
-await h.manual("File handlers", {
-  needs,
-  want: extensionApps,
-  check: async ({ read }) => {
-    // ...unchanged
-  },
-  fix: async ({ exec }, { unmet }) => {
-    await exec(OSASCRIPT, { env: { SCRIPT: toJxa(setHandlers, unmet) } })
-  },
-  prompt: "Approve the prompts macOS shows for each file handler.",
-  autoVerify: true,
-})
-```
-
-#### Implementation
-
-Pieces 1 to 7 built `h.manual` and runs that prompt (see [Steps](./steps.md#manual) and [Runs that prompt](./steps.md#runs-that-prompt)), with the terminal, the prompt, and the report's prompt detail. One piece is left: `fileHandlers` moves onto the finished feature.
-
-Piece 8, `feat(integrations): move fileHandlers onto manual steps`:
-
-- **8a: `fileHandlers` prompts.**
-  - It becomes a `manual`: its fix only sends the requests, with the `prompt` and `autoVerify: true` in the example above. `waitForHandlers`, `pendingExtensionsSchema`, `APPROVAL_TIMEOUT_MINUTES`, and the timeout error go, because someone at the terminal ends the wait with Ctrl-D. The extensions still pending show as the last check's unmet values, in place of the error's list.
-  - Ctrl-D now ends the wait, for a prompt you declined, which today waits the full 5 minutes.
-  - Its tests only read and `plan`, so they gain a `plan` test that records the prompt.
-  - `integrations.md`'s bullet on macOS's prompts says the step shows the prompt, checks every 2 seconds, and moves on at Enter.
-  - This section leaves the roadmap. The TOC is regenerated.
 
 ### Integrations on tsinfra's exports
 

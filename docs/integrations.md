@@ -27,7 +27,7 @@ The integrations that might ship next are in [the roadmap](./roadmap.md#integrat
 
 ## macOS file handlers
 
-`tsinfra/integrations/macos/file-handlers` sets which app opens each file extension on a Mac. It checks that the host is a Mac, then runs one `ensure` step, named `File handlers`.
+`tsinfra/integrations/macos/file-handlers` sets which app opens each file extension on a Mac. It checks that the host is a Mac, then runs one [`manual`](./steps.md#manual) step, named `File handlers`.
 
 ```ts
 import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
@@ -45,7 +45,7 @@ await fileHandlers(
 - **Give the path to the app**, then its extensions without dots.
 - **Pass the step that installs the apps as `needs`.** On a fresh Mac the plan then waits for it (see [Waiting on earlier steps](./needs.md)). Without `needs`, the plan fails on an app that isn't installed yet.
 - **List only what another app would open.** An app usually gets a type by itself when no other app claims it.
-- **macOS asks before each change.** Apply sends every change at once, then waits up to 5 minutes for you to agree in macOS's prompts. Nothing can agree for you. One prompt can cover more than one extension. The step fails and lists what's left when time runs out, and also when you choose to keep the current app.
+- **macOS asks before each change.** Apply sends every change at once, then prompts you on the terminal while you approve them in macOS's prompts. The step checks every 2 seconds, and moves on once every change has taken effect. Press Enter to check right away. Nothing can approve for you. One of macOS's prompts can cover more than one extension. When you keep the current app, press Ctrl-D to skip the host, and the step fails with the extensions left. In `plan`, the step shows this as `may prompt:`, because macOS may apply the changes without asking.
 - **The plan fails** when an app isn't installed, an extension is listed under two apps, or macOS doesn't know the extension.
 - **It goes through the Launch Services API, not the `LSHandlers` plist.** macOS keeps handlers in memory and overwrites edits to the plist, so an edit there looks set until macOS next saves, then vanishes.
 

@@ -7,15 +7,12 @@ import {
   handlerLookupsSchema,
   lookUpContentTypes,
   lookUpHandlers,
-  pendingExtensionsSchema,
   setHandlers,
-  waitForHandlers,
 } from "#integrations/macos/file-handlers/launch-services.ts"
 import { OSASCRIPT, toJxa } from "#integrations/macos/jxa.ts"
 import { assertPlatform } from "#integrations/utils.ts"
 
-// Give the user time to answer a prompt for each change.
-const APPROVAL_TIMEOUT_MINUTES = 5
+const APPROVAL_PROMPT = "Approve the prompts macOS shows for each file handler."
 
 /** The options `fileHandlers` takes. */
 export interface FileHandlersOptions {
@@ -24,15 +21,16 @@ export interface FileHandlersOptions {
 }
 
 /**
- * Sets the app that opens each file extension, given as `{ appPath: extensions }`. It goes through the Launch Services
- * API, because `lsd` keeps handlers in memory and overwrites edits to its plist.
+ * Sets the app that opens each file extension, given as `{ appPath: extensions }`, then waits for the user to approve
+ * the changes macOS asks about. It goes through the Launch Services API, because `lsd` keeps handlers in memory and
+ * overwrites edits to its plist.
  */
 export const fileHandlers = async (h: Host, handlers: Record<string, string[]>, options: FileHandlersOptions = {}) => {
   const { needs = [] } = options
   assertPlatform(h, "darwin", "fileHandlers")
   const extensionApps = toExtensionApps(handlers)
 
-  return h.ensure("File handlers", {
+  return h.manual("File handlers", {
     needs,
     want: extensionApps,
     // Look up everything here, not before the step, so `needs` covers it.
@@ -44,19 +42,12 @@ export const fileHandlers = async (h: Host, handlers: Record<string, string[]>, 
     },
     fix: async ({ exec }, { unmet }) => {
       // Send every request at once, because macOS groups some of them into one prompt.
-      const setScript = toJxa(setHandlers, unmet)
-      await exec(OSASCRIPT, { env: { SCRIPT: setScript } })
-
-      const waitScript = toJxa(waitForHandlers, unmet, APPROVAL_TIMEOUT_MINUTES * 60)
-      const waitOutput = await exec(OSASCRIPT, { env: { SCRIPT: waitScript } })
-      const validPending = pendingExtensionsSchema.assert(waitOutput)
-      const pendingList = validPending.join(", ")
-      if (validPending.length > 0) {
-        throw new Error(
-          `The changes for these extensions weren't approved in macOS's prompts within ${APPROVAL_TIMEOUT_MINUTES} minutes: ${pendingList}`,
-        )
-      }
+      const script = toJxa(setHandlers, unmet)
+      await exec(OSASCRIPT, { env: { SCRIPT: script } })
     },
+    prompt: APPROVAL_PROMPT,
+    // Verify on a timer too, because the user approves the changes in macOS's prompts, not at the terminal.
+    autoVerify: true,
   })
 }
 
