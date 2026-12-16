@@ -1,0 +1,9 @@
+tap "user/tap", trusted: true
+# Distributed revision control system
+brew "git"
+# A tool from a tap
+brew "user/tap/tool"
+cask "firefox"
+mas "Xcode", id: 497799835
+uv "ruff"
+vscode "ms-python.python"

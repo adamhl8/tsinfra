@@ -43,14 +43,13 @@ In the order they'll be built.
 
 Each ships as its own export path, one at a time, in this order (see [Integrations](./integrations.md)):
 
-1. **`brew`,** for Homebrew packages (see [Homebrew](#homebrew)). It removes packages the script doesn't list by default.
-2. **`bun`,** for Bun global packages. It removes packages the script doesn't list by default, like `brew`.
-3. **`node`,** for the Node versions `fnm` installs. Each spec, like `latest` or `22`, gets the newest stable release it matches, and it removes the versions no spec matches, like `bun`.
-4. **`macos/dock`,** for the apps in the Dock.
-5. **`macos/wallpaper`,** for the desktop picture.
-6. **`git`,** for a repo's git config.
-7. **`hostname`,** for the host's name.
-8. **`ssh`,** for SSH keypairs in `~/.ssh`, with the private key's mode and the trailing newline OpenSSH needs. The script passes each key's contents, so they can come from any secret store. The export path leaves room for `authorized_keys`, `known_hosts`, and `sshd_config` later.
+1. **`bun`,** for Bun global packages. It removes packages the script doesn't list by default, like [`brew`](./integrations.md#homebrew).
+2. **`node`,** for the Node versions `fnm` installs. Each spec, like `latest` or `22`, gets the newest stable release it matches, and it removes the versions no spec matches, like `bun`.
+3. **`macos/dock`,** for the apps in the Dock.
+4. **`macos/wallpaper`,** for the desktop picture.
+5. **`git`,** for a repo's git config.
+6. **`hostname`,** for the host's name.
+7. **`ssh`,** for SSH keypairs in `~/.ssh`, with the private key's mode and the trailing newline OpenSSH needs. The script passes each key's contents, so they can come from any secret store. The export path leaves room for `authorized_keys`, `known_hosts`, and `sshd_config` later.
 
 ## Planned
 
@@ -328,7 +327,6 @@ Integrations that might ship (see [Integrations worth shipping](#integrations-wo
 
 - apt packages
 - apt repos and keys, as a deb822 `.sources` file with its keyring
-- [Homebrew](#homebrew), a Brewfile and `brew bundle`, with cleanup
 - Mac App Store apps, with `mas`
 - local package files: a `.deb`, or a macOS `.pkg` or `.dmg`
 - [a portable package integration](#portable-integrations), which picks apt, apk, or brew for the host
@@ -405,10 +403,6 @@ Integrations that might ship (see [Integrations worth shipping](#integrations-wo
 ### Integration notes
 
 What's known so far about the ideas in [Integration ideas](#integration-ideas).
-
-#### Homebrew
-
-`tsinfra/integrations/brew`: a Brewfile, an `ensure` on `brew bundle check --no-upgrade` with `HOMEBREW_NO_AUTO_UPDATE` set, and nix-darwin's cleanup modes. `plan` computes the extras itself, because `brew bundle cleanup` prompts. The Brewfile goes to `brew bundle --file=-` through `input`, or is written with `file` when it's useful on its own, like for running `brew bundle --global` by hand.
 
 #### Portable integrations
 

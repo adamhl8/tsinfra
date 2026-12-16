@@ -231,8 +231,9 @@ export const writeFakeTool = async (binDir: string, name: string, body: string) 
 export const createWrappedSession = async (
   mode: Mode,
   wrapTransport: (transport: Transport) => Transport,
+  hostOptions?: TestHostOptions,
 ): Promise<TestSession> => {
-  const loadedHost = loadTestHost()
+  const loadedHost = loadTestHost(LOCAL_TARGET, hostOptions)
   const { hostSetup, hostRecord } = await preparePreparedHostEntry(loadedHost)
 
   // Record this second preparation on a recorder of its own, because the session's record already has the first.
@@ -256,15 +257,19 @@ export const createWrappedSession = async (
 }
 
 /** Creates a session where the scripts in `binDir` come first on `PATH`. */
-const createSessionWithBinDir = async (mode: Mode, binDir: string) =>
-  createWrappedSession(mode, (transport) => async (cmd) => transport(`PATH='${binDir}':"$PATH"\n${cmd}`))
+const createSessionWithBinDir = async (mode: Mode, binDir: string, hostOptions?: TestHostOptions) =>
+  createWrappedSession(mode, (transport) => async (cmd) => transport(`PATH='${binDir}':"$PATH"\n${cmd}`), hostOptions)
 
 /** Creates a session where each of `tools` stands in for a command on `PATH`, by its name and shell script body. */
-export const createFakeToolSession = async (mode: Mode, tools: Record<string, string>) => {
+export const createFakeToolSession = async (
+  mode: Mode,
+  tools: Record<string, string>,
+  hostOptions?: TestHostOptions,
+) => {
   const binDir = await makeTempDir()
   await Promise.all(Object.entries(tools).map(async ([name, body]) => writeFakeTool(binDir, name, body)))
 
-  return createSessionWithBinDir(mode, binDir)
+  return createSessionWithBinDir(mode, binDir, hostOptions)
 }
 
 /** Creates a session with the fake `sudo` and `id` from `fixtures/`, because a test can't rely on real sudo. */

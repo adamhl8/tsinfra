@@ -279,19 +279,20 @@ fix: 'fish_path="$(command -v fish)" && echo "$fish_path" | sudo tee -a /etc/she
 
 ## A program that runs sudo itself
 
-A program that runs `/usr/bin/sudo` itself never sees tsinfra's `sudo` function, so it can't get the password the way a command's own `sudo` does (see [Transport](./transport.md#sudo)). Homebrew does this when a cask installs a `.pkg`. Give it the password from `h.meta.sudoPassword` the way the program takes it.
+A program that runs `/usr/bin/sudo` itself never sees tsinfra's `sudo` function, so it can't get the password the way a command's own `sudo` does (see [Transport](./transport.md#sudo)). Homebrew does this when a cask installs a `.pkg`. Give it the password from `h.meta.sudoPassword` the way the program takes it. The [Homebrew integration](./integrations.md#homebrew) does this for its own commands, so a script needs it only for a brew command of its own, like the one below.
 
 Homebrew runs `sudo -A` when `SUDO_ASKPASS` is set. It passes on only its own `HOMEBREW_*` variables and a short list of others, like `PATH`, `SUDO_ASKPASS`, and `DISPLAY`, so the helper reads the password from a `HOMEBREW_*` one:
 
 ```ts
-// Give an absolute path, because sudo does not expand `~` in `SUDO_ASKPASS`.
-const helperPath = "/Users/alice/.local/bin/brew-askpass"
+// Keep the helper in a folder of its own in the tsinfra directory.
+// Its path is absolute, which matters because sudo does not expand `~` in `SUDO_ASKPASS`.
+const helperPath = `${h.meta.tsinfraDirectory}/upgrade-casks/askpass.sh`
 await h.file(
   helperPath,
   String.raw`#!/bin/sh
 printf '%s\n' "$HOMEBREW_SUDO_PASSWORD"
 `,
-  { mode: "755" },
+  { mode: "700" },
 )
 
 const { sudoPassword } = h.meta

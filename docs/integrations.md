@@ -9,6 +9,7 @@ import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
 <!-- toc -->
 
 - [How integrations work](#how-integrations-work)
+- [Homebrew](#homebrew)
 - [macOS defaults](#macos-defaults)
   - [Hotkeys](#hotkeys)
 - [macOS file handlers](#macos-file-handlers)
@@ -28,6 +29,32 @@ import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
 - **An integration with a fixed step name can be called once per host,** because a change step's name must be unique in a host script (see [Steps](./steps.md#steps)).
 
 The integrations that might ship next are in [the roadmap](./roadmap.md#integration-ideas).
+
+## Homebrew
+
+`tsinfra/integrations/brew` keeps a host's Homebrew packages to exactly what the script lists. It runs one [`ensure`](./steps.md#ensure) step, named `Brew packages`, then two runs after it changes anything: `brew autoremove` and `brew cleanup --prune=all --scrub`. It returns the `ensure`'s result, for the `needs` of steps that use what it installs.
+
+```ts
+import { brewPackages } from "tsinfra/integrations/brew"
+
+const brew = await brewPackages(h, {
+  taps: ["user/tap"],
+  brews: ["git", "fish", "user/tap/tool"],
+  casks: ["firefox"],
+  mas: { Xcode: "497799835" },
+  uv: ["ruff"],
+})
+```
+
+- **It removes what the script doesn't list,** with `brew bundle cleanup`: any tap, formula, cask, App Store app, or uv tool, and any orphaned dependency. `plan` shows each one as extra first. An entry type the script can't list, like a VS Code extension that `brew bundle dump` prints, shows as extra too, because cleanup removes it as well.
+- **It installs with `brew bundle install`,** from a Brewfile it sends on stdin. Each tap is trusted, because Homebrew loads formulae and casks only from a trusted tap. It never upgrades a package that's already installed.
+- **It marks each extra formula as a dependency before cleanup,** with `brew tab --no-installed-on-request`, so cleanup keeps one that a listed package still needs.
+- **An App Store app is matched by its ID,** so its name in the script can differ from the App Store's. The report shows it with both, like `Xcode (497799835)`.
+- **A package brew bundle skips counts as installed,** the way `brew bundle check` counts it. The skip lists are the `HOMEBREW_BUNDLE_*_SKIP` variables, from the environment or a `brew.env` file.
+- **Brew never updates itself during a run.** Every brew command gets `HOMEBREW_NO_AUTO_UPDATE`, so installs use the package lists already on the host, and a formula a tap added since the last `brew update` isn't found yet.
+- **`force: true`** installs over apps and files brew didn't put there, instead of failing.
+- **Brew's own `sudo` gets the host's password.** Some casks run an installer as root, and brew runs `sudo` itself, which tsinfra's `sudo` function doesn't reach. On a host with a sudo password, it writes an askpass helper to `~/.tsinfra/brew/askpass.sh` and points brew at it, the way [Recipes](./recipes.md#a-program-that-runs-sudo-itself) describes. Only the `ensure` gets the password, through `secretEnv`.
+- **Casks and App Store apps need a Mac.** On Linux, Homebrew installs taps, formulae, and uv tools, and a script that lists a cask or an App Store app throws before any step.
 
 ## macOS defaults
 

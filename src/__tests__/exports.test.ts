@@ -12,6 +12,7 @@ const SRC = path.resolve(import.meta.dir, "..")
 
 // List what each export path holds, so adding an integration without a row here fails.
 const PATH_EXPORTS: Record<string, string[]> = {
+  "./integrations/brew": ["brewPackages"],
   "./integrations/macos/defaults": ["data", "macosDefaults"],
   "./integrations/macos/file-handlers": ["fileHandlers", "readInfoPlist", "readKnownExtensions"],
   "./integrations/macos/power": ["powerSettings"],
