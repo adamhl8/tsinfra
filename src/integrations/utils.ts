@@ -1,5 +1,4 @@
-import type { Platform } from "#core/hosts/prepare/host-details/facts.ts"
-import type { Host } from "#core/session.ts"
+import type { Host, Platform } from "#index.ts"
 
 /** Throws when the host isn't on `wantedPlatform`, naming the integration, so a script stops before its first step. */
 export const assertPlatform = (h: Host, wantedPlatform: Platform, integrationName: string) => {

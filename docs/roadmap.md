@@ -5,7 +5,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 <!-- toc -->
 
 - [Next](#next)
-  - [Integrations on tsinfra's exports](#integrations-on-tsinfras-exports)
   - [More integrations](#more-integrations)
 - [Planned](#planned)
   - [Running hosts in parallel](#running-hosts-in-parallel)
@@ -39,18 +38,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 ## Next
 
 In the order they'll be built.
-
-### Integrations on tsinfra's exports
-
-tsinfra's own integrations are built only on what `index.ts` exports, the same surface a script's own integration gets, so nothing they do needs more than a script has. Inside tsinfra they import those names from `#index.ts`, not from the module that declares them, because that import is the boundary. Importing `"tsinfra"` by its own name would resolve through `package.json`'s `exports` to `dist/`, so type checks and tests would need a build first.
-
-Piece 9, `refactor(integrations): import only from tsinfra's exports`:
-
-- The four imports from `core/` in the integrations' code take `#index.ts` instead: `Host` and `Platform` in `integrations/utils.ts`, and `Host` and `StepNeeds` in `macos/file-handlers/index.ts`. `index.ts` already exports all three.
-- A `no-restricted-imports` override in `oxlint.config.ts`, for `src/integrations/**` outside `__tests__/`, refuses every `#` import but `#index.ts` and `#integrations/...`. Packages stay allowed. Tests stay exempt, because a test may import any module, like `createSessionWithFacts` from core's test helpers and `getOwnValue` from `#utils.ts`.
-- AGENTS.md's bullet on integrations says they import from `#index.ts`, and why, in place of importing each name from the module that declares it. It also says that something an integration needs that `index.ts` doesn't export becomes public API first, as its own decision.
-- `integrations.md`'s How integrations work says tsinfra's own integrations use only what `tsinfra` exports, so a script's own integration can do anything they do.
-- This section leaves the roadmap. The TOC is regenerated.
 
 ### More integrations
 

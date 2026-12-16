@@ -1,5 +1,4 @@
-import type { Host } from "#core/session.ts"
-import type { StepNeeds } from "#core/session/handlers/shared/options/step.ts"
+import type { Host, StepNeeds } from "#index.ts"
 import { isDynamicType, toCheckRecord, toExtensionApps } from "#integrations/macos/file-handlers/extensions.ts"
 import { infoPlistLookupSchema, lookUpInfoPlistKey } from "#integrations/macos/file-handlers/info-plist.ts"
 import {

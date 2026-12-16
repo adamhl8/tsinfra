@@ -13,6 +13,27 @@ const config = oxlintConfig({
       files: ["src/__tests__/fixtures/tsinfra.d.ts"],
       rules: { "import/unambiguous": "off" },
     },
+    {
+      // Hold tsinfra's own integrations to what a script's own integration can import.
+      // List both `#*` and `#*/**`, because `#*` matches only a path with no folder, like `#utils.ts`.
+      files: ["src/integrations/**"],
+      excludeFiles: ["src/integrations/**/__tests__/**"],
+      rules: {
+        // Allow only the entry point, so an integration still can't import another integration's `index.ts`.
+        "package-boundaries/no-index-imports": ["error", { allow: ["index.ts"] }],
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                group: ["#*", "#*/**", "!#index.ts", "!#integrations/**"],
+                message: "An integration imports only from #index.ts, the way a script's own integration does.",
+              },
+            ],
+          },
+        ],
+      },
+    },
   ],
 })
 
