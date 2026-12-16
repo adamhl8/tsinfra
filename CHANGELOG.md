@@ -1,3 +1,59 @@
+## [0.19.0](https://github.com/adamhl8/tsinfra/compare/v0.18.0..v0.19.0) - 2026-12-16
+
+### 🚀 Features
+
+- _(integrations)_ move fileHandlers onto manual steps ([3983148](https://github.com/adamhl8/tsinfra/commit/3983148831fdf686fa24762976918eb0e2ee4d70) by @adamhl8)
+
+- _(run)_ prompt a person after a change ([147c87f](https://github.com/adamhl8/tsinfra/commit/147c87fd811dc5a78563e9bdb4d43a889cdba672) by @adamhl8)
+
+- add manual step ([ed401e2](https://github.com/adamhl8/tsinfra/commit/ed401e2268166bdf6f5cbe4ffdb1910e4ca0f02d) by @adamhl8)
+
+- move run's command to its options ([6793e11](https://github.com/adamhl8/tsinfra/commit/6793e11608513ff4f8c98d9190108da41b0c3f28) by @adamhl8)
+
+- _(ensure)_ wait for a fix to take effect ([68ac0e6](https://github.com/adamhl8/tsinfra/commit/68ac0e69de510dc8ea5a271dea88c34b0eb84fb3) by @adamhl8)
+
+### ✨ Improvements
+
+- reject a wait that would never end ([87dab9f](https://github.com/adamhl8/tsinfra/commit/87dab9f217c9278a016475d1d559c10a122e5b12) by @adamhl8)
+
+### 🐛 Bug Fixes
+
+- _(report)_ stop assuming a failed step had a fix ([82d9535](https://github.com/adamhl8/tsinfra/commit/82d95357fb86b733a6dd5f3674804588b83df77e) by @adamhl8)
+
+- time a step's verify phase consistently ([f3b205c](https://github.com/adamhl8/tsinfra/commit/f3b205c3f20bb58e942ac77183d7ded6663ed3a9) by @adamhl8)
+
+- _(report)_ show a failed step's prompt as prompted ([1c3ffd1](https://github.com/adamhl8/tsinfra/commit/1c3ffd10f8c29830a08e8e0d10bee77d9f3ceb4b) by @adamhl8)
+
+- fail a step that doesn't verify with verification failed ([f254203](https://github.com/adamhl8/tsinfra/commit/f254203ff9075339cc0883efe3d2eca686ea4954) by @adamhl8)
+
+### 🚜 Refactor
+
+- _(integrations)_ import only from tsinfra's exports ([fd267f3](https://github.com/adamhl8/tsinfra/commit/fd267f3edaafddb9f8444b75704f2b19630eb741) by @adamhl8)
+
+- split handlers' options and parts into their folders ([add9761](https://github.com/adamhl8/tsinfra/commit/add976144ad9015e5ebe99400caf7e4710a1882e) by @adamhl8)
+
+- _(preview)_ keep each pass's facts in one table ([e48499b](https://github.com/adamhl8/tsinfra/commit/e48499b2c19ec097159d2923fef9687a274a45f7) by @adamhl8)
+
+- share ensure's options and verify ([0d7c112](https://github.com/adamhl8/tsinfra/commit/0d7c112bd55bb7e63a742bd572f446bd05b75b12) by @adamhl8)
+
+- move ensure's check into shared code ([a34ca28](https://github.com/adamhl8/tsinfra/commit/a34ca283fe413632ce93c39f025aa1db21ec18fe) by @adamhl8)
+
+- name each context for its scope ([fa16879](https://github.com/adamhl8/tsinfra/commit/fa168796a90e9503574b7ef2badcc67f80b320a8) by @adamhl8)
+
+- shape a step's record by its kind ([cba8cda](https://github.com/adamhl8/tsinfra/commit/cba8cda203b38665a20569b61c02d372fc2338fa) by @adamhl8)
+
+- record every warning, and show each distinct one once in the report ([bcfa8ca](https://github.com/adamhl8/tsinfra/commit/bcfa8ca24654061c3fa0865eecfcdfcf616d4d18) by @adamhl8)
+
+### ⚙️ Miscellaneous Tasks
+
+- cleanup ([ccae7ce](https://github.com/adamhl8/tsinfra/commit/ccae7ce78f585bd3c368aa2f0865f2dd4c1ea72f) by @adamhl8)
+
+- upgrade to arktype 3 ([f0e647c](https://github.com/adamhl8/tsinfra/commit/f0e647cff6c2ff14414f8c443304be3689033c05) by @adamhl8)
+
+### 📚 Documentation
+
+- clean up comments ([7610350](https://github.com/adamhl8/tsinfra/commit/76103502b17d399c908d1a9d9551add979dc1dd4) by @adamhl8)
+
 ## [0.18.0](https://github.com/adamhl8/tsinfra/compare/v0.17.0..v0.18.0) - 2026-11-30
 
 ### 🚀 Features
