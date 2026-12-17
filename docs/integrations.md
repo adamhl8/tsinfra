@@ -13,6 +13,7 @@ import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
 - [Bun](#bun)
 - [macOS defaults](#macos-defaults)
   - [Hotkeys](#hotkeys)
+- [macOS Dock](#macos-dock)
 - [macOS file handlers](#macos-file-handlers)
   - [Extensions and types](#extensions-and-types)
   - [Choosing extensions from an app](#choosing-extensions-from-an-app)
@@ -126,6 +127,26 @@ await macosDefaults(h, {
 - **A `shortcut` reads the host's keyboard layout** to find its key, with an `h.read` that runs before the step, in `plan` too.
 - **Changed hotkeys apply right away,** because the step runs macOS's `activateSettings -u` after it writes them. Otherwise macOS would pick them up at the next login.
 - **A hotkey under `hotkeys` wins over the same one under `com.apple.symbolichotkeys`.** Set a hotkey there by its ID, in `AppleSymbolicHotKeys`, only when `hotkeys` can't name it.
+
+## macOS Dock
+
+`tsinfra/integrations/macos/dock` sets the apps in the Dock on a Mac, in order. It checks that the host is a Mac, then runs one [`ensure`](./steps.md#ensure) step, named `Dock apps`.
+
+```ts
+import { dockApps } from "tsinfra/integrations/macos/dock"
+
+await dockApps(h, ["/Applications/Safari.app", "/System/Applications/Mail.app", "~/Applications/Tool.app"], {
+  needs: [brew],
+})
+```
+
+- **Give the path to each app,** in the order the Dock should show them. A path can start with `~/`.
+- **The Dock's app section becomes exactly the list,** so an app the script doesn't list is removed, and so is a spacer. Folders and stacks, on the Dock's other side, stay as they are. Whether the Dock shows recent apps is the `show-recents` key, which [`macosDefaults`](#macos-defaults) sets.
+- **Pass the step that installs the apps as `needs`.** On a fresh Mac the plan then waits for it (see [Waiting on earlier steps](./needs.md)). Without `needs`, the plan fails on an app that isn't installed yet.
+- **The plan compares paths,** not the names the Dock shows, so an app whose name differs from its file name still matches.
+- **The plan fails** when a path doesn't end in `.app`, an app is listed twice, or an app isn't installed.
+- **It writes the Dock's preferences, then restarts the Dock,** because macOS has no API for the Dock. It asks the Dock to quit, the way an app quits, and runs `killall Dock` when it refuses. launchd starts it again, and the step waits until the new Dock has loaded the list, up to 10 seconds, before it verifies.
+- **A Dock that was already restarting can keep its old list.** When a script restarts the Dock right before this step, like a `run` with `killall Dock`, the Dock can save the list it was loading over the new one. The step then fails with "verification failed", and the next apply sets the list.
 
 ## macOS file handlers
 

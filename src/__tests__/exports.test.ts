@@ -15,6 +15,7 @@ const PATH_EXPORTS: Record<string, string[]> = {
   "./integrations/brew": ["brewPackages"],
   "./integrations/bun": ["bunGlobals"],
   "./integrations/macos/defaults": ["data", "macosDefaults"],
+  "./integrations/macos/dock": ["dockApps"],
   "./integrations/macos/file-handlers": ["fileHandlers", "readInfoPlist", "readKnownExtensions"],
   "./integrations/macos/power": ["powerSettings"],
 }

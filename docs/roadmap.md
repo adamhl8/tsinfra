@@ -43,12 +43,10 @@ In the order they'll be built.
 
 Each ships as its own export path, one at a time, in this order (see [Integrations](./integrations.md)):
 
-1. **`node`,** for the Node versions `fnm` installs. Each spec, like `latest` or `22`, gets the newest stable release it matches, and it removes the versions no spec matches, like [`bun`](./integrations.md#bun).
-2. **`macos/dock`,** for the apps in the Dock.
-3. **`macos/wallpaper`,** for the desktop picture.
-4. **`git`,** for a repo's git config.
-5. **`hostname`,** for the host's name.
-6. **`ssh`,** for SSH keypairs in `~/.ssh`, with the private key's mode and the trailing newline OpenSSH needs. The script passes each key's contents, so they can come from any secret store. The export path leaves room for `authorized_keys`, `known_hosts`, and `sshd_config` later.
+1. **`macos/wallpaper`,** for the desktop picture.
+2. **`git`,** for a repo's git config.
+3. **`hostname`,** for the host's name.
+4. **`ssh`,** for SSH keypairs in `~/.ssh`, with the private key's mode and the trailing newline OpenSSH needs. The script passes each key's contents, so they can come from any secret store. The export path leaves room for `authorized_keys`, `known_hosts`, and `sshd_config` later.
 
 ## Planned
 
