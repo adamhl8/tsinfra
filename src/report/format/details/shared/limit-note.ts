@@ -20,8 +20,8 @@ type LineLimitNoteKind =
   | "manyLines"
   // A set `want`'s differing items.
   | "manyItems"
-  // A record `want`'s differing keys.
-  | "manyKeys"
+  // A record `want`'s differing values, at every depth.
+  | "manyValues"
   // The items a check found against an empty list or set `want`.
   | "manyFoundItems"
   // The keys a check found against an empty record `want`.
@@ -60,7 +60,7 @@ const LINE_LIMIT_NOTE_WORDS: Record<LineLimitNoteKind, LineLimitNoteWords> = {
   longDiff: { toWords: (count) => `long diff (${count} lines)`, shown: "it" },
   manyLines: { toWords: (count) => `${count} lines differ`, shown: "them" },
   manyItems: { toWords: (count) => `${count} items differ`, shown: "them" },
-  manyKeys: { toWords: (count) => countOf(count, "key differs", "keys differ"), shown: "them" },
+  manyValues: { toWords: (count) => countOf(count, "value differs", "values differ"), shown: "them" },
   manyFoundItems: { toWords: (count) => countOf(count, "item found", "items found"), shown: "them" },
   manyFoundKeys: { toWords: (count) => countOf(count, "key found", "keys found"), shown: "them" },
 }

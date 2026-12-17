@@ -200,7 +200,7 @@ The output is a report, not a log. tsinfra renders it from each host's [record](
   - **A nested set** shows `missing:` and `extra:` rows, like a set `want`'s.
   - **A side without the key** counts as an empty one of the other side's kind, so a list only one side has shows as all `+` or all `-` lines, and a set as one `missing:` or `extra:` row.
   - **Two kinds of value at one key,** like a list and a set, or a string and a record, show on one row, each side as one line of JSON. So does an empty record, list, or set against a side without the key, because it has nothing to show under a heading.
-  - **More than 15 lines,** counting every heading, item, and row, show "N keys differ", counting the top-level keys, which suggests `--verbose`.
+  - **More than 15 lines,** counting every heading, item, and row, show "N values differ", counting each changed key, nested set item, and added or removed nested list item, at every depth, but not a heading, which suggests `--verbose`.
 
 There's no `--json` mode yet (see [Maybe later](./roadmap.md#maybe-later)).
 

@@ -1,3 +1,5 @@
+import { sumBy } from "remeda"
+
 import type {
   RecordComparisonValues,
   RecordPrimitive,
@@ -63,6 +65,15 @@ interface KeyDifference {
 }
 
 /**
+ * Rows of a record's difference, and how many values differ in them: a changed key, a nested set's item, or a nested
+ * list's added or removed item.
+ */
+interface CountedRows<Rows> {
+  rows: Rows
+  differingValueCount: number
+}
+
+/**
  * Returns the keys a level shows: the ones `differing` marks, `want`'s first, then the host's. A level `want` doesn't
  * have shows all of the host's keys, because `differing` marks only the key that holds it, and every key in it is
  * extra.
@@ -86,16 +97,28 @@ const toKeyDifference = (level: RecordLevel, key: string, depth: number): KeyDif
  * Formats a row per key the recorded difference holds at a level, from the host's value to the wanted one, with
  * `(none)` for a side without the key. A key that holds a record, a list, or a set on both sides, or on one side with
  * the other side absent, gets a heading with its rows or diff under it. Two kinds of value at one key, like a string
- * and a record, show on one row. `depth` is where an entry's path names this level's keys.
+ * and a record, show on one row. `depth` is where an entry's path names this level's keys. Counts each value that
+ * differs, but not a heading, because what differs is under it.
  */
-const formatRecordRows = (level: RecordLevel, depth: number, diffLimits: DiffLimits): AlignedRow[] =>
-  getShownKeys(level).map((key) => {
+const formatRecordRows = (level: RecordLevel, depth: number, diffLimits: DiffLimits): CountedRows<AlignedRow[]> => {
+  const keyRows = getShownKeys(level).map((key) => {
     const keyDifference = toKeyDifference(level, key, depth)
     // oxlint-disable-next-line no-use-before-define - a nested record's rows are a record's rows
-    const nestedRows = formatNestedRows(keyDifference, depth + 1, diffLimits)
-    if (nestedRows) return formatKeyHeadingRow(key, nestedRows)
-    return formatKeyRow(key, [changeElement(keyDifference.gotValue, keyDifference.wantValue)])
+    const nested = formatNestedRows(keyDifference, depth + 1, diffLimits)
+    if (nested) {
+      const headingRow = formatKeyHeadingRow(key, nested.rows)
+      return { row: headingRow, differingValueCount: nested.differingValueCount }
+    }
+
+    const change = changeElement(keyDifference.gotValue, keyDifference.wantValue)
+    const valueRow = formatKeyRow(key, [change])
+    return { row: valueRow, differingValueCount: 1 }
   })
+
+  const rows = keyRows.map(({ row }) => row)
+  const differingValueCount = sumBy(keyRows, (keyRow) => keyRow.differingValueCount)
+  return { rows, differingValueCount }
+}
 
 /**
  * Formats the rows nested under a key: a nested record's rows, a nested list's diff, or a nested set's `missing:` and
@@ -107,24 +130,24 @@ const formatNestedRows = (
   keyDifference: KeyDifference,
   depth: number,
   diffLimits: DiffLimits,
-): DetailRows | undefined => {
+): CountedRows<DetailRows> | undefined => {
   const { gotValue, wantValue, unmetValue, nestedExtra, differingMark } = keyDifference
 
   if (isRecordOrAbsent(gotValue) && isRecordOrAbsent(wantValue)) {
     const unmet = isRecordOrAbsent(unmetValue) ? unmetValue : undefined
     // Pass `true` down as no marks, because it marks the key itself, like an empty wanted record.
     const differing = differingMark === true ? undefined : differingMark
-    const recordRows = formatRecordRows(
+    const { rows, differingValueCount } = formatRecordRows(
       { got: gotValue, want: wantValue, unmet, nestedExtra, differing },
       depth,
       diffLimits,
     )
-    return recordRows.length > 0 ? { kind: "aligned", rows: recordRows } : undefined
+    return rows.length > 0 ? { rows: { kind: "aligned", rows }, differingValueCount } : undefined
   }
 
   if (isListOrAbsent(gotValue) && isListOrAbsent(wantValue)) {
-    const diffLines = formatNestedListDiff(gotValue ?? [], wantValue ?? [], diffLimits)
-    return diffLines.length > 0 ? { kind: "unaligned", rows: diffLines } : undefined
+    const { diffLines, differingValueCount } = formatNestedListDiff(gotValue ?? [], wantValue ?? [], diffLimits)
+    return diffLines.length > 0 ? { rows: { kind: "unaligned", rows: diffLines }, differingValueCount } : undefined
   }
 
   if (isSetOrAbsent(gotValue) && isSetOrAbsent(wantValue)) {
@@ -135,7 +158,8 @@ const formatNestedRows = (
     )
     const extra = wantValue === undefined ? [...(gotValue ?? [])] : (itemsEntry?.value ?? [])
     const setRows = formatSetRows(missing, extra)
-    return setRows.length > 0 ? { kind: "aligned", rows: setRows } : undefined
+    const differingValueCount = missing.length + extra.length
+    return setRows.length > 0 ? { rows: { kind: "aligned", rows: setRows }, differingValueCount } : undefined
   }
 
   return undefined
@@ -145,13 +169,13 @@ const formatNestedRows = (
  * Formats a record's rows, one per key that differs, from the host's value to the wanted one, with `(none)` for a side
  * without the key, and the keys of a nested record, the diff of a nested list, and the items of a nested set under a
  * heading. Shows the keys in `want`'s order, then the extra ones in the check's order. More lines than `diffLimits`
- * allows become a note that counts the top-level keys.
+ * allows become a note that counts the values that differ, at every depth.
  */
 export const formatRecordValues = (values: RecordComparisonValues, diffLimits: DiffLimits): DetailRows => {
-  const rows = formatRecordRows(values, 0, diffLimits)
+  const { rows, differingValueCount } = formatRecordRows(values, 0, diffLimits)
 
   if (isPastLineLimit(countRowLines(rows), diffLimits))
-    return { kind: "unaligned", rows: [formatLimitNote({ kind: "manyKeys", count: rows.length })] }
+    return { kind: "unaligned", rows: [formatLimitNote({ kind: "manyValues", count: differingValueCount })] }
 
   return { kind: "aligned", rows }
 }

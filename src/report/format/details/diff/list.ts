@@ -47,25 +47,24 @@ const toListDiffHunks = (diffItems: ListDiffItem[]): ListDiffItem[][] => {
 }
 
 /**
- * Returns an item diff's hunks from `got` to `want`, each item after its `-`, `+`, or space, or nothing when it took
- * longer than `diffLimits` allows. Matches items with `isDeepEqual`, so a nested record or list matches by value.
+ * Returns an item diff's items from `got` to `want`, or nothing when it took longer than `diffLimits` allows. Matches
+ * items with `isDeepEqual`, so a nested record or list matches by value.
  */
-const formatListDiffHunks = (
+const toListDiffItems = (
   got: readonly RecordValue[],
   want: readonly RecordValue[],
   diffLimits: DiffLimits,
-): string[][] | undefined => {
+): ListDiffItem[] | undefined => {
   const timeout = diffLimits.timeoutMs ?? FULL_DIFF_TIMEOUT_MS
   const changes = diffArrays([...got], [...want], { timeout, comparator: isDeepEqual })
   if (changes === undefined) return undefined
 
-  const diffItems = changes.flatMap((change) =>
-    change.value.map((item) => ({ item, itemChange: toListItemChange(change) })),
-  )
-  return toListDiffHunks(diffItems).map((hunk) =>
-    hunk.map(({ item, itemChange }) => listDiffItemElement(itemChange, item)),
-  )
+  return changes.flatMap((change) => change.value.map((item) => ({ item, itemChange: toListItemChange(change) })))
 }
+
+/** Returns an item diff's hunks, each item after its `-`, `+`, or space. */
+const formatListDiffHunks = (diffItems: ListDiffItem[]): string[][] =>
+  toListDiffHunks(diffItems).map((hunk) => hunk.map(({ item, itemChange }) => listDiffItemElement(itemChange, item)))
 
 /**
  * Returns an item diff from `got` to `want`, each item after its `-`, `+`, or space, with a dim rule between hunks and
@@ -73,24 +72,39 @@ const formatListDiffHunks = (
  * of `diffLimits` becomes a note that names the flag that shows it.
  */
 export const formatListDiff = (got: string[], want: string[], diffLimits: DiffLimits): string[] => {
-  const hunkLines = formatListDiffHunks(got, want, diffLimits)
+  const diffItems = toListDiffItems(got, want, diffLimits)
   const hasTimeLimit = diffLimits.timeoutMs !== undefined
-  if (hunkLines === undefined) return [formatLimitNote({ kind: "slowDiff", hasTimeLimit })]
+  if (diffItems === undefined) return [formatLimitNote({ kind: "slowDiff", hasTimeLimit })]
+  const hunkLines = formatListDiffHunks(diffItems)
   return formatFramedDiff(hunkLines, diffLimits)
+}
+
+/** A nested list's diff lines, and how many of its items differ. */
+interface NestedListDiff {
+  diffLines: string[]
+  differingValueCount: number
 }
 
 /**
  * Returns a nested list's item diff from `got` to `want`, like `formatListDiff`'s but with no rule around it, because
  * its heading and indent already set it apart. An object or array item shows as one line. Leaves the line limit to the
- * record that holds the list, so only the time limit becomes a note here.
+ * record that holds the list, so only the time limit becomes a note here. That note counts as one differing value,
+ * because the list differs but its items weren't compared.
  */
 export const formatNestedListDiff = (
   got: readonly RecordValue[],
   want: readonly RecordValue[],
   diffLimits: DiffLimits,
-): string[] => {
-  const hunkLines = formatListDiffHunks(got, want, diffLimits)
+): NestedListDiff => {
+  const diffItems = toListDiffItems(got, want, diffLimits)
   const hasTimeLimit = diffLimits.timeoutMs !== undefined
-  if (hunkLines === undefined) return [formatLimitNote({ kind: "slowDiff", hasTimeLimit })]
-  return formatUnframedDiff(hunkLines)
+  if (diffItems === undefined) {
+    const slowDiffNote = formatLimitNote({ kind: "slowDiff", hasTimeLimit })
+    return { diffLines: [slowDiffNote], differingValueCount: 1 }
+  }
+
+  const hunkLines = formatListDiffHunks(diffItems)
+  const diffLines = formatUnframedDiff(hunkLines)
+  const differingValueCount = diffItems.filter(({ itemChange }) => itemChange !== "unchanged").length
+  return { diffLines, differingValueCount }
 }

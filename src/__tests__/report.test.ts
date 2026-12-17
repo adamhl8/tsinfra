@@ -934,7 +934,7 @@ describe("renderHostBlock for a step that would change a record", () => {
     const hostBlock = await formatBlock(sync, "plan")
     const verboseLines = (await formatVerboseBlock(sync))?.split("\n").slice(2)
 
-    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      17 keys differ, run with --verbose to see them"])
+    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      17 values differ, run with --verbose to see them"])
     expect([verboseLines?.length, verboseLines?.at(-1)]).toStrictEqual([17, "      other: 1 -> (none)"])
   })
 
@@ -1000,7 +1000,7 @@ describe("renderHostBlock for a step that would change a record", () => {
     expect(rows).toStrictEqual(["      '':         (none) -> a", "      ' padded ': (none) -> 1"])
   })
 
-  it("should count a nested record's lines toward the note, which counts the top-level keys", async () => {
+  it("should count a nested record's lines toward the limit, and each of its keys toward the note", async () => {
     const env = Object.fromEntries(Array.from({ length: 15 }, (_, index) => [`KEY${index}`, "new"]))
     const sync = async (h: Host) => {
       await h.ensure("Set the env", { want: { env }, check: () => castInvalid({ env: {} }), fix: "true" })
@@ -1009,12 +1009,20 @@ describe("renderHostBlock for a step that would change a record", () => {
     const hostBlock = await formatBlock(sync, "plan")
     const verboseLines = (await formatVerboseBlock(sync))?.split("\n").slice(2)
 
-    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      1 key differs, run with --verbose to see them"])
+    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      15 values differ, run with --verbose to see them"])
     expect([verboseLines?.length, verboseLines?.[0], verboseLines?.[1]]).toStrictEqual([
       16,
       "      env:",
       "        KEY0:  (none) -> new",
     ])
+  })
+
+  it("should count the keys of every nested record toward the note", async () => {
+    const brew = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`formula${index}`, "2.0"]))
+    const cask = Object.fromEntries(Array.from({ length: 5 }, (_, index) => [`cask${index}`, "2.0"]))
+    const rows = await formatRecordRows({ brew, cask }, { brew: {}, cask: {} })
+
+    expect(rows).toStrictEqual(["      14 values differ, run with --verbose to see them"])
   })
 })
 
@@ -1128,7 +1136,7 @@ describe("renderHostBlock for a step that would change a nested list or set", ()
     ])
   })
 
-  it("should count a nested list's lines toward the note, which counts the top-level keys", async () => {
+  it("should count a nested list's added and removed items toward the note", async () => {
     const ports = Array.from({ length: 15 }, (_, index) => `${8000 + index}:80`)
     const sync = async (h: Host) => {
       await h.ensure("Set the ports", { want: { ports }, check: () => castInvalid({ ports: [] }), fix: "true" })
@@ -1137,7 +1145,7 @@ describe("renderHostBlock for a step that would change a nested list or set", ()
     const hostBlock = await formatBlock(sync, "plan")
     const verboseLines = (await formatVerboseBlock(sync))?.split("\n").slice(2)
 
-    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      1 key differs, run with --verbose to see them"])
+    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      15 values differ, run with --verbose to see them"])
     expect([verboseLines?.length, verboseLines?.[0], verboseLines?.[1]]).toStrictEqual([
       16,
       "      ports:",
@@ -1145,7 +1153,7 @@ describe("renderHostBlock for a step that would change a nested list or set", ()
     ])
   })
 
-  it("should count a nested set's lines toward the note", async () => {
+  it("should count a nested set's items toward the note", async () => {
     const packages = new Set(Array.from({ length: 15 }, (_, index) => `pkg${index}`))
     const sync = async (h: Host) => {
       await h.ensure("Install packages", {
@@ -1157,7 +1165,7 @@ describe("renderHostBlock for a step that would change a nested list or set", ()
 
     const hostBlock = await formatBlock(sync, "plan")
 
-    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      1 key differs, run with --verbose to see them"])
+    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      15 values differ, run with --verbose to see them"])
   })
 })
 
