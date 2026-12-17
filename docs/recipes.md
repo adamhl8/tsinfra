@@ -18,6 +18,7 @@ Patterns that need no tsinfra feature, only the steps as they are.
 - [Waiting for a change to take effect](#waiting-for-a-change-to-take-effect)
 - [A config file an app owns](#a-config-file-an-app-owns)
 - [A repo's git config](#a-repos-git-config)
+- [SSH keys from a secret store](#ssh-keys-from-a-secret-store)
 - [A directory of files](#a-directory-of-files)
 - [A value from your own environment in a `sudo` command](#a-value-from-your-own-environment-in-a-sudo-command)
 - [A program that runs sudo itself](#a-program-that-runs-sudo-itself)
@@ -279,6 +280,24 @@ await h.ensure(`Git config in '${repo}'`, {
 ```
 
 `--local` reads only the repo's own file. Without it, `git config --get` merges in `~/.gitconfig` and the system file, so a key set there reads as set in the repo, and the fix never writes it. `git config --get` exits 1 for a key that isn't set, so the check leaves it out. The path, the key, and the value go in through `env`, because a value can hold `"` or `$`. Manage `~/.gitconfig` itself as a dotfile, with `h.file` or `h.link`.
+
+## SSH keys from a secret store
+
+Write a keypair into `~/.ssh` with the modes OpenSSH needs, from wherever your secrets live:
+
+```ts
+import { PRIVATE_DIRECTORY_MODE, PRIVATE_FILE_MODE, PUBLIC_FILE_MODE } from "tsinfra"
+
+// `readKeypair` is your own, reading from sops, 1Password, or any other store.
+const { privateKey, publicKey } = await readKeypair("alice-laptop")
+const withNewline = (key: string) => (key.endsWith("\n") ? key : `${key}\n`)
+
+await h.dir("~/.ssh", { mode: PRIVATE_DIRECTORY_MODE })
+await h.file("~/.ssh/id_ed25519", withNewline(privateKey), { secret: true, mode: PRIVATE_FILE_MODE })
+await h.file("~/.ssh/id_ed25519.pub", withNewline(publicKey), { mode: PUBLIC_FILE_MODE })
+```
+
+OpenSSH refuses a private key that others can read, with `Permissions 0644 for '...' are too open`, so the private key gets `600`. It also can't load one that lost its trailing newline, with `Load key "...": invalid format`, and a secret store often drops it, so `withNewline` adds it back. `secret: true` keeps the key out of the plan's diff and the record. `~/.ssh` gets `700`, the mode `ssh-keygen` creates it with.
 
 ## A directory of files
 

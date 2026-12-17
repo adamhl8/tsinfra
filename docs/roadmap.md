@@ -5,7 +5,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 <!-- toc -->
 
 - [Next](#next)
-  - [More integrations](#more-integrations)
 - [Planned](#planned)
   - [Running hosts in parallel](#running-hosts-in-parallel)
   - [Live progress](#live-progress)
@@ -37,13 +36,7 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 
 ## Next
 
-In the order they'll be built.
-
-### More integrations
-
-Each ships as its own export path, one at a time, in this order (see [Integrations](./integrations.md)):
-
-1. **`ssh`,** for SSH keypairs in `~/.ssh`, with the private key's mode and the trailing newline OpenSSH needs. The script passes each key's contents, so they can come from any secret store. The export path leaves room for `authorized_keys`, `known_hosts`, and `sshd_config` later.
+Nothing is queued. The next piece comes from [Planned](#planned).
 
 ## Planned
 
@@ -408,7 +401,7 @@ Like pyinfra's `files.download`, Ansible's `get_url`, and Chef's `remote_file`: 
 
 #### System settings
 
-One integration that takes an object of the settings to set, and sets only the keys given, like timezone, locale, `/etc/hosts` entries, sysctl, kernel modules, mounts, swap, cron, logrotate, and motd. Other tools have a step per setting (pyinfra's `server.hostname`, `server.sysctl`, and so on). The hostname and macOS power settings aren't part of it, because each ships as its own integration (see [More integrations](#more-integrations)).
+One integration that takes an object of the settings to set, and sets only the keys given, like timezone, locale, `/etc/hosts` entries, sysctl, kernel modules, mounts, swap, cron, logrotate, and motd. Other tools have a step per setting (pyinfra's `server.hostname`, `server.sysctl`, and so on). The hostname and macOS power settings aren't part of it, because each ships as its own integration (see [Hostname](./integrations.md#hostname) and [macOS power](./integrations.md#macos-power)).
 
 #### Docker images
 
