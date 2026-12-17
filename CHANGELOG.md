@@ -1,3 +1,9 @@
+## [0.20.1](https://github.com/adamhl8/tsinfra/compare/v0.20.0..v0.20.1) - 2026-12-17
+
+### 🐛 Bug Fixes
+
+- _(report)_ count every differing value in a record's limit note ([e2ca8a9](https://github.com/adamhl8/tsinfra/commit/e2ca8a92246df4de677724e4b06e38c729b55b2e) by @adamhl8)
+
 ## [0.20.0](https://github.com/adamhl8/tsinfra/compare/v0.19.0..v0.20.0) - 2026-12-17
 
 ### 🚀 Features
