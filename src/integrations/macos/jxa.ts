@@ -46,13 +46,13 @@ const OSASCRIPT = 'osascript -l JavaScript -e "$SCRIPT"'
 /**
  * Runs `fn` with `args` in `osascript` through `runCommand`, and returns its result as JSON. `fn` must be
  * self-contained, because only its own source reaches `osascript`. It takes `jxa` as `never` so a script can type the
- * bridge parts it uses, because `osascript` hands it the real `$` and `ObjC`.
+ * bridge parts it uses, because `osascript` hands it the real `$`, `ObjC`, and `Application`.
  */
 export const runJxa = async <A extends unknown[]>(
   runCommand: RunCommand,
   fn: (jxa: never, ...args: A) => unknown,
   ...args: A
 ): Promise<string> => {
-  const script = `JSON.stringify((${fn.toString()})({ $, ObjC }, ...${JSON.stringify(args)}))`
+  const script = `JSON.stringify((${fn.toString()})({ $, ObjC, Application }, ...${JSON.stringify(args)}))`
   return runCommand(OSASCRIPT, { env: { SCRIPT: script } })
 }

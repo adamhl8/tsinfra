@@ -18,6 +18,7 @@ import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
   - [Extensions and types](#extensions-and-types)
   - [Choosing extensions from an app](#choosing-extensions-from-an-app)
 - [macOS power](#macos-power)
+- [macOS wallpaper](#macos-wallpaper)
 
 <!-- tocstop -->
 
@@ -218,3 +219,20 @@ await powerSettings(h, {
 - **It reads `pmset -g custom` before the step,** with an `h.read` that runs in `plan` too, and skips any setting the Mac doesn't report. `pmset` exits 0 for a setting the Mac can't hold and saves nothing, so the step would show drift on every run.
 - **A skipped setting logs,** as info under a power source the Mac doesn't have, like `battery` on a Mac mini, and as a warning for a key `pmset` doesn't report, which is usually a typo. A typo doesn't throw, unlike other mistakes in what a script passes, because some keys exist only on some Macs, like `powermode`, so one script can serve several Macs.
 - **The fix runs `sudo pmset`,** once for each power source with a change, so the host needs sudo (see [Transport](./transport.md#sudo)).
+
+## macOS wallpaper
+
+`tsinfra/integrations/macos/wallpaper` sets the desktop picture on a Mac. It checks that the host is a Mac, then runs one [`ensure`](./steps.md#ensure) step, named `Wallpaper`.
+
+```ts
+import { wallpaper } from "tsinfra/integrations/macos/wallpaper"
+
+const image = await h.file("~/Pictures/wallpaper.jpg", Bun.file("files/wallpaper.jpg"))
+await wallpaper(h, "~/Pictures/wallpaper.jpg", { needs: [image] })
+```
+
+- **Give the path to an image on the host.** A path can start with `~/`, and it can be a symlink. To use an image from your repo, write it to the host with [`h.file`](./steps.md#file) first, and pass that step as `needs`, so the plan waits for it.
+- **Every display gets the picture.** The plan shows a display with another picture as extra. Whether each Space gets it too, or only the one showing on each display, is up to macOS.
+- **The plan fails** when the image isn't there.
+- **It sets the picture through System Events.** Tools that write the wallpaper store directly get reverted by macOS, and the old picture comes back. The first apply asks you to allow the terminal running tsinfra to control System Events, and the step fails if you refuse. The plan reads the picture without that permission.
+- **It checks again for up to 10 seconds after the change,** because a new picture can take a moment to show, like the first time an Aerial is set.

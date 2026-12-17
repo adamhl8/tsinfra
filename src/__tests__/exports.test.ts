@@ -18,6 +18,7 @@ const PATH_EXPORTS: Record<string, string[]> = {
   "./integrations/macos/dock": ["dockApps"],
   "./integrations/macos/file-handlers": ["fileHandlers", "readInfoPlist", "readKnownExtensions"],
   "./integrations/macos/power": ["powerSettings"],
+  "./integrations/macos/wallpaper": ["wallpaper"],
 }
 
 const PRINT_EXPORTS = "console.log(Object.keys(await import(process.argv[1])).sort().join(','))"
