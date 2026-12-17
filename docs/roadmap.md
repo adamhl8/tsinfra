@@ -43,9 +43,7 @@ In the order they'll be built.
 
 Each ships as its own export path, one at a time, in this order (see [Integrations](./integrations.md)):
 
-1. **`git`,** for a repo's git config.
-2. **`hostname`,** for the host's name.
-3. **`ssh`,** for SSH keypairs in `~/.ssh`, with the private key's mode and the trailing newline OpenSSH needs. The script passes each key's contents, so they can come from any secret store. The export path leaves room for `authorized_keys`, `known_hosts`, and `sshd_config` later.
+1. **`ssh`,** for SSH keypairs in `~/.ssh`, with the private key's mode and the trailing newline OpenSSH needs. The script passes each key's contents, so they can come from any secret store. The export path leaves room for `authorized_keys`, `known_hosts`, and `sshd_config` later.
 
 ## Planned
 

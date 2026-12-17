@@ -75,10 +75,10 @@ type ReadTools = { read: Exec; inspect: Inspect }
 type ChangeTools = { exec: Exec; inspect: Inspect }
 
 // Runs one command and returns its stdout. A check gets it as `read`, and a fix or run function as `exec`.
-type Exec = (cmd: string, options?: MaskOptions) => Promise<string>
+type Exec = (cmd: string, options?: ToolOptions) => Promise<string>
 
 // Runs one command and returns its output and exit code, without failing on a non-zero exit.
-type Inspect = (cmd: string, options?: MaskOptions) => Promise<InspectResult>
+type Inspect = (cmd: string, options?: ToolOptions) => Promise<InspectResult>
 
 type MaskOptions = {
   maskOutput?: boolean // mask the output like a secret, here and in every later command on the host
@@ -90,8 +90,13 @@ type EnvOptions = {
   secretEnv?: Record<string, string> // shown as [MASKED] wherever they'd show, from then on
 }
 
-type ReadOptions = EnvOptions & MaskOptions
-type InspectOptions = EnvOptions & MaskOptions
+type InputOptions = {
+  input?: string | Uint8Array | Blob // sent to the command's stdin, up to 10 MB
+}
+
+type ToolOptions = EnvOptions & InputOptions & MaskOptions
+type ReadOptions = EnvOptions & InputOptions & MaskOptions
+type InspectOptions = EnvOptions & InputOptions & MaskOptions
 
 type InspectResult = {
   stdout: string // trimmed
@@ -182,7 +187,7 @@ Two shapes follow from that:
 
 **Let commands print.** Don't add `-q`, `--quiet`, or `>/dev/null` just because nothing reads a command's output. tsinfra records every command's output under its step, and the report shows none of it by default, so quieting a command only hides it from `-vvv` and from a failure's error, which is when you'd want it. Keep a quiet flag only where it changes the output a script uses, like `docker compose ps -q` printing only container IDs.
 
-`read`, `inspect`, and `exec` are the tools. Each runs one command and takes `ToolOptions`: `input` and `maskOutput`. `read` and `exec` return stdout and fail on a non-zero exit. `inspect` never fails on a non-zero exit, for a command whose exit code or stderr is the answer.
+`read`, `inspect`, and `exec` are the tools. Each runs one command and takes `ToolOptions`: `env`, `secretEnv`, `input`, and `maskOutput`. `read` and `exec` return stdout and fail on a non-zero exit. `inspect` never fails on a non-zero exit, for a command whose exit code or stderr is the answer.
 
 **Values go into a command as environment variables,** not into its text. A step takes `env` and `secretEnv`, and its commands reference them the way shell scripts do, as `"$NAME"`:
 

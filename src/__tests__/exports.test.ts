@@ -14,6 +14,7 @@ const SRC = path.resolve(import.meta.dir, "..")
 const PATH_EXPORTS: Record<string, string[]> = {
   "./integrations/brew": ["brewPackages"],
   "./integrations/bun": ["bunGlobals"],
+  "./integrations/hostname": ["hostname"],
   "./integrations/macos/defaults": ["data", "macosDefaults"],
   "./integrations/macos/dock": ["dockApps"],
   "./integrations/macos/file-handlers": ["fileHandlers", "readInfoPlist", "readKnownExtensions"],

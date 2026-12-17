@@ -11,6 +11,7 @@ import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
 - [How integrations work](#how-integrations-work)
 - [Homebrew](#homebrew)
 - [Bun](#bun)
+- [Hostname](#hostname)
 - [macOS defaults](#macos-defaults)
   - [Hotkeys](#hotkeys)
 - [macOS Dock](#macos-dock)
@@ -81,6 +82,24 @@ await bunGlobals(h, ["typescript", "pnpm@11", "@scope/tool@^2"])
 - **It installs and upgrades with `bun add -g`, then `bun update -g`.** `bun add` leaves a package alone when its installed version already matches the spec's range, so `bun update -g` moves it to the newest. A bare name moves past the range `bun add` saved before, like from `0.18.0` to `0.19.0`, because `bun add` saves a new one.
 - **Every apply runs `bun update -g`,** so the packages' dependencies move to the newest versions their ranges allow, even when every listed package is current. `plan` shows it only from `-v`, like any run with `after: "always"` (see [Steps](./steps.md#run)). It can raise a caret range in the global `package.json`, like `^2.11.13` to `^2.11.17`.
 - **Each package is listed once.** Two specs for the same package, like `pnpm` and `pnpm@11`, throw before any step.
+
+## Hostname
+
+`tsinfra/integrations/hostname` sets a host's name, on macOS or Linux. It runs one [`ensure`](./steps.md#ensure) step, named `Hostname`, and on Linux a second one, named `Hostname resolves`. It returns the `Hostname` result.
+
+```ts
+import { hostname } from "tsinfra/integrations/hostname"
+
+await hostname(h, "sonarr")
+await hostname(h, "alice-laptop", { displayName: "Alice's Laptop" })
+```
+
+- **`name` is the network name,** the one `hostname` prints and a shell prompt shows. It must be letters, digits, and hyphens, up to 63 characters, not starting or ending with a hyphen, so a name with a dot, like `sonarr.lan`, throws before any step. macOS's Bonjour name takes nothing else.
+- **`displayName` is the name people see,** and it can hold any text. Without it, that name is left alone.
+- **On macOS,** `name` sets `HostName` and `LocalHostName`, the Bonjour name in `alice-laptop.local`, and `displayName` sets `ComputerName`, which AirDrop, the Sharing settings, and Finder show. It uses `sudo scutil --set`.
+- **On Linux,** `name` sets the static hostname, which also sets the running one, and `displayName` sets the pretty hostname, which GNOME shows as the device name and Bluetooth uses. It uses `sudo hostnamectl`, so it needs systemd 249 or later, and fails on a host without it, like Alpine. On a cloud image, cloud-init can set the name again at boot, unless its config has `preserve_hostname: true`.
+- **On Linux, it makes sure the host resolves its own name,** because otherwise every `sudo` prints `unable to resolve host <name>`. The `Hostname resolves` step checks with `getent hosts`, and when the name doesn't resolve, maps it to `127.0.1.1` in `/etc/hosts`, the way Debian and Ubuntu do, on the line that's already there for it or a new one. A host that resolves its own name already, like Fedora through systemd's `myhostname`, keeps its file as it is. The step waits for the rename, so `plan` shows it as waiting while the name would change. macOS resolves its own names through Bonjour, so it has no such step.
+- **A name that isn't set shows as missing** in the plan, like `HostName` on a Mac that never set it.
 
 ## macOS defaults
 

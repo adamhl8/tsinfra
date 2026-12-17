@@ -739,6 +739,7 @@ await fileHandlers(h, { "/System/Applications/Preview.app": ["pdf"] })
 | ------------------------------------------ | -------------------------------------------- |
 | `tsinfra/integrations/brew`                | Homebrew packages, removing any not listed   |
 | `tsinfra/integrations/bun`                 | Global Bun packages, removing any not listed |
+| `tsinfra/integrations/hostname`            | The host's name, on macOS or Linux           |
 | `tsinfra/integrations/macos/defaults`      | `defaults` keys on a Mac                     |
 | `tsinfra/integrations/macos/dock`          | The apps in the Dock on a Mac, in order      |
 | `tsinfra/integrations/macos/file-handlers` | Which app opens each file extension on a Mac |

@@ -17,6 +17,7 @@ Patterns that need no tsinfra feature, only the steps as they are.
 - [A login only a person can do](#a-login-only-a-person-can-do)
 - [Waiting for a change to take effect](#waiting-for-a-change-to-take-effect)
 - [A config file an app owns](#a-config-file-an-app-owns)
+- [A repo's git config](#a-repos-git-config)
 - [A directory of files](#a-directory-of-files)
 - [A value from your own environment in a `sudo` command](#a-value-from-your-own-environment-in-a-sudo-command)
 - [A program that runs sudo itself](#a-program-that-runs-sudo-itself)
@@ -249,6 +250,35 @@ await h.ensure("Set Sonarr's port", {
 ```
 
 The seed avoids waiting for the app to create the file, and puts an API key from sops in place before anything reads it. An app that writes its whole config when it stops, like qBittorrent, needs the fix to stop it, edit, then start it, or the app's copy overwrites the edit.
+
+## A repo's git config
+
+Set a key in one repo's own config with an `ensure`, like the remote of a repo cloned over HTTPS before an SSH key was in place:
+
+```ts
+const repo = "/home/alice/dotfiles"
+const settings = { "remote.origin.url": "git@github.com:alice/dotfiles.git" }
+
+await h.ensure(`Git config in '${repo}'`, {
+  want: settings,
+  check: async ({ inspect }) => {
+    const currentSettings: Record<string, string> = {}
+    for (const key of Object.keys(settings)) {
+      const env = { REPO: repo, KEY: key }
+      const { exitCode, stdout } = await inspect('git -C "$REPO" config --local --get "$KEY"', { env })
+      if (exitCode === 0) currentSettings[key] = stdout
+    }
+    return currentSettings
+  },
+  fix: async ({ exec }, { unmet }) => {
+    for (const [key, value] of Object.entries(unmet)) {
+      await exec('git -C "$REPO" config --local "$KEY" "$VALUE"', { env: { REPO: repo, KEY: key, VALUE: value } })
+    }
+  },
+})
+```
+
+`--local` reads only the repo's own file. Without it, `git config --get` merges in `~/.gitconfig` and the system file, so a key set there reads as set in the repo, and the fix never writes it. `git config --get` exits 1 for a key that isn't set, so the check leaves it out. The path, the key, and the value go in through `env`, because a value can hold `"` or `$`. Manage `~/.gitconfig` itself as a dotfile, with `h.file` or `h.link`.
 
 ## A directory of files
 
