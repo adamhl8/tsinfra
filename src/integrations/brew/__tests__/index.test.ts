@@ -214,14 +214,25 @@ describe("brewPackages", () => {
   )
 
   it(
-    "should update brew in plan, before reading what's installed, and change nothing",
+    "should update brew by default in plan, before reading what's installed, and change nothing",
     async () => {
       const stateDir = await createFakeBrewState({ installed: [] })
-      await runWithFakeBrew("plan", stateDir, { brews: ["git"] }, { updateBrew: true })
+      await runWithFakeBrew("plan", stateDir, { brews: ["git"] })
       const calls = await readLines(stateDir, "calls.log")
 
       expect(calls.slice(0, 2)).toStrictEqual(["update --force", "bundle dump --file=-"])
       expect(await readChangeCalls(stateDir)).toStrictEqual([])
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    "should not update brew with updateBrew off",
+    async () => {
+      const stateDir = await createFakeBrewState({ installed: [] })
+      await runWithFakeBrew("plan", stateDir, { brews: ["git"] }, { updateBrew: false })
+
+      expect(await readLines(stateDir, "calls.log")).not.toContain("update --force")
     },
     TIMEOUT_MS,
   )
@@ -246,7 +257,8 @@ describe.skipIf(bun.which("brew") === null)("brewPackages with the real brew", (
       const { host: h, hostRecord } = await createSession("plan")
       const dump = await h.read("brew bundle dump --file=-")
       const formula = FORMULA_LINE.exec(dump)?.groups?.["name"] ?? ""
-      await brewPackages(h, { brews: [formula] })
+      // Turn off `updateBrew` because `brew update` reaches Homebrew's servers.
+      await brewPackages(h, { brews: [formula] }, { updateBrew: false })
       const values = getConvergeStepRecords(hostRecord)[0]?.check?.comparison?.values
       const unmet = values?.kind === "record" ? values.unmet : undefined
 

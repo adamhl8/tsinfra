@@ -46,7 +46,7 @@ const brew = await brewPackages(
     mas: { Xcode: "497799835" },
     uv: ["ruff"],
   },
-  { updateBrew: true, upgrade: true },
+  { upgrade: true },
 )
 ```
 
@@ -55,7 +55,7 @@ const brew = await brewPackages(
 - **It marks each extra formula as a dependency before cleanup,** with `brew tab --no-installed-on-request`, so cleanup keeps one that a listed package still needs.
 - **An App Store app is matched by its ID,** so its name in the script can differ from the App Store's. The report shows it with both, like `Xcode (497799835)`.
 - **A package brew bundle skips counts as installed,** the way `brew bundle check` counts it. The skip lists are the `HOMEBREW_BUNDLE_*_SKIP` variables, from the environment or a `brew.env` file.
-- **Brew updates only with `updateBrew: true`.** Every brew command gets `HOMEBREW_NO_AUTO_UPDATE`, so without it, installs and upgrades use the package lists already on the host, and a formula a tap added since the last `brew update` isn't found yet. `updateBrew` runs `brew update --force` first, as a read, so it runs in `plan` too and the plan sees the newest versions.
+- **It updates brew first, with `updateBrew`, which is on by default.** It runs `brew update --force` as a read, so it runs in `plan` too and the plan sees the newest versions. Every brew command gets `HOMEBREW_NO_AUTO_UPDATE`, so brew never updates itself in the middle of a run. With `updateBrew: false`, nothing refreshes the package lists, so installs and upgrades use the lists already on the host until something runs `brew update`, and a formula added since then isn't found.
 - **`upgrade: true` upgrades every outdated formula and cask,** with `brew upgrade`, dependencies included, but not App Store apps or uv tools. It leaves out pinned formulae, which `brew upgrade` skips, and casks whose version is `latest`. The plan shows each upgrade as the installed version and the new one, like `2.51.0 -> 2.52.0`. The upgrade step needs `Brew packages`, so a `plan` that installs or removes anything shows it as waiting, and lists the upgrades once the packages are in place (see [Needs](./needs.md)).
 - **`greedy: true`,** with `upgrade`, also upgrades casks that update themselves, with `--greedy`. It does nothing without `upgrade`.
 - **`force: true`** installs over apps and files brew didn't put there, instead of failing.

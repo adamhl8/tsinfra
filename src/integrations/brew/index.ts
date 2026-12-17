@@ -8,7 +8,7 @@ export type { BrewPackages } from "#integrations/brew/entries.ts"
 
 /** How `brewPackages` updates brew, installs, and upgrades. */
 export interface BrewOptions {
-  /** Runs `brew update --force` first, in `plan` too, so the steps after it see the newest versions. */
+  /** Runs `brew update --force` first, in `plan` too, so the steps after it see the newest versions. Defaults to `true`. */
   updateBrew?: boolean
   /** Upgrades every outdated formula and cask, dependencies included. It doesn't upgrade App Store apps or uv tools. */
   upgrade?: boolean
@@ -36,7 +36,7 @@ const assertMacPackages = (h: Host, packages: BrewPackages) => {
  * usually pending.
  */
 export const brewPackages = async (h: Host, packages: BrewPackages, options: BrewOptions = {}) => {
-  const { updateBrew = false, upgrade = false, greedy = false, force = false } = options
+  const { updateBrew = true, upgrade = false, greedy = false, force = false } = options
   assertMacPackages(h, packages)
   const brewEnv = await setUpBrewEnv(h)
   const { env } = brewEnv
