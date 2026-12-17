@@ -1,3 +1,37 @@
+## [0.20.0](https://github.com/adamhl8/tsinfra/compare/v0.19.0..v0.20.0) - 2026-12-17
+
+### 🚀 Features
+
+- _(integrations)_ add hostname ([7b7af82](https://github.com/adamhl8/tsinfra/commit/7b7af828550b9cbc32fc957f6f66c67ce1f55e5b) by @adamhl8)
+
+- _(integrations/macos)_ add wallpaper ([9dd5fcb](https://github.com/adamhl8/tsinfra/commit/9dd5fcb7b5c07a7640a306495cb17aba636240de) by @adamhl8)
+
+- _(integrations/macos)_ add dock ([d19222d](https://github.com/adamhl8/tsinfra/commit/d19222db525015ce4f5fec59fef93a2a66fcf4c6) by @adamhl8)
+
+- _(integrations)_ add bun ([6e55937](https://github.com/adamhl8/tsinfra/commit/6e55937922b22efd589152b5d310f2f1fb3d8fb2) by @adamhl8)
+
+- _(integrations/brew)_ update brew by default ([9dd89ed](https://github.com/adamhl8/tsinfra/commit/9dd89ed5d784ed52a84e35b52e671d36b62e20c0) by @adamhl8)
+
+- _(integrations)_ add update and upgrade options to brew ([eac8fe2](https://github.com/adamhl8/tsinfra/commit/eac8fe2465e76f31e8e73b8fbae5183d0962ff69) by @adamhl8)
+
+- _(integrations)_ add brew ([bca6b7a](https://github.com/adamhl8/tsinfra/commit/bca6b7a86f2ec46495ef4feb8b4d48c40bb4691c) by @adamhl8)
+
+- _(core)_ add h.meta.tsinfraDirectory ([ec15adf](https://github.com/adamhl8/tsinfra/commit/ec15adfcc82bfde613dc1bb80cc91a38d1382f03) by @adamhl8)
+
+- _(integrations)_ add macos/power ([4c45921](https://github.com/adamhl8/tsinfra/commit/4c45921751e78e99d56925440e85a3ec801cec5d) by @adamhl8)
+
+- _(integrations)_ add hotkeys to macos/defaults ([a03c573](https://github.com/adamhl8/tsinfra/commit/a03c573790b767e7b699b82643cb75ca6b69d9c4) by @adamhl8)
+
+- _(integrations)_ add macos/defaults ([79dbe4d](https://github.com/adamhl8/tsinfra/commit/79dbe4dd55f05e33a293c1607297ac1cb85f2503) by @adamhl8)
+
+### 🚜 Refactor
+
+- _(integrations)_ clean up macos/file-handlers and share runJxa ([67ba64d](https://github.com/adamhl8/tsinfra/commit/67ba64d0e90ee8f5fe3e46dd3ce8d78624b30252) by @adamhl8)
+
+### 📚 Documentation
+
+- add a recipe for SSH keys ([37a0d4f](https://github.com/adamhl8/tsinfra/commit/37a0d4fd9d68eb816296b9521c00773c7b87f1a3) by @adamhl8)
+
 ## [0.19.0](https://github.com/adamhl8/tsinfra/compare/v0.18.0..v0.19.0) - 2026-12-16
 
 ### 🚀 Features
