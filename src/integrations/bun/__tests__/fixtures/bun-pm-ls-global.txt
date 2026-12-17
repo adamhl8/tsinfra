@@ -1,0 +1,7 @@
+/home/alice/.bun/install/global node_modules (25 installed)
+[2m├──[0m @scope/tool[0m[2m@0.9.0[0m
+[2m├──[0m @scope/other[0m[2m@0.2.4[0m
+[2m├──[0m left-pad[0m[2m@0.1.2[0m
+[2m├──[0m pnpm[0m[2m@11.29.0[0m
+[2m├──[0m tsinfra[0m[2m@0.18.0[0m
+[2m└──[0m turbo[0m[2m@2.11.13[0m

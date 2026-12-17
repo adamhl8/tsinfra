@@ -738,6 +738,7 @@ await fileHandlers(h, { "/System/Applications/Preview.app": ["pdf"] })
 | Import                                     | Sets up                                      |
 | ------------------------------------------ | -------------------------------------------- |
 | `tsinfra/integrations/brew`                | Homebrew packages, removing any not listed   |
+| `tsinfra/integrations/bun`                 | Global Bun packages, removing any not listed |
 | `tsinfra/integrations/macos/defaults`      | `defaults` keys on a Mac                     |
 | `tsinfra/integrations/macos/file-handlers` | Which app opens each file extension on a Mac |
 | `tsinfra/integrations/macos/power`         | `pmset` power settings on a Mac              |

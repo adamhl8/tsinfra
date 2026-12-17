@@ -10,6 +10,7 @@ import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
 
 - [How integrations work](#how-integrations-work)
 - [Homebrew](#homebrew)
+- [Bun](#bun)
 - [macOS defaults](#macos-defaults)
   - [Hotkeys](#hotkeys)
 - [macOS file handlers](#macos-file-handlers)
@@ -61,6 +62,23 @@ const brew = await brewPackages(
 - **`force: true`** installs over apps and files brew didn't put there, instead of failing.
 - **Brew's own `sudo` gets the host's password.** Some casks run an installer as root, and brew runs `sudo` itself, which tsinfra's `sudo` function doesn't reach. On a host with a sudo password, it writes an askpass helper to `~/.tsinfra/brew/askpass.sh` and points brew at it, the way [Recipes](./recipes.md#a-program-that-runs-sudo-itself) describes. Only the two `ensure` steps get the password, through `secretEnv`.
 - **Casks and App Store apps need a Mac.** On Linux, Homebrew installs taps, formulae, and uv tools, and a script that lists a cask or an App Store app throws before any step.
+
+## Bun
+
+`tsinfra/integrations/bun` keeps a host's global Bun packages to exactly what the script lists, each on the newest version its spec allows. It runs one [`ensure`](./steps.md#ensure) step, named `Bun global packages`, then a [`run`](./steps.md#run) named `Update bun global packages` on every apply. It returns the `Bun global packages` result, for the `needs` of steps that use what it installs.
+
+```ts
+import { bunGlobals } from "tsinfra/integrations/bun"
+
+await bunGlobals(h, ["typescript", "pnpm@11", "@scope/tool@^2"])
+```
+
+- **A spec is a package name, or a name with a range or a tag,** the way `bun add` takes it. A bare name wants the `latest` tag, and `pnpm@11` wants the newest `11.x`. The plan shows each upgrade under its spec, like `pnpm@11: 11.29.0 -> 11.29.1`.
+- **It reads each spec's newest version before the step,** with `bun info <spec> version`, so `plan` asks the npm registry too.
+- **It removes what the script doesn't list,** with `bun remove -g`. `plan` shows each one as extra first.
+- **It installs and upgrades with `bun add -g`, then `bun update -g`.** `bun add` leaves a package alone when its installed version already matches the spec's range, so `bun update -g` moves it to the newest. A bare name moves past the range `bun add` saved before, like from `0.18.0` to `0.19.0`, because `bun add` saves a new one.
+- **Every apply runs `bun update -g`,** so the packages' dependencies move to the newest versions their ranges allow, even when every listed package is current. `plan` shows it only from `-v`, like any run with `after: "always"` (see [Steps](./steps.md#run)). It can raise a caret range in the global `package.json`, like `^2.11.13` to `^2.11.17`.
+- **Each package is listed once.** Two specs for the same package, like `pnpm` and `pnpm@11`, throw before any step.
 
 ## macOS defaults
 

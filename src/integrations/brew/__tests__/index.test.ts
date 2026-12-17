@@ -53,11 +53,16 @@ const createFakeBrewState = async (state: FakeBrewState) => {
 
 const readStateFile = async (stateDir: string, name: string) => bun.file(path.join(stateDir, name)).text()
 
-const readLines = async (stateDir: string, name: string) => (await readStateFile(stateDir, name)).trim().split("\n")
+const readLines = async (stateDir: string, name: string) => {
+  const text = await readStateFile(stateDir, name)
+  return text.trim().split("\n")
+}
 
 /** Returns the calls since the last `clearCalls` that change something, leaving out the check's reads. */
-const readChangeCalls = async (stateDir: string) =>
-  (await readLines(stateDir, "calls.log")).filter((call) => !READ_COMMANDS.some((read) => call.startsWith(read)))
+const readChangeCalls = async (stateDir: string) => {
+  const calls = await readLines(stateDir, "calls.log")
+  return calls.filter((call) => !READ_COMMANDS.some((read) => call.startsWith(read)))
+}
 
 const clearCalls = async (stateDir: string) => bun.write(path.join(stateDir, "calls.log"), "")
 
