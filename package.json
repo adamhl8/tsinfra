@@ -81,13 +81,13 @@
     "markdown-toc": "^1.2.0",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
-    "oxlint-tsgolint": "^7.0.2009",
+    "oxlint-tsgolint": "^7.1.2000",
     "publint": "^0.3.25",
     "release-it": "^21.3.0",
     "release-it-git-cliff": "^0.2.1",
     "tsdown": "^0.23.10",
-    "tstyche": "8.0.0-beta.0",
-    "typescript": "7.1.0-beta"
+    "tstyche": "8.0.0",
+    "typescript": "7.1.2"
   },
   "engines": {
     "bun": ">=1.4"
