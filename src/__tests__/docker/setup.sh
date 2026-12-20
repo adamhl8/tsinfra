@@ -12,6 +12,8 @@ case "$distro" in
   debian)
     apt-get update -qq >/dev/null
     apt-get install -y -qq sudo openssh-client openssh-server >/dev/null 2>&1
+    # Install CUPS for `printers`' Docker test, and avahi, because `ippeveprinter` doesn't start without DNS-SD.
+    apt-get install -y -qq --no-install-recommends cups-daemon cups-client cups-ipp-utils avahi-daemon dbus >/dev/null 2>&1
     for user in tester sonarr nopass sudopw; do useradd -m "$user"; done
     ;;
   *)
@@ -78,6 +80,25 @@ bun install --frozen-lockfile --ignore-scripts >/dev/null
 chown -R tester /work
 chmod -R a+rX /work
 
+# Starts CUPS, with an IPP Everywhere printer of `ippeveprinter`'s at ipp://localhost:8631/ipp/print, for `printers`.
+start_cups() {
+  mkdir -p /run/dbus
+  dbus-daemon --system --fork
+  avahi-daemon --daemonize --no-drop-root --no-chroot
+  cupsd
+  ippeveprinter -p 8631 -r off "Office Printer" >/dev/null 2>&1 &
+  # Wait for the printer to listen, because `lpadmin -m everywhere` asks it what it supports.
+  tries=0
+  until bash -c 'echo >/dev/tcp/127.0.0.1/8631' 2>/dev/null; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 50 ]; then
+      echo "ippeveprinter didn't start" >&2
+      exit 1
+    fi
+    sleep 0.2
+  done
+}
+
 failed=0
 
 # Prints a heading and runs `bun test` with its args as `user`, recording a failure and carrying on.
@@ -103,6 +124,10 @@ run_tests "the test suite as root" root
 run_tests "real sudo and real root" tester ./src/core/transport/__tests__/shell.docker.ts ./src/core/session/handlers/__tests__/file-sudo.docker.ts ./src/core/session/handlers/__tests__/link-sudo.docker.ts ./src/core/session/handlers/__tests__/dir-sudo.docker.ts ./src/core/session/handlers/__tests__/input-sudo.docker.ts ./src/core/hosts/prepare/host-details/__tests__/sudo-passwordless.docker.ts ./src/integrations/hostname/__tests__/etc-hosts-sudo.docker.ts
 run_tests "a user whose sudo needs a password" sudopw ./src/core/hosts/prepare/host-details/__tests__/sudo-password.docker.ts ./src/core/hosts/prepare/host-details/__tests__/sudo-prompt.docker.ts ./src/core/__tests__/open-changes-sudo-password.docker.ts ./src/core/session/handlers/__tests__/input-sudo-password.docker.ts ./src/integrations/brew/__tests__/sudo-password.docker.ts
 run_tests "a user with no sudo rule" nopass ./src/core/session/handlers/__tests__/file-no-sudo.docker.ts
+if [ "$distro" = debian ]; then
+  start_cups
+  run_tests "real CUPS" tester ./src/integrations/printers/__tests__/cups.docker.ts
+fi
 run_tests "ssh to a real sshd" tester ./src/core/transport/__tests__/ssh.docker.ts ./src/core/session/handlers/__tests__/file-ssh.docker.ts ./src/core/session/handlers/__tests__/dir-ssh.docker.ts ./src/core/session/handlers/__tests__/input-ssh.docker.ts ./src/core/__tests__/open-changes-ssh.docker.ts
 
 exit "$failed"

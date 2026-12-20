@@ -22,6 +22,7 @@ Patterns that need no tsinfra feature, only the steps as they are.
 - [A directory of files](#a-directory-of-files)
 - [A value from your own environment in a `sudo` command](#a-value-from-your-own-environment-in-a-sudo-command)
 - [A program that runs sudo itself](#a-program-that-runs-sudo-itself)
+- [Finding a printer's URI](#finding-a-printers-uri)
 
 <!-- tocstop -->
 
@@ -359,3 +360,24 @@ await h.run("Upgrade casks", { after: "always", command: "brew upgrade --cask", 
 - **The helper holds no secret.** It only prints the variable, which `secretEnv` sets for that one step.
 - **`DISPLAY` reaches a program Homebrew runs.** mas, which `brew bundle install` runs for a missing App Store app, calls sudo without `-A`. Commands run with no terminal (see [Transport](./transport.md#no-terminal)), and then sudo runs the `SUDO_ASKPASS` helper even without `-A`, but only when `DISPLAY` is set too. Any value works, because sudo takes it only as a sign there's a screen to draw a password dialog on. Homebrew passes `DISPLAY` on, so mas gets the password through the same helper, in `brew bundle cleanup`'s `mas uninstall` too.
 - **The variables are set only with a password.** Homebrew runs `sudo -A` whenever `SUDO_ASKPASS` is set, so a helper with nothing to print would fail the cask.
+
+## Finding a printer's URI
+
+The [printers integration](./integrations.md#printers) takes each printer's device URI. CUPS' own tools find it, on the host or any machine on the same network:
+
+```console
+$ lpinfo -v
+network dnssd://Office%20Printer._ipp._tcp.local./?uuid=00000000-0000-1000-8000-000000000000
+$ lpinfo -l -v
+Device: uri = dnssd://Office%20Printer._ipp._tcp.local./?uuid=00000000-0000-1000-8000-000000000000
+        class = network
+        info = Office Printer
+        make-and-model = Example Office Printer 4400
+        ...
+```
+
+- **`lpinfo -v` lists every printer that advertises itself on the network,** including ones not set up on the host yet. It takes a few seconds, because it browses the network. `lpinfo -l -v` adds each one's make and model, to tell them apart.
+- **`lpinfo -v` lists the plain IPP service, `._ipp._tcp`.** A printer that also offers IPP over TLS has an `._ipps._tcp` service too, which `ippfind _ipps._tcp` shows. Write `_ipps` in place of `_ipp` in the URI to print over TLS. It's the one System Settings picks on a Mac.
+- **`lpstat -v` shows the URI of a printer that's already set up,** like one added through System Settings, as `device for Office_Printer: dnssd://...`. It's the easiest way to move a setup you already have into a script.
+- **`ippfind` prints direct URIs,** like `ipps://office-printer.local:631/ipp/print`, for a printer reached by its host name instead.
+- **A `dnssd://` URI names the printer by its advertised name and its UUID,** so it stays the same when the printer's IP address changes, until the printer is renamed or replaced.

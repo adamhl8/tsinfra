@@ -12,6 +12,7 @@ import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
 - [Homebrew](#homebrew)
 - [Bun](#bun)
 - [Hostname](#hostname)
+- [Printers](#printers)
 - [macOS defaults](#macos-defaults)
   - [Hotkeys](#hotkeys)
 - [macOS Dock](#macos-dock)
@@ -100,6 +101,40 @@ await hostname(h, "alice-laptop", { displayName: "Alice's Laptop" })
 - **On Linux,** `name` sets the static hostname, which also sets the running one, and `displayName` sets the pretty hostname, which GNOME shows as the device name and Bluetooth uses. It uses `sudo hostnamectl`, so it needs systemd 249 or later, and fails on a host without it, like Alpine. On a cloud image, cloud-init can set the name again at boot, unless its config has `preserve_hostname: true`.
 - **On Linux, it makes sure the host resolves its own name,** because otherwise every `sudo` prints `unable to resolve host <name>`. The `Hostname resolves` step checks with `getent hosts`, and when the name doesn't resolve, maps it to `127.0.1.1` in `/etc/hosts`, the way Debian and Ubuntu do, on the line that's already there for it or a new one. A host that resolves its own name already, like Fedora through systemd's `myhostname`, keeps its file as it is. The step waits for the rename, so `plan` shows it as waiting while the name would change. macOS resolves its own names through Bonjour, so it has no such step.
 - **A name that isn't set shows as missing** in the plan, like `HostName` on a Mac that never set it.
+
+## Printers
+
+`tsinfra/integrations/printers` keeps a host's CUPS printers to exactly what the script lists, on macOS, Linux, or any host with CUPS. It runs one [`ensure`](./steps.md#ensure) step, named `Printers`, and returns its result, for the `needs` of steps that print.
+
+```ts
+import { printers } from "tsinfra/integrations/printers"
+
+await printers(
+  h,
+  {
+    Office_Printer: {
+      uri: "dnssd://Office%20Printer._ipps._tcp.local./?uuid=00000000-0000-1000-8000-000000000000",
+      description: "Office Printer",
+    },
+    Label_Printer: { uri: "ipps://label-printer.lan/ipp/print", description: "Label Printer" },
+  },
+  { default: "Office_Printer" },
+)
+```
+
+- **A printer is what CUPS calls a queue,** like each entry in System Settings' printer list: a name, the device URI its jobs go to, a driver, and a description. One device can have more than one, like a color and a black-and-white printer for the same machine, so each printer is matched by its name, not its device.
+- **Each key is a printer's CUPS name,** the one `lpstat` and `lp -d` use. CUPS refuses spaces, control characters, and any of `/ \ ? ' " #` in a name, and a name of 128 bytes or more. `@` is refused too, because `lp -d` reads what follows it as a server. A name with any of them throws before any step. CUPS ignores case in a name, so two names that differ only in case, like `Office_Printer` and `office_printer`, throw too.
+- **`uri` is the printer's device URI,** like a `dnssd://` URI from `lpinfo -v`, or a direct one like `ipps://label-printer.lan/ipp/print`. [Recipes](./recipes.md#finding-a-printers-uri) shows how to find one.
+- **`description` is the name people see** in print dialogs and System Settings, which CUPS calls `printer-info`. An empty description, or one with a line break, throws.
+- **It removes a printer the script doesn't list,** with `lpadmin -x`. `plan` shows each one as extra first. That includes a printer macOS added by itself, like when you print to a device it found on the network. A temporary printer, which CUPS makes for a job sent straight to such a device and deletes a minute after its last job, shows as extra for that minute too.
+- **It doesn't manage drivers.** A printer it adds uses IPP Everywhere (`lpadmin -m everywhere`), the driverless mode that AirPrint devices support. The plan compares only each printer's URI and description and which printer is the default, so a printer added some other way, like through System Settings with an AirPrint driver, matches as long as those do, and is left alone. A changed URI or description changes only that, with `lpadmin -v` or `-D`.
+- **The device must be on and reachable when its printer is added,** because IPP Everywhere asks the device what it supports then. Otherwise the step fails with `lpadmin`'s error, like `lpadmin: Unable to connect to "office-printer.local:631"`, and the next apply adds the printer. CUPS on Linux keeps the printer it couldn't finish, as a raw queue with no driver, so the step removes it again, and the next plan shows it as missing.
+- **`default` is the default printer,** the one print dialogs pick first. It's the name of one of the printers, or `"last used"`, and anything else throws. Without it, the default is left alone. The plan reads it with `lpstat -d`, as the user tsinfra runs as.
+- **A printer as `default` sets the server's default and the user's,** with `sudo lpadmin -d` and `lpoptions -d`. A user's own default, in `~/.cups/lpoptions`, wins over the server's, so `lpadmin -d` alone wouldn't change what that user's dialogs pick. Another user with a default of their own keeps it.
+- **On macOS, `default` sets System Settings' "Default printer" too.** A printer's name turns off following the last printer used, the `UseLastPrinter` key in `org.cups.PrintingPrefs`, because macOS would otherwise move the default to the printer used last on the current network, which would show as drift after every print to another printer. `"last used"` turns it back on, which is also how a new Mac starts, and leaves CUPS' default alone. The key is the user's own, like `lpoptions`. `"last used"` throws on any other host, because only macOS can follow the last printer used.
+- **It runs `lpadmin` with `sudo`,** because on Linux only root and the `lpadmin` group can change printers, so the host needs sudo (see [Transport](./transport.md#sudo)). An admin on macOS can run `lpadmin` without it, and with it every change works the same.
+- **On Linux, IPP Everywhere needs CUPS 2.2 or later,** and the integration was checked with CUPS 2.4 on Debian. A `dnssd://` URI or a `.local` name resolves only with `avahi-daemon` running and `libnss-mdns` installed. Without them, give a direct URI, like `ipps://label-printer.lan/ipp/print`.
+- **Every `lpstat` runs with `LC_ALL=C`,** because its words are localized, and the plan reads the English ones.
 
 ## macOS defaults
 
