@@ -1,3 +1,9 @@
+## [0.21.0](https://github.com/adamhl8/tsinfra/compare/v0.20.1..v0.21.0) - 2026-12-20
+
+### 🚀 Features
+
+- _(integrations)_ add printers ([a7583d4](https://github.com/adamhl8/tsinfra/commit/a7583d45c418689a2d2bb365db78b3e537f03d85) by @adamhl8)
+
 ## [0.20.1](https://github.com/adamhl8/tsinfra/compare/v0.20.0..v0.20.1) - 2026-12-17
 
 ### 🐛 Bug Fixes
