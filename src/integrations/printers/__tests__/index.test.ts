@@ -6,7 +6,13 @@ import { makeTempDir } from "@adamhl8/configs/test"
 import bun from "bun"
 import { attempt, isErr, messageChain } from "ts-explicit-errors"
 
-import { createFakeToolSession, createSessionWithFacts, getStepRecords } from "#core/__tests__/session.ts"
+import {
+  createFakeToolSession,
+  createSessionWithFacts,
+  createWrappedSession,
+  getStepRecords,
+  writeFakeTool,
+} from "#core/__tests__/session.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import type { Printer, PrintersOptions } from "#integrations/printers/index.ts"
 import { printers } from "#integrations/printers/index.ts"
@@ -17,11 +23,17 @@ const TIMEOUT_MS = 30_000
 
 const OFFICE_URI = "dnssd://Office%20Printer._ipps._tcp.local./?uuid=00000000-0000-1000-8000-000000000000"
 const LABEL_URI = "ipps://label-printer.lan/ipp/print"
+const IPP2PPD = "/System/Library/Printers/Libraries/ipp2ppd"
+const AIRPRINT_TEMPLATE =
+  "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/PrintCore.framework/Versions/A/Resources/AirPrint.ppd"
+
+// The path of the temp driver file an add passes to `lpadmin`.
+const DRIVER_OPTION = / -P (?<driverPath>\S+) /v
 
 /** What the fake CUPS starts with. */
 interface FakeCupsState {
   /** Each printer's URI and description, by name. */
-  printers?: Record<string, Required<Printer>>
+  printers?: Record<string, Printer>
   /** The server's default. */
   defaultPrinter?: string
   /** MacOS's `UseLastPrinter`, which is unset when omitted. */
@@ -45,8 +57,8 @@ const createFakeCups = async (fakeCupsState: FakeCupsState = {}) => {
   return stateDir
 }
 
-/** Returns the calls that change something, leaving out the reads. */
-const readChangeCalls = async (stateDir: string) => {
+/** Returns the calls the fix made, leaving out the reads the check made. */
+const readFixCalls = async (stateDir: string) => {
   const log = bun.file(path.join(stateDir, "calls.log"))
   if (!(await log.exists())) return []
   const calls = (await log.text()).trim().split("\n")
@@ -77,13 +89,21 @@ const runWithFakeCups = async <P extends Record<string, Printer>>(
   options?: PrintersOptions<P>,
 ) => {
   const runFakeCups = (tool: string) => `CUPS_STATE='${stateDir}' exec sh '${FAKE_CUPS}' ${tool} "$@"`
-  const { host: h, hostRecord } = await createFakeToolSession(mode, {
+  const fakeTools = {
     lpstat: runFakeCups("lpstat"),
     lpadmin: runFakeCups("lpadmin"),
     lpoptions: runFakeCups("lpoptions"),
     defaults: runFakeCups("defaults"),
+    ipp2ppd: runFakeCups("ipp2ppd"),
     // Skip `-n`, because tsinfra's `sudo` shell function adds it for passwordless sudo.
     sudo: '[ "$1" = -n ] && shift\nFAKE_SUDO=1 exec "$@"',
+  }
+  const binDir = await makeTempDir()
+  await Promise.all(Object.entries(fakeTools).map(async ([name, body]) => writeFakeTool(binDir, name, body)))
+  const { host: h, hostRecord } = await createWrappedSession(mode, (transport) => async (cmd) => {
+    // Swap `IPP2PPD` for the fake in the command itself, because a fake on `PATH` can't stand in for a full path.
+    const fakedCmd = cmd.replaceAll(IPP2PPD, path.join(binDir, "ipp2ppd"))
+    return transport(`PATH='${binDir}':"$PATH"\n${fakedCmd}`)
   })
   const result = await attempt(async () => printers(h, wantedPrinters, options))
   const statuses = getFinishedStepRecords(hostRecord).map(({ name, status }) => [name, status])
@@ -93,28 +113,6 @@ const runWithFakeCups = async <P extends Record<string, Printer>>(
 const OFFICE_PRINTERS = { Office_Printer: { uri: OFFICE_URI, description: "Office Printer" } }
 
 describe("printers", () => {
-  it(
-    "should add every printer on a host with none, and plan no change after",
-    async () => {
-      const stateDir = await createFakeCups()
-      const wantedPrinters = { ...OFFICE_PRINTERS, Label_Printer: { uri: LABEL_URI, description: "Label Printer" } }
-      const apply = await runWithFakeCups("apply", stateDir, wantedPrinters)
-      const plan = await runWithFakeCups("plan", stateDir, wantedPrinters)
-
-      expect(apply.statuses).toStrictEqual([["Printers", "changed"]])
-      expect(await readChangeCalls(stateDir)).toStrictEqual([
-        `sudo lpadmin -p Office_Printer -E -v ${OFFICE_URI} -m everywhere -D Office Printer`,
-        `sudo lpadmin -p Label_Printer -E -v ${LABEL_URI} -m everywhere -D Label Printer`,
-      ])
-      expect((await readFakeCups(stateDir)).printers).toStrictEqual({
-        Label_Printer: { uri: LABEL_URI, description: "Label Printer" },
-        Office_Printer: { uri: OFFICE_URI, description: "Office Printer" },
-      })
-      expect(plan.statuses).toStrictEqual([["Printers", "unchanged"]])
-    },
-    TIMEOUT_MS,
-  )
-
   it(
     "should change only a printer's URI or description",
     async () => {
@@ -130,7 +128,7 @@ describe("printers", () => {
       }
       await runWithFakeCups("apply", stateDir, wantedPrinters)
 
-      expect(await readChangeCalls(stateDir)).toStrictEqual([
+      expect(await readFixCalls(stateDir)).toStrictEqual([
         `sudo lpadmin -p Office_Printer -v ${OFFICE_URI}`,
         "sudo lpadmin -p Label_Printer -D Label Printer",
       ])
@@ -146,7 +144,7 @@ describe("printers", () => {
       })
       await runWithFakeCups("apply", stateDir, OFFICE_PRINTERS)
 
-      expect(await readChangeCalls(stateDir)).toStrictEqual(["sudo lpadmin -x Old_Printer"])
+      expect(await readFixCalls(stateDir)).toStrictEqual(["sudo lpadmin -x Old_Printer"])
       expect(Object.keys((await readFakeCups(stateDir)).printers)).toStrictEqual(["Office_Printer"])
     },
     TIMEOUT_MS,
@@ -166,7 +164,7 @@ describe("printers", () => {
       const plan = await runWithFakeCups("plan", stateDir, wantedPrinters, { default: "Office_Printer" })
 
       expect(apply.statuses).toStrictEqual([["Printers", "changed"]])
-      expect((await readChangeCalls(stateDir)).filter((call) => !call.startsWith("defaults "))).toStrictEqual([
+      expect((await readFixCalls(stateDir)).filter((call) => !call.startsWith("defaults "))).toStrictEqual([
         "sudo lpadmin -d Office_Printer",
         "lpoptions -d Office_Printer",
       ])
@@ -185,23 +183,7 @@ describe("printers", () => {
       const plan = await runWithFakeCups("plan", stateDir, OFFICE_PRINTERS, { default: "Office_Printer" })
 
       expect(plan.statuses).toStrictEqual([["Printers", "changed"]])
-      expect(await readChangeCalls(stateDir)).toStrictEqual([])
-    },
-    TIMEOUT_MS,
-  )
-
-  it(
-    "should fail the step with lpadmin's error and remove the raw queue CUPS leaves, when the device is off",
-    async () => {
-      const stateDir = await createFakeCups({ unreachable: [OFFICE_URI] })
-      const { result } = await runWithFakeCups("apply", stateDir, OFFICE_PRINTERS)
-
-      expect(isErr(result) ? messageChain(result) : result).toContain(`lpadmin: Unable to connect to "${OFFICE_URI}"`)
-      expect(await readChangeCalls(stateDir)).toStrictEqual([
-        `sudo lpadmin -p Office_Printer -E -v ${OFFICE_URI} -m everywhere -D Office Printer`,
-        "sudo lpadmin -x Office_Printer",
-      ])
-      expect((await readFakeCups(stateDir)).printers).toStrictEqual({})
+      expect(await readFixCalls(stateDir)).toStrictEqual([])
     },
     TIMEOUT_MS,
   )
@@ -221,13 +203,50 @@ describe("printers", () => {
 // Only on macOS, because preparation reads the platform before the fake tools go on `PATH`.
 describe.skipIf(process.platform !== "darwin")("printers on macOS", () => {
   it(
+    "should add a printer with the AirPrint driver ipp2ppd builds, and remove the driver file after",
+    async () => {
+      const stateDir = await createFakeCups()
+      const apply = await runWithFakeCups("apply", stateDir, OFFICE_PRINTERS)
+      const plan = await runWithFakeCups("plan", stateDir, OFFICE_PRINTERS)
+      const calls = await readFixCalls(stateDir)
+      const driverPath = DRIVER_OPTION.exec(calls.join("\n"))?.groups?.["driverPath"] ?? ""
+
+      expect(apply.statuses).toStrictEqual([["Printers", "changed"]])
+      expect(calls).toStrictEqual([
+        `ipp2ppd ${OFFICE_URI} ${AIRPRINT_TEMPLATE}`,
+        `sudo lpadmin -p Office_Printer -E -v ${OFFICE_URI} -P ${driverPath} -D Office Printer -o printer-is-shared=false`,
+      ])
+      expect(await bun.file(driverPath).exists()).toBe(false)
+      expect(await bun.file(path.join(stateDir, "printers/Office_Printer/ppd")).text()).toContain("*APAirPrint: True")
+      expect(plan.statuses).toStrictEqual([["Printers", "unchanged"]])
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    "should fail the step with ipp2ppd's error, and leave no printer, when the device is off",
+    async () => {
+      const stateDir = await createFakeCups({ unreachable: [OFFICE_URI] })
+      const { result } = await runWithFakeCups("apply", stateDir, OFFICE_PRINTERS)
+
+      expect(isErr(result) ? messageChain(result) : result).toContain("INFO: Unable to find printer.")
+      expect(await readFixCalls(stateDir)).toStrictEqual([
+        `ipp2ppd ${OFFICE_URI} ${AIRPRINT_TEMPLATE}`,
+        "sudo lpadmin -x Office_Printer",
+      ])
+      expect((await readFakeCups(stateDir)).printers).toStrictEqual({})
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
     "should turn off following the last printer used for a default printer",
     async () => {
       const stateDir = await createFakeCups({ printers: OFFICE_PRINTERS, defaultPrinter: "Office_Printer" })
       const apply = await runWithFakeCups("apply", stateDir, OFFICE_PRINTERS, { default: "Office_Printer" })
 
       expect(apply.statuses).toStrictEqual([["Printers", "changed"]])
-      expect(await readChangeCalls(stateDir)).toStrictEqual([
+      expect(await readFixCalls(stateDir)).toStrictEqual([
         "defaults write org.cups.PrintingPrefs UseLastPrinter -bool false",
         "sudo lpadmin -d Office_Printer",
         "lpoptions -d Office_Printer",
@@ -247,7 +266,7 @@ describe.skipIf(process.platform !== "darwin")("printers on macOS", () => {
       const apply = await runWithFakeCups("apply", stateDir, OFFICE_PRINTERS, { default: "last used" })
       const plan = await runWithFakeCups("plan", stateDir, OFFICE_PRINTERS, { default: "last used" })
 
-      expect(await readChangeCalls(stateDir)).toStrictEqual([
+      expect(await readFixCalls(stateDir)).toStrictEqual([
         "defaults write org.cups.PrintingPrefs UseLastPrinter -bool true",
       ])
       expect(apply.statuses).toStrictEqual([["Printers", "changed"]])
@@ -265,6 +284,47 @@ describe.skipIf(process.platform !== "darwin")("printers on macOS", () => {
       expect(isErr(result) ? messageChain(result) : result).toContain(
         "'defaults read org.cups.PrintingPrefs UseLastPrinter' failed with exit code 2",
       )
+    },
+    TIMEOUT_MS,
+  )
+})
+
+// Only on Linux, because preparation reads the platform before the fake tools go on `PATH`.
+describe.skipIf(process.platform !== "linux")("printers on Linux", () => {
+  it(
+    "should add every printer with IPP Everywhere on a host with none, and plan no change after",
+    async () => {
+      const stateDir = await createFakeCups()
+      const wantedPrinters = { ...OFFICE_PRINTERS, Label_Printer: { uri: LABEL_URI, description: "Label Printer" } }
+      const apply = await runWithFakeCups("apply", stateDir, wantedPrinters)
+      const plan = await runWithFakeCups("plan", stateDir, wantedPrinters)
+
+      expect(apply.statuses).toStrictEqual([["Printers", "changed"]])
+      expect(await readFixCalls(stateDir)).toStrictEqual([
+        `sudo lpadmin -p Office_Printer -E -v ${OFFICE_URI} -m everywhere -D Office Printer`,
+        `sudo lpadmin -p Label_Printer -E -v ${LABEL_URI} -m everywhere -D Label Printer`,
+      ])
+      expect((await readFakeCups(stateDir)).printers).toStrictEqual({
+        Label_Printer: { uri: LABEL_URI, description: "Label Printer" },
+        Office_Printer: { uri: OFFICE_URI, description: "Office Printer" },
+      })
+      expect(plan.statuses).toStrictEqual([["Printers", "unchanged"]])
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    "should fail the step with lpadmin's error and remove the raw queue CUPS leaves, when the device is off",
+    async () => {
+      const stateDir = await createFakeCups({ unreachable: [OFFICE_URI] })
+      const { result } = await runWithFakeCups("apply", stateDir, OFFICE_PRINTERS)
+
+      expect(isErr(result) ? messageChain(result) : result).toContain(`lpadmin: Unable to connect to "${OFFICE_URI}"`)
+      expect(await readFixCalls(stateDir)).toStrictEqual([
+        `sudo lpadmin -p Office_Printer -E -v ${OFFICE_URI} -m everywhere -D Office Printer`,
+        "sudo lpadmin -x Office_Printer",
+      ])
+      expect((await readFakeCups(stateDir)).printers).toStrictEqual({})
     },
     TIMEOUT_MS,
   )

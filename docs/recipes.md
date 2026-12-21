@@ -363,21 +363,28 @@ await h.run("Upgrade casks", { after: "always", command: "brew upgrade --cask", 
 
 ## Finding a printer's URI
 
-The [printers integration](./integrations.md#printers) takes each printer's device URI. CUPS' own tools find it, on the host or any machine on the same network:
+The [printers integration](./integrations.md#printers) takes each printer's device URI. Two CUPS commands find it, on the host or any machine on the same network. The first lists each printer's URI with its make and model, and the second lists the printers that support IPP over TLS:
 
 ```console
-$ lpinfo -v
-network dnssd://Office%20Printer._ipp._tcp.local./?uuid=00000000-0000-1000-8000-000000000000
-$ lpinfo -l -v
+$ lpinfo -l --include-schemes dnssd -v | grep -E '(uri|make-and-model) ='
 Device: uri = dnssd://Office%20Printer._ipp._tcp.local./?uuid=00000000-0000-1000-8000-000000000000
-        class = network
-        info = Office Printer
         make-and-model = Example Office Printer 4400
-        ...
+$ ippfind -T 5 _ipps._tcp -s
+Office Printer
 ```
 
-- **`lpinfo -v` lists every printer that advertises itself on the network,** including ones not set up on the host yet. It takes a few seconds, because it browses the network. `lpinfo -l -v` adds each one's make and model, to tell them apart.
-- **`lpinfo -v` lists the plain IPP service, `._ipp._tcp`.** A printer that also offers IPP over TLS has an `._ipps._tcp` service too, which `ippfind _ipps._tcp` shows. Write `_ipps` in place of `_ipp` in the URI to print over TLS. It's the one System Settings picks on a Mac.
+```ts
+await printers(h, {
+  Office_Printer: {
+    uri: "dnssd://Office%20Printer._ipps._tcp.local./?uuid=00000000-0000-1000-8000-000000000000",
+    description: "Office Printer",
+  },
+})
+```
+
+- **`lpinfo` lists every printer that advertises itself on the network,** including ones not set up on the host yet. It takes a few seconds, because it browses the network. `--include-schemes dnssd` leaves out every other kind of device, like USB, and `grep` keeps the two lines that tell printers apart. The printer's advertised name is in its URI, and the make and model tell you what device it is.
+- **Use `_ipps` when `ippfind` lists the printer.** `lpinfo` gives the plain IPP service, `._ipp._tcp`. A printer that `ippfind` lists by its advertised name offers IPP over TLS too, so write `._ipps._tcp` in its URI. It's the one System Settings picks on a Mac. `ippfind` waits 1 second by default, which can miss a printer, so `-T 5` waits 5.
+- **Pick each printer's key yourself.** It's the printer's CUPS name, within the limits [the integration](./integrations.md#printers) lists. System Settings names a printer after its advertised name, with underscores for spaces, like `Office_Printer`.
 - **`lpstat -v` shows the URI of a printer that's already set up,** like one added through System Settings, as `device for Office_Printer: dnssd://...`. It's the easiest way to move a setup you already have into a script.
-- **`ippfind` prints direct URIs,** like `ipps://office-printer.local:631/ipp/print`, for a printer reached by its host name instead.
 - **A `dnssd://` URI names the printer by its advertised name and its UUID,** so it stays the same when the printer's IP address changes, until the printer is renamed or replaced.
+- **On Debian, `ippfind` comes in the `cups-ipp-utils` package.** `lpinfo` comes with `cups-client`.

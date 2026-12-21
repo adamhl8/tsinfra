@@ -1,9 +1,12 @@
 #!/bin/sh
-# Stands in for CUPS' `lpstat`, `lpadmin`, and `lpoptions`, and macOS's `defaults`, with the tool's name first.
-# Keeps each printer in a folder under $CUPS_STATE/printers, with its `uri` and `description` in files.
+# Stands in for CUPS' `lpstat`, `lpadmin`, and `lpoptions`, and macOS's `defaults` and `ipp2ppd`,
+# with the tool's name first.
+# Keeps each printer in a folder under $CUPS_STATE/printers, with its `uri` and `description` in files,
+# and a copy of the driver file `lpadmin -P` took as `ppd`, the way CUPS copies it to /etc/cups/ppd.
 # Keeps the server's default in `default`, this user's `lpoptions` default in `user-default`,
 # and macOS's `UseLastPrinter` in `use-last-printer`.
 # A URI listed in `unreachable` fails `lpadmin -m everywhere`, and leaves a raw queue, the way CUPS 2.4 does.
+# It fails `ipp2ppd` too, with the words macOS's `ipp2ppd` prints for a `dnssd://` URI it can't find.
 # Logs each call to calls.log, with `sudo` first when the fake `sudo` ran it.
 set -eu
 
@@ -60,6 +63,7 @@ lpadmin() {
       dir="$state/printers/$2"
       shift 2
       model=""
+      ppd=""
       uri=""
       description=""
       while [ "$#" -gt 0 ]; do
@@ -67,18 +71,25 @@ lpadmin() {
           -E) shift ;;
           -v) uri="$2" && shift 2 ;;
           -m) model="$2" && shift 2 ;;
+          -P) ppd="$2" && shift 2 ;;
           -D) description="$2" && shift 2 ;;
+          -o) shift 2 ;;
           *)
             echo "fake lpadmin: unknown option '$1'" >&2
             exit 1
             ;;
         esac
       done
-      if [ -z "$model" ] && [ ! -d "$dir" ]; then
-        echo "fake lpadmin: no model for a new printer" >&2
+      if [ -z "$model" ] && [ -z "$ppd" ] && [ ! -d "$dir" ]; then
+        echo "fake lpadmin: no model or PPD for a new printer" >&2
+        exit 1
+      fi
+      if [ -n "$ppd" ] && [ ! -s "$ppd" ]; then
+        echo "fake lpadmin: no driver in '$ppd'" >&2
         exit 1
       fi
       mkdir -p "$dir"
+      [ -n "$ppd" ] && cp "$ppd" "$dir/ppd"
       [ -n "$uri" ] && echo "$uri" >"$dir/uri"
       [ -n "$description" ] && printf '%s\n' "$description" >"$dir/description"
       if [ -n "$model" ] && grep -qxF "$uri" "$state/unreachable" 2>/dev/null; then
@@ -119,6 +130,14 @@ defaults() {
       exit 1
       ;;
   esac
+}
+
+ipp2ppd() {
+  if grep -qxF "$1" "$state/unreachable" 2>/dev/null; then
+    echo "INFO: Unable to find printer." >&2
+    exit 2
+  fi
+  printf '*PPD-Adobe: "4.3"\n*APAirPrint: True\n*NickName: "Fake Printer-AirPrint"\n'
 }
 
 "$tool" "$@"

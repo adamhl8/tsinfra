@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer"
 import type { Host, Platform, StepNeeds } from "#index.ts"
 import { LAST_USED, readDefault, setDefault } from "#integrations/printers/default.ts"
 import type { Printer } from "#integrations/printers/printer-list.ts"
-import { readPrinters, setPrinters } from "#integrations/printers/printer-list.ts"
+import { addOrChangePrinters, readPrinters, removeExtraPrinters } from "#integrations/printers/printer-list.ts"
 
 export type { Printer } from "#integrations/printers/printer-list.ts"
 
@@ -103,8 +103,8 @@ const toPrintersAndDefault = (
 
 /**
  * Makes the host's CUPS printers exactly `wantedPrinters`, by name, and sets the default printer when `options` gives
- * one. A printer it adds uses IPP Everywhere, so the device must be on and reachable then. Returns the step, for the
- * `needs` of steps that print.
+ * one. A printer it adds uses the AirPrint driver on macOS and IPP Everywhere elsewhere, and both ask the device what
+ * it supports, so the device must be on and reachable then. Returns the step, for the `needs` of steps that print.
  */
 export const printers = async <P extends Record<string, Printer>>(
   h: Host,
@@ -129,7 +129,8 @@ export const printers = async <P extends Record<string, Printer>>(
       return toPrintersAndDefault(hostPrinters, hostDefault)
     },
     fix: async ({ exec }, { got, unmet }) => {
-      await setPrinters(exec, wantedPrinters, got.printers, unmet.printers ?? {})
+      await removeExtraPrinters(exec, wantedPrinters, got.printers)
+      await addOrChangePrinters(exec, got.printers, unmet.printers ?? {}, platform)
       if (unmet.default !== undefined) await setDefault(exec, unmet.default, platform)
     },
   })

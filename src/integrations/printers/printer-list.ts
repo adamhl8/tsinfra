@@ -1,4 +1,5 @@
-import type { Exec, ReadTools } from "#index.ts"
+import type { Exec, Platform, ReadTools } from "#index.ts"
+import { toAddCommand } from "#integrations/printers/add-command.ts"
 import { LPSTAT_ENV, parseDescriptions, parseDevices } from "#integrations/printers/lpstat.ts"
 import { getOwnValue } from "#integrations/utils.ts"
 
@@ -33,12 +34,6 @@ export const readPrinters = async (tools: ReadTools) => {
   return hostPrinters
 }
 
-// The `lpadmin` command that adds a printer, and removes what's left of it when that fails.
-// Remove the printer after a failed add, because CUPS 2.4 keeps it as a raw queue when it can't reach the device.
-// Hide that removal's error, because macOS doesn't keep the printer, and `lpadmin`'s own error says what went wrong.
-const ADD_COMMAND =
-  'sudo lpadmin -p "$PRINTER_NAME" -E -v "$URI" -m everywhere -D "$DESCRIPTION" || { sudo lpadmin -x "$PRINTER_NAME" 2>/dev/null; exit 1; }'
-
 /** Returns the `lpadmin` command that changes an existing printer's `changes`, and only those. */
 const toChangeCommand = (changes: Partial<Printer>) => {
   const uriFlag = changes.uri === undefined ? "" : ' -v "$URI"'
@@ -56,24 +51,32 @@ const toPrinterEnv = (name: string, printer: Partial<Printer>) => {
   return env
 }
 
-/**
- * Removes each of `hostPrinters` that `wantedPrinters` doesn't list, then adds or changes each of `unmetPrinters`,
- * which holds a new printer's whole wanted value, and only what differs for a printer the host has.
- */
-export const setPrinters = async (
+/** Removes each of `hostPrinters` that `wantedPrinters` doesn't list. */
+export const removeExtraPrinters = async (
   exec: Exec,
   wantedPrinters: Readonly<Record<string, Printer>>,
   hostPrinters: Readonly<Record<string, Printer>>,
-  unmetPrinters: Readonly<Record<string, Partial<Printer>>>,
 ) => {
   const extraNames = Object.keys(hostPrinters).filter((name) => !Object.hasOwn(wantedPrinters, name))
   for (const name of extraNames)
     // oxlint-disable-next-line no-await-in-loop - remove one printer at a time, so the record keeps its commands in order
     await exec('sudo lpadmin -x "$PRINTER_NAME"', { env: { PRINTER_NAME: name } })
+}
 
+/**
+ * Adds or changes each of `unmetPrinters`, which holds a new printer's whole wanted value, and only what differs for
+ * one of `hostPrinters`.
+ */
+export const addOrChangePrinters = async (
+  exec: Exec,
+  hostPrinters: Readonly<Record<string, Printer>>,
+  unmetPrinters: Readonly<Record<string, Partial<Printer>>>,
+  platform: Platform,
+) => {
+  const addCommand = toAddCommand(platform)
   for (const [name, changes] of Object.entries(unmetPrinters)) {
     const isNewPrinter = !Object.hasOwn(hostPrinters, name)
-    const command = isNewPrinter ? ADD_COMMAND : toChangeCommand(changes)
+    const command = isNewPrinter ? addCommand : toChangeCommand(changes)
     // oxlint-disable-next-line no-await-in-loop - add or change one printer at a time, so the record keeps its commands in order
     await exec(command, { env: toPrinterEnv(name, changes) })
   }
