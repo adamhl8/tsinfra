@@ -1,3 +1,9 @@
+## [0.22.0](https://github.com/adamhl8/tsinfra/compare/v0.21.0..v0.22.0) - 2026-12-21
+
+### 🚀 Features
+
+- _(integrations/printers)_ add printers with AirPrint on macOS ([2085fd9](https://github.com/adamhl8/tsinfra/commit/2085fd9b47995b60ad75ff9fe867091c0910de64) by @adamhl8)
+
 ## [0.21.0](https://github.com/adamhl8/tsinfra/compare/v0.20.1..v0.21.0) - 2026-12-20
 
 ### 🚀 Features
