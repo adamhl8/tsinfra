@@ -9,6 +9,8 @@ import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import { getStepCommands } from "#core/recorder/records/step.ts"
 import type { Host } from "#core/session.ts"
 import type { ReadOptions } from "#core/session/handlers/read.ts"
+import type { ChangeFunction } from "#core/session/handlers/shared/change.ts"
+import type { StepKind } from "#core/session/step.ts"
 
 const SECRET = "s3cret-value"
 
@@ -374,6 +376,91 @@ describe("maskOutput", () => {
     expect(getFailureMessage(hostSession)).toBe(
       `failed to compare the host with what the step wants -> failed to validate the options given to 'read' -> maskOutput must be boolean`,
     )
+  })
+})
+
+/** Calls each kind of step with `extraOptions` among its options, in a spread, which TypeScript doesn't check for them. */
+const CALLS_WITH_EXTRA_OPTIONS: Record<StepKind, (h: Host, extraOptions: object) => Promise<unknown>> = {
+  read: async (h, extraOptions) => h.read("true", { ...extraOptions, env: {} }),
+  inspect: async (h, extraOptions) => h.inspect("true", { ...extraOptions, env: {} }),
+  file: async (h, extraOptions) => h.file("/missing/a", "a\n", { ...extraOptions, needs: [] }),
+  link: async (h, extraOptions) => h.link("/missing/a", "/missing/b", { ...extraOptions, needs: [] }),
+  dir: async (h, extraOptions) => h.dir("/missing/a", { ...extraOptions, needs: [] }),
+  ensure: async (h, extraOptions) => h.ensure("a", { ...extraOptions, want: true, check: "true", fix: "true" }),
+  manual: async (h, extraOptions) => h.manual("a", { ...extraOptions, want: true, check: "true", prompt: "Do it" }),
+  run: async (h, extraOptions) => h.run("a", { ...extraOptions, after: "always", command: "true" }),
+}
+
+const CALL_ENTRIES = Object.entries(CALLS_WITH_EXTRA_OPTIONS)
+
+/** Runs `callStep` in `apply`, and returns the host's failure message and the commands the host ran. */
+const runFailingStep = async (callStep: (h: Host) => Promise<unknown>) => {
+  const hostSession = await createSession("apply")
+  await attempt(async () => callStep(hostSession.host))
+  const cmds = getFinishedStepRecords(hostSession.hostRecord).flatMap((stepRecord) =>
+    getStepCommands(stepRecord).map(({ cmd }) => cmd),
+  )
+  return { message: getFailureMessage(hostSession), cmds }
+}
+
+describe("options a step or a tool doesn't take", () => {
+  it.each(CALL_ENTRIES)("should fail %s for an unknown option, and run nothing", async (kind, callWithExtraOptions) => {
+    expect(await runFailingStep(async (h) => callWithExtraOptions(h, { unknown: true }))).toStrictEqual({
+      message: `failed to validate the options given to '${kind}' -> unknown must be removed`,
+      cmds: [],
+    })
+  })
+
+  it.each(["read", "inspect", "ensure", "manual", "run"] as const)(
+    "should fail %s for sudo, and run nothing",
+    async (kind) => {
+      const callWithExtraOptions = CALLS_WITH_EXTRA_OPTIONS[kind]
+
+      expect(await runFailingStep(async (h) => callWithExtraOptions(h, { sudo: true }))).toStrictEqual({
+        message: `failed to validate the options given to '${kind}' -> sudo must be removed`,
+        cmds: [],
+      })
+    },
+  )
+
+  it("should fail a tool for sudo, and run nothing", async () => {
+    const asRoot = { sudo: true }
+    const command: ChangeFunction = async ({ exec }) => {
+      await exec("true", { ...asRoot, env: {} })
+    }
+
+    expect(await runFailingStep(async (h) => h.run("a", { after: "always", command }))).toStrictEqual({
+      message: "failed to validate the options given to 'exec' -> sudo must be removed",
+      cmds: [],
+    })
+  })
+
+  it("should fail a run that prompts for env, which only a command takes", async () => {
+    const options = castInvalid({ after: "always", prompt: "Do it", env: { A: "1" } })
+
+    expect((await runFailingStep(async (h) => h.run("a", options))).message).toBe(
+      "failed to validate the options given to 'run' -> env must be removed",
+    )
+  })
+
+  it.each([
+    ["ensure", { verify: { timeout: 1000, intervall: 10 } }, "verify.intervall"],
+    ["manual", { autoVerify: { intervall: 10 } }, "autoVerify.intervall"],
+    ["link", { targetAttributes: { modee: "644" } }, "targetAttributes.modee"],
+  ] as const)("should fail %s for an unknown key inside an option", async (kind, options, optionPath) => {
+    expect((await runFailingStep(async (h) => CALLS_WITH_EXTRA_OPTIONS[kind](h, options))).message).toBe(
+      `failed to validate the options given to '${kind}' -> ${optionPath} must be removed`,
+    )
+  })
+
+  it("should accept a step result with a key of the script's own in needs and after", async () => {
+    const { host: h } = await createSession("apply")
+    const result = { ...(await h.ensure("a", { want: true, check: "true", fix: "true" })), note: "mine" }
+
+    const { changed } = await h.ensure("b", { needs: [result], want: true, check: "true", fix: "true" })
+    await h.run("c", { after: [result], command: "true" })
+
+    expect(changed).toBe(false)
   })
 })
 

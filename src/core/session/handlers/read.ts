@@ -2,30 +2,28 @@ import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
-import type { InputOptions, MaskOptions } from "#core/session/handlers/shared/options/command.ts"
-import { runExecCommand, validateToolCall } from "#core/session/handlers/shared/tool-call.ts"
+import type { ValidToolCommandOptions } from "#core/session/handlers/shared/options/tool-command.ts"
+import type { ToolOptions } from "#core/session/handlers/shared/tool-call.ts"
+import { runExecCommand } from "#core/session/handlers/shared/tool-call.ts"
 import type { HandlerReturn } from "#core/session/step.ts"
-import type { EnvOptions } from "#core/shared/env-options.ts"
 
-/** The options `h.read` takes. */
-export interface ReadOptions extends EnvOptions, InputOptions, MaskOptions {}
+/** The options `h.read` takes, which are a tool's, because the step runs the same command as the `read` tool. */
+export type ReadOptions = ToolOptions
 
 /** Runs the `read` step, which runs the same command as the `read` tool and gives the script its stdout. */
 export const handleRead = async (
   ctx: HandlerContext<"read">,
-  cmd: unknown,
-  options: unknown = {},
+  options: ValidToolCommandOptions,
 ): Promise<Result<HandlerReturn<"read", string>>> => {
-  const { shell } = ctx.step
+  // Take the command from the step's name, because a read is named by its command.
+  const { name: cmd, shell } = ctx.step
   const { recordOptions } = ctx.step.recorder
 
-  const toolCall = validateToolCall("read", cmd, options)
-  if (isErr(toolCall)) return toolCall
   // Record the options before running, because reading `input` can fail.
-  const { input, maskOutput } = toolCall.options
+  const { input, maskOutput } = options
   recordOptions({ input, maskOutput })
 
-  const stdout = await runExecCommand({ toolName: "read", shell }, toolCall)
+  const stdout = await runExecCommand({ toolName: "read", shell }, cmd, options)
   if (isErr(stdout)) return stdout
 
   return { status: "observed", value: stdout }

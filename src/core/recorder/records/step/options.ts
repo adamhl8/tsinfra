@@ -3,8 +3,8 @@ import type { ValidEnsureOptions } from "#core/session/handlers/ensure/options.t
 import type { FileOptions } from "#core/session/handlers/file/options.ts"
 import type { LinkOptions } from "#core/session/handlers/link/options.ts"
 import type { ValidManualOptions } from "#core/session/handlers/manual/options.ts"
-import type { InputOptions, MaskOptions } from "#core/session/handlers/shared/options/command.ts"
 import type { StepShellOptions } from "#core/session/handlers/shared/options/step.ts"
+import type { ToolCommandOptions } from "#core/session/handlers/shared/options/tool-command.ts"
 
 /**
  * Every option a step's record can hold, as its handler gives it: the shell options, then the step's own options that
@@ -17,8 +17,7 @@ export interface RecordableStepOptions
     Pick<LinkOptions, "force">,
     Partial<Pick<ValidEnsureOptions, "verify">>,
     Partial<Pick<ValidManualOptions, "autoVerify">>,
-    InputOptions,
-    MaskOptions {
+    ToolCommandOptions {
   /** `validate`'s command, which the handler builds from the function the script passed. */
   validate?: string
 }

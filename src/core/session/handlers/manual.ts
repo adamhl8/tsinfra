@@ -1,8 +1,7 @@
 import type { Result } from "ts-explicit-errors"
-import { isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
-import { manualOptionsSchema } from "#core/session/handlers/manual/options.ts"
+import type { ValidManualOptions } from "#core/session/handlers/manual/options.ts"
 import { promptUntilVerified } from "#core/session/handlers/manual/prompt.ts"
 import type { ChangeHandlerReturn } from "#core/session/handlers/shared/change-step-result.ts"
 import { withChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
@@ -12,21 +11,17 @@ import type { EnsureComparison } from "#core/session/handlers/shared/ensure/comp
 import { compareCheck } from "#core/session/handlers/shared/ensure/comparison.ts"
 import { toFixDifference } from "#core/session/handlers/shared/ensure/fix.ts"
 import { getHostCheckDetails } from "#core/session/handlers/shared/ensure/host-details.ts"
-import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
 
 export const handleManual = async (
   ctx: HandlerContext<"manual">,
-  options: unknown,
+  options: ValidManualOptions,
 ): Promise<Result<ChangeHandlerReturn<"manual">>> => {
   const { mode } = ctx.cli
-  const { kind, shell, tools } = ctx.step
+  const { shell, tools } = ctx.step
   const { readTools } = tools
   const { recordOptions, recordPrompt } = ctx.step.recorder
 
-  const validOptions = validateInput(options, manualOptionsSchema, { inputLabel: "options", givenTo: kind })
-  if (isErr(validOptions)) return validOptions
-
-  const { want, check, fix, prompt, autoVerify, needs } = validOptions
+  const { needs, want, check, fix, prompt, autoVerify } = options
   recordOptions({ autoVerify })
 
   const hasFix = fix !== undefined

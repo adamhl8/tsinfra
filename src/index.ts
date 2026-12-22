@@ -48,7 +48,6 @@ export type {
   FileOwner,
 } from "#core/session/handlers/shared/options/attributes.ts"
 export type { EnvOptions } from "#core/shared/env-options.ts"
-export type { InputOptions, MaskOptions } from "#core/session/handlers/shared/options/command.ts"
 export type { StepNeeds } from "#core/session/handlers/shared/options/step.ts"
 export type { AutoVerifyOptions, VerifyOptions } from "#core/session/handlers/shared/options/verify.ts"
 export type { ChangeTools, Exec, Inspect, ReadTools } from "#core/session/handlers/tools.ts"

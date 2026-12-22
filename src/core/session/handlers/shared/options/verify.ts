@@ -18,6 +18,7 @@ const DEFAULT_INTERVAL_MS = 2000
 export const verifyOptionsSchema = type
   .declare<VerifyOptions>()
   .type({ timeout: "number.integer > 0", "interval?": "number.integer > 0" })
+  .onUndeclaredKey("reject")
   .pipe(({ timeout, interval = DEFAULT_INTERVAL_MS }) => ({
     timeout: toMilliseconds(timeout),
     interval: toMilliseconds(interval),
@@ -45,6 +46,7 @@ interface ValidAutoVerifyOptions {
 const autoVerifyOptionsSchema = type
   .declare<AutoVerifyOptions>()
   .type({ "timeout?": "number.integer > 0", "interval?": "number.integer > 0" })
+  .onUndeclaredKey("reject")
   .pipe(({ timeout, interval = DEFAULT_INTERVAL_MS }): ValidAutoVerifyOptions =>
     timeout === undefined
       ? { interval: toMilliseconds(interval) }

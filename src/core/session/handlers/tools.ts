@@ -2,7 +2,9 @@ import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
 
 import type { InspectResult, ToolOptions, ValidToolOptions } from "#core/session/handlers/shared/tool-call.ts"
-import { runExecCommand, runInspectCommand, validateToolCall } from "#core/session/handlers/shared/tool-call.ts"
+import { runExecCommand, runInspectCommand, toolOptionsSchema } from "#core/session/handlers/shared/tool-call.ts"
+import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
+import { nonEmptyStringSchema } from "#core/session/step.ts"
 import type { Shell } from "#core/transport/shell.ts"
 
 /** Tools that only read the host. A check function gets these, because it also runs during `plan`. */
@@ -36,6 +38,23 @@ interface ToolContext {
   getToolShell: GetToolShell
 }
 
+/** What the script gave a tool, once validated: its command, and every option, those for its shell included. */
+interface ToolCall {
+  cmd: string
+  options: ValidToolOptions
+}
+
+/** Validates the command and options the script gave a tool. */
+const validateToolCall = (toolName: ToolName, cmd: unknown, options: unknown): Result<ToolCall> => {
+  const validCmd = validateInput(cmd, nonEmptyStringSchema, { inputLabel: "command", givenTo: toolName })
+  if (isErr(validCmd)) return validCmd
+
+  const validOptions = validateInput(options, toolOptionsSchema, { inputLabel: "options", givenTo: toolName })
+  if (isErr(validOptions)) return validOptions
+
+  return { cmd: validCmd, options: validOptions }
+}
+
 /** Runs one command for `read` or `exec` and returns its stdout, trimmed. A non-zero exit is an error. */
 export const execCommand = async (ctx: ToolContext, cmd: unknown, options: unknown = {}): Promise<Result<string>> => {
   const { toolName, getToolShell } = ctx
@@ -44,7 +63,7 @@ export const execCommand = async (ctx: ToolContext, cmd: unknown, options: unkno
   if (isErr(toolCall)) return toolCall
 
   const shell = getToolShell(toolName, toolCall.options)
-  return runExecCommand({ toolName, shell }, toolCall)
+  return runExecCommand({ toolName, shell }, toolCall.cmd, toolCall.options)
 }
 
 /** Runs one command for `inspect` and returns its output and exit code. A non-zero exit is an answer, not an error. */
@@ -59,5 +78,5 @@ export const inspectCommand = async (
   if (isErr(toolCall)) return toolCall
 
   const shell = getToolShell(toolName, toolCall.options)
-  return runInspectCommand({ toolName, shell }, toolCall)
+  return runInspectCommand({ toolName, shell }, toolCall.cmd, toolCall.options)
 }

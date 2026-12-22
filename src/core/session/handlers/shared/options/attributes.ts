@@ -14,7 +14,7 @@ export interface OwnerOptions {
   group?: FileOwner
 }
 
-/** The owner options every step that writes something takes, for its options schema to merge. */
+/** The owner options every step that writes something takes, for its options schema to include. */
 export const ownerOptionsSchema = type
   .declare<OwnerOptions>()
   .type({ "user?": fileOwnerSchema, "group?": fileOwnerSchema })
@@ -32,4 +32,4 @@ const fileModeSchema = type(OCTAL_MODE_PATTERN).or(type(SYMBOLIC_MODE_PATTERN))
 
 export const fileAttributeOptionsSchema = type
   .declare<FileAttributeOptions>()
-  .type(ownerOptionsSchema.merge({ "mode?": fileModeSchema }))
+  .type(ownerOptionsSchema.and({ "mode?": fileModeSchema }))

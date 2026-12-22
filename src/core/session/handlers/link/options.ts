@@ -3,9 +3,9 @@ import { type } from "arktype"
 import type { FileAttributeOptions, OwnerOptions } from "#core/session/handlers/shared/options/attributes.ts"
 import { fileAttributeOptionsSchema, ownerOptionsSchema } from "#core/session/handlers/shared/options/attributes.ts"
 import type { HandlerOptions, NeedsOptions, StepSudoOptions } from "#core/session/handlers/shared/options/step.ts"
-import { needsOptionsSchema, NO_NEEDS } from "#core/session/handlers/shared/options/step.ts"
+import { needsOptionsSchema, NO_NEEDS, stepSudoOptionsSchema } from "#core/session/handlers/shared/options/step.ts"
 
-export interface LinkOptions extends OwnerOptions, StepSudoOptions, NeedsOptions {
+export interface LinkOptions extends StepSudoOptions, NeedsOptions, OwnerOptions {
   /** Replaces a regular file or an empty directory at the path. A directory with files in it is an error. */
   force?: boolean
   /**
@@ -18,16 +18,23 @@ export interface LinkOptions extends OwnerOptions, StepSudoOptions, NeedsOptions
 // Default to no attributes, which leaves the target alone.
 const NO_TARGET_ATTRIBUTES: FileAttributeOptions = {}
 
-// Validate the options at runtime too, because a script can get past the types, like with `as` or `@ts-ignore`.
+// Validate the options at runtime too, because a script can get past the types, like with `as` or a spread's extra key.
 // Set the defaults in a pipe, because ArkType only allows a default on a required key.
 export const linkOptionsSchema = type
-  .declare<HandlerOptions<LinkOptions>>()
+  .declare<LinkOptions>()
   .type(
-    ownerOptionsSchema
-      .merge(needsOptionsSchema)
-      .merge({ "force?": "boolean", "targetAttributes?": fileAttributeOptionsSchema }),
+    stepSudoOptionsSchema
+      .and(needsOptionsSchema)
+      .and(ownerOptionsSchema)
+      .and({ "force?": "boolean", "targetAttributes?": fileAttributeOptionsSchema.onUndeclaredKey("reject") })
+      .onUndeclaredKey("reject"),
   )
-  .pipe((options) => ({ force: false, targetAttributes: NO_TARGET_ATTRIBUTES, needs: NO_NEEDS, ...options }))
+  .pipe((options) => ({
+    needs: NO_NEEDS,
+    force: false,
+    targetAttributes: NO_TARGET_ATTRIBUTES,
+    ...options,
+  }))
 
-/** The options after validation, with their defaults set. */
-export type ValidLinkOptions = typeof linkOptionsSchema.infer
+/** The options the handler gets, after validation, with their defaults set. */
+export type ValidLinkOptions = HandlerOptions<typeof linkOptionsSchema.infer>

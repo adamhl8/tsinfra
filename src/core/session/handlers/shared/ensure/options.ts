@@ -25,16 +25,16 @@ export interface CheckOptions<T extends WantOf<T>> {
   check: Check<T>
 }
 
-export const checkOptionsSchema = type.declare<CheckOptions<Want>>().type({ want: wantSchema, check: checkSchema })
-
-/**
- * Refuses a command check for a record `want` before it runs, because a command's output has no keys. A schema with a
- * narrow can't be merged, so each step's schema narrows with this after merging `checkOptionsSchema`.
- */
-export const refuseCommandForRecordWant = (options: CheckOptions<Want>, ctx: Traversal): boolean => {
+/** Refuses a command check for a record `want` before it runs, because a command's output has no keys. */
+const refuseCommandForRecordWant = (options: CheckOptions<Want>, ctx: Traversal): boolean => {
   const { want, check } = options
   const isCommandForRecord = typeof check === "string" && getWantKind(want) === "record"
   if (!isCommandForRecord) return true
 
   return ctx.reject({ relativePath: ["check"], expected: "a check function for a record want", actual: "a command" })
 }
+
+export const checkOptionsSchema = type
+  .declare<CheckOptions<Want>>()
+  .type({ want: wantSchema, check: checkSchema })
+  .narrow(refuseCommandForRecordWant)

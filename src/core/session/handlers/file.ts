@@ -4,7 +4,7 @@ import { isErr } from "ts-explicit-errors"
 import type { HandlerContext } from "#core/session/context.ts"
 import { compareFile } from "#core/session/handlers/file/comparison.ts"
 import { getHostFileDetails } from "#core/session/handlers/file/host-file-details.ts"
-import { fileOptionsSchema } from "#core/session/handlers/file/options.ts"
+import type { ValidFileOptions } from "#core/session/handlers/file/options.ts"
 import { resolveContent } from "#core/session/handlers/file/resolved-content.ts"
 import { buildValidateCommand } from "#core/session/handlers/file/validate-command.ts"
 import type { FileWrite } from "#core/session/handlers/file/write.ts"
@@ -21,7 +21,7 @@ export const handleFile = async (
   ctx: HandlerContext<"file">,
   path: unknown,
   content: unknown,
-  options: unknown = {},
+  options: ValidFileOptions,
 ): Promise<Result<ChangeHandlerReturn<"file">>> => {
   const { home } = ctx.host.facts
   const { kind, shell } = ctx.step
@@ -37,13 +37,10 @@ export const handleFile = async (
   })
   if (isErr(validContent)) return validContent
 
-  const validOptions = validateInput(options, fileOptionsSchema, { inputLabel: "options", givenTo: kind })
-  if (isErr(validOptions)) return validOptions
-
   const resolvedContent = await resolveContent(validContent)
   if (isErr(resolvedContent)) return resolvedContent
 
-  const { needs, validate, secret, overwrite } = validOptions
+  const { needs, secret, overwrite, validate } = options
 
   const validateCommand = buildValidateCommand(validate)
   if (isErr(validateCommand)) return validateCommand
@@ -52,7 +49,7 @@ export const handleFile = async (
   recordOptions({ validate: validateCommand, secret, overwrite })
 
   // Claim the file's attributes before `converge`, so a conflict fails in `plan` too, even for a step that waits.
-  const attributeClaimResult = claimPathAttributes(ctx, absolutePath, validOptions)
+  const attributeClaimResult = claimPathAttributes(ctx, absolutePath, options)
   if (isErr(attributeClaimResult)) return attributeClaimResult
 
   const fileWrite: FileWrite = { resolvedContent, validateCommand }
@@ -60,8 +57,8 @@ export const handleFile = async (
   const status = await converge(ctx, {
     needs,
     getHostDetails: async () => getHostFileDetails(shell, absolutePath),
-    compare: async (hostFileDetails) => compareFile(ctx, hostFileDetails, resolvedContent, validOptions),
-    fix: async (hostFileDetails) => writeFile(ctx, hostFileDetails, fileWrite, validOptions),
+    compare: async (hostFileDetails) => compareFile(ctx, hostFileDetails, resolvedContent, options),
+    fix: async (hostFileDetails) => writeFile(ctx, hostFileDetails, fileWrite, options),
     verify: true,
   })
 

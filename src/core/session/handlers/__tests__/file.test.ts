@@ -952,7 +952,8 @@ describe("handleFile", () => {
   // Call the handler directly, because `h.file` rejects this path first, when it validates the step's name.
   it("should fail a path that isn't a string", async () => {
     const ctx = castInvalid({ host: { facts: {} }, step: { name: "x", kind: "file", recorder: {} } })
-    const result = await handleFile(ctx, 1, "a\n")
+    const options = { needs: [], secret: false, overwrite: true }
+    const result = await handleFile(ctx, 1, "a\n", options)
 
     expect(result).toBeInstanceOf(Error)
     expect(messageChain(castInvalid(result))).toBe(

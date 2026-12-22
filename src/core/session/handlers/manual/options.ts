@@ -3,7 +3,7 @@ import { type } from "arktype"
 import type { Fix } from "#core/session/handlers/shared/ensure/fix.ts"
 import { fixSchema } from "#core/session/handlers/shared/ensure/fix.ts"
 import type { CheckOptions } from "#core/session/handlers/shared/ensure/options.ts"
-import { checkOptionsSchema, refuseCommandForRecordWant } from "#core/session/handlers/shared/ensure/options.ts"
+import { checkOptionsSchema } from "#core/session/handlers/shared/ensure/options.ts"
 import type { Want, WantOf } from "#core/session/handlers/shared/ensure/want.ts"
 import { tagWant } from "#core/session/handlers/shared/ensure/want.ts"
 import type { HandlerOptions, NeedsOptions } from "#core/session/handlers/shared/options/step.ts"
@@ -12,9 +12,10 @@ import type { AutoVerifyOptions } from "#core/session/handlers/shared/options/ve
 import { autoVerifySchema } from "#core/session/handlers/shared/options/verify.ts"
 import { nonEmptyStringSchema } from "#core/session/step.ts"
 import type { EnvOptions } from "#core/shared/env-options.ts"
+import { envOptionsSchema } from "#core/shared/env-options.ts"
 
 /** `T` ties a check function's return type, and a fix function's difference, to `want`. */
-export interface ManualOptions<T extends WantOf<T>> extends NeedsOptions, EnvOptions, CheckOptions<T> {
+export interface ManualOptions<T extends WantOf<T>> extends EnvOptions, NeedsOptions, CheckOptions<T> {
   /**
    * What tsinfra does first, which may be enough on its own: a command, or a function that runs several commands by
    * calling `exec`. A function also gets `want` and what the check found, as its `FixDifference`. It only runs in
@@ -30,21 +31,29 @@ export interface ManualOptions<T extends WantOf<T>> extends NeedsOptions, EnvOpt
   autoVerify?: boolean | AutoVerifyOptions
 }
 
-// Validate the options at runtime too, because a script can get past the types, like with `as` or `@ts-ignore`.
+// Validate the options at runtime too, because a script can get past the types, like with `as` or a spread's extra key.
 // Set the defaults in a pipe, because ArkType only allows a default on a required key.
 // Tag `want` with its kind in the same pipe, so later code switches on it instead of working the kind out again.
 // Declare the input side, because `autoVerify`'s schema sets its own default.
 export const manualOptionsSchema = type
-  .declare<HandlerOptions<ManualOptions<Want>>, { side: "in" }>()
+  .declare<ManualOptions<Want>, { side: "in" }>()
   .type(
-    needsOptionsSchema.merge(checkOptionsSchema).merge({
-      "fix?": fixSchema,
-      prompt: nonEmptyStringSchema,
-      "autoVerify?": autoVerifySchema,
-    }),
+    envOptionsSchema
+      .and(needsOptionsSchema)
+      .and(checkOptionsSchema)
+      .and({
+        "fix?": fixSchema,
+        prompt: nonEmptyStringSchema,
+        "autoVerify?": autoVerifySchema,
+      })
+      .onUndeclaredKey("reject"),
   )
-  .narrow(refuseCommandForRecordWant)
-  .pipe((options) => ({ autoVerify: false as const, needs: NO_NEEDS, ...options, want: tagWant(options.want) }))
+  .pipe((options) => ({
+    needs: NO_NEEDS,
+    autoVerify: false as const,
+    ...options,
+    want: tagWant(options.want),
+  }))
 
-/** The options after validation, with their defaults set and `want` tagged with its kind. */
-export type ValidManualOptions = typeof manualOptionsSchema.infer
+/** The options the handler gets, after validation, with their defaults set and `want` tagged with its kind. */
+export type ValidManualOptions = HandlerOptions<typeof manualOptionsSchema.infer>

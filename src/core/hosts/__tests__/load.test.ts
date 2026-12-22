@@ -99,6 +99,17 @@ describe("loadHosts", () => {
     )
   })
 
+  it.each([
+    ["unknown-option", "default.config.envv must be removed"],
+    ["unknown-sudo-key", "default.config.sudo.user must be removed"],
+  ])("should fail to load a host with an option it doesn't take: %s", async (name, reason) => {
+    const file = toFile("broken", name)
+
+    expect(await loadOrMessage([file])).toBe(
+      `failed to load hosts:\nfailed to load '${toDisplayedFile(file)}' -> ${reason}`,
+    )
+  })
+
   it("should fail when more than one host script defines the same host", async () => {
     const files = [toFile("repeated", "one"), toFile("repeated", "two")]
 

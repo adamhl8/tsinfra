@@ -80,10 +80,6 @@ type Exec = (cmd: string, options?: ToolOptions) => Promise<string>
 // Runs one command and returns its output and exit code, without failing on a non-zero exit.
 type Inspect = (cmd: string, options?: ToolOptions) => Promise<InspectResult>
 
-type MaskOptions = {
-  maskOutput?: boolean // mask the output like a secret, here and in every later command on the host
-}
-
 // What a host, a step, or a tool call sets in the environment of its commands.
 // A host's reach every step's commands, and a step's reach every command in it, including its functions' tool calls.
 type EnvOptions = {
@@ -92,13 +88,13 @@ type EnvOptions = {
   path?: string[] // directories that go in front of PATH, in this order
 }
 
-type InputOptions = {
+type ToolOptions = EnvOptions & {
   input?: string | Uint8Array | Blob // sent to the command's stdin, up to 10 MB
+  maskOutput?: boolean // mask the output like a secret, here and in every later command on the host
 }
 
-type ToolOptions = EnvOptions & InputOptions & MaskOptions
-type ReadOptions = EnvOptions & InputOptions & MaskOptions
-type InspectOptions = EnvOptions & InputOptions & MaskOptions
+type ReadOptions = ToolOptions
+type InspectOptions = ToolOptions
 
 type InspectResult = {
   stdout: string // trimmed
@@ -235,7 +231,7 @@ export default host(
 - **They reach every step's commands,** `file`, `link`, and `dir` included. Those take none of their own, so a host's are how a `file`'s `validate` command gets a variable or finds a program.
 - **The most specific value wins** for a name set in more than one place: the tool call's, then the step's, then the host's.
 - **A host's `secretEnv` is masked from the start,** before its first step.
-- **They're checked when the host script loads,** by the same rules as a step's, so a bad one stops the run before any host is prepared.
+- **They're checked when the host script loads,** by the same rules as a step's, so a bad one, or an option `host()` doesn't take, stops the run before any host is prepared.
 - **A host's `secretEnv` values are read on every run,** even when the host isn't picked, because tsinfra loads every host script. Give one that's slow to read, or that prompts, to a step instead, inside the host function.
 
 **`path` adds directories to `PATH`,** for a program the host's own `PATH` doesn't find. Everything that takes `env` takes it, and it reaches the same commands:
@@ -316,6 +312,8 @@ The steps on `h` are primitives: none of them needs to know a tool beyond `sh` a
 Name a step like a function, starting with a verb ("Install Caddy"), or as the state it ensures ("Caddy is installed"). Both read well after `ensure`.
 
 A change step's name must be unique in its host script. `file`, `link`, and `dir` are named by their path, so two of them on one path clash too. The second step fails the host, under its own name, with `an earlier ensure step has the same name, and step names must be unique in a host script`. `plan` fails the same way. Two path steps also clash when their paths are spelled differently but [resolve](#file) to the same one, like `~/x` and `/home/alice/x`, with `an earlier file step has the same path, and a path can have only one file, link, or dir step in a host script`. The step keeps its name as written in the report. The report, `needs`, and [open changes](#when-an-apply-doesnt-finish) tell steps apart by name. Reads and inspects are named by their command, so reading the same thing twice is fine. Two steps that set one attribute of a path differently fail too, which also covers a link's target (see [`file`](#file)).
+
+**A step fails for an option it doesn't take,** like a typo, or `sudo` on an `ensure`, before it runs anything, in `plan` too. TypeScript catches most of these, but it often misses one that comes in through a variable or a spread, like `{ ...shared, want: true }`. The error names the option, like `failed to validate the options given to 'ensure' -> sudo must be removed`. The same goes for a tool's options, a host's, and the keys inside an option, like `verify`'s.
 
 A step in a loop puts the item in its name, like `` `Install ${name}` ``. A helper that adds steps can be called twice on one host only when its step names differ, like by including its arguments.
 

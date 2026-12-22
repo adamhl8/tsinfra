@@ -3,9 +3,9 @@ import { type } from "arktype"
 import type { FileAttributeOptions } from "#core/session/handlers/shared/options/attributes.ts"
 import { fileAttributeOptionsSchema } from "#core/session/handlers/shared/options/attributes.ts"
 import type { HandlerOptions, NeedsOptions, StepSudoOptions } from "#core/session/handlers/shared/options/step.ts"
-import { needsOptionsSchema, NO_NEEDS } from "#core/session/handlers/shared/options/step.ts"
+import { needsOptionsSchema, NO_NEEDS, stepSudoOptionsSchema } from "#core/session/handlers/shared/options/step.ts"
 
-export interface FileOptions extends FileAttributeOptions, StepSudoOptions, NeedsOptions {
+export interface FileOptions extends StepSudoOptions, NeedsOptions, FileAttributeOptions {
   /** Never fetches or shows the old content, because it may hold a secret. */
   secret?: boolean
   /**
@@ -23,18 +23,22 @@ export interface FileOptions extends FileAttributeOptions, StepSudoOptions, Need
 /** Returns a command that checks the new content, given the temp file's path already quoted for the shell. */
 export type ValidateFunction = (tempPath: string) => string
 
-// Validate the options at runtime too, because a script can get past the types, like with `as` or `@ts-ignore`.
+// Validate the options at runtime too, because a script can get past the types, like with `as` or a spread's extra key.
 // Set the defaults in a pipe, because ArkType only allows a default on a required key.
 export const fileOptionsSchema = type
-  .declare<HandlerOptions<FileOptions>>()
+  .declare<FileOptions>()
   .type(
-    fileAttributeOptionsSchema.merge(needsOptionsSchema).merge({
-      "secret?": "boolean",
-      "overwrite?": "boolean",
-      "validate?": type("Function").as<ValidateFunction>(),
-    }),
+    stepSudoOptionsSchema
+      .and(needsOptionsSchema)
+      .and(fileAttributeOptionsSchema)
+      .and({
+        "secret?": "boolean",
+        "overwrite?": "boolean",
+        "validate?": type("Function").as<ValidateFunction>(),
+      })
+      .onUndeclaredKey("reject"),
   )
-  .pipe((options) => ({ secret: false, overwrite: true, needs: NO_NEEDS, ...options }))
+  .pipe((options) => ({ needs: NO_NEEDS, secret: false, overwrite: true, ...options }))
 
-/** The options after validation, with their defaults set. */
-export type ValidFileOptions = typeof fileOptionsSchema.infer
+/** The options the handler gets, after validation, with their defaults set. */
+export type ValidFileOptions = HandlerOptions<typeof fileOptionsSchema.infer>

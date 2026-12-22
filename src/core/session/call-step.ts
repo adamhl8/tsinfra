@@ -1,16 +1,28 @@
+import type { Type } from "arktype"
 import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
 
 import { createStepNameClaims } from "#core/session/call-step/step-names.ts"
 import type { CliContext, HandlerContext, HostContext, HostSetup } from "#core/session/context.ts"
-import type { StepShellOptions } from "#core/session/handlers/shared/options/step.ts"
-import { stepShellOptionsSchema } from "#core/session/handlers/shared/options/step.ts"
+import type { HandlerOptions, StepShellOptions } from "#core/session/handlers/shared/options/step.ts"
+import { splitStepOptions } from "#core/session/handlers/shared/options/step.ts"
 import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
 import type { ChangeTools, Exec, GetToolShell, Inspect, ReadTools } from "#core/session/handlers/tools.ts"
 import { execCommand, inspectCommand } from "#core/session/handlers/tools.ts"
 import type { CallOrFail, ScriptBoundary } from "#core/session/script-boundary.ts"
 import type { HandlerReturn, StepKind } from "#core/session/step.ts"
 import { getNamedBy, nonEmptyStringSchema } from "#core/session/step.ts"
+
+/** One call of a step's method on `h`: what the script gave it, and the schema its options have to match. */
+interface StepCall<K extends StepKind, S extends StepOptionsSchema> {
+  name: unknown
+  kind: K
+  options: unknown
+  optionsSchema: S
+}
+
+/** The schema of every option a step takes. It leaves the shell options' defaults unset, for `splitStepOptions` to set. */
+type StepOptionsSchema = Type & { infer: StepShellOptions }
 
 /** Returns the tools a step's functions are given, running each call's command on its own shell from `getToolShell`. */
 const createTools = (callOrFail: CallOrFail, getToolShell: GetToolShell) => {
@@ -43,16 +55,16 @@ export const createCallStep = (cliContext: CliContext, hostSetup: HostSetup, scr
   }
 
   /**
-   * Runs one step: records it, runs `handler` with the step's context, and records how it turned out. Returns the value
-   * the script gets, or throws the step's failure.
+   * Runs one step: records it, validates its options, runs `handler` with the step's context and those options, and
+   * records how it turned out. Returns the value the script gets, or throws the step's failure.
    */
-  const callStep = async <K extends StepKind, T>(
-    stepName: unknown,
-    kind: K,
-    handler: (ctx: HandlerContext<K>) => Promise<Result<HandlerReturn<K, T>>>,
-    options: StepShellOptions = {},
+  const callStep = async <K extends StepKind, S extends StepOptionsSchema, T>(
+    stepCall: StepCall<K, S>,
+    handler: (ctx: HandlerContext<K>, options: HandlerOptions<S["infer"]>) => Promise<Result<HandlerReturn<K, T>>>,
   ): Promise<T> =>
     callOrFail(async () => {
+      const { name: stepName, kind, options = {}, optionsSchema } = stepCall
+
       // Validate the name before recording the step, because the output shows every recorded step by its name.
       const validName = validateInput(stepName, nonEmptyStringSchema, {
         inputLabel: getNamedBy(kind),
@@ -73,13 +85,14 @@ export const createCallStep = (cliContext: CliContext, hostSetup: HostSetup, scr
       }
 
       // Validate `options` after recording the step, so a bad one fails under the step like the step's other inputs.
-      const validOptions = validateInput(options, stepShellOptionsSchema, { inputLabel: "options", givenTo: kind })
+      const validOptions = validateInput(options, optionsSchema, { inputLabel: "options", givenTo: kind })
       if (isErr(validOptions)) {
         failStep(validOptions)
         return validOptions
       }
 
-      const { stepShell, getToolShell } = getStepShells(validOptions, stepRecorder)
+      const { shellOptions, handlerOptions } = splitStepOptions(validOptions)
+      const { stepShell, getToolShell } = getStepShells(shellOptions, stepRecorder)
       const tools = createTools(callOrFail, getToolShell)
       const ctx: HandlerContext<K> = {
         cli: cliContext,
@@ -87,7 +100,7 @@ export const createCallStep = (cliContext: CliContext, hostSetup: HostSetup, scr
         step: { name: validName, kind, shell: stepShell, tools, recorder: stepRecorder },
       }
 
-      const handlerReturn = await handler(ctx)
+      const handlerReturn = await handler(ctx, handlerOptions)
       if (isErr(handlerReturn)) {
         failStep(handlerReturn)
         return handlerReturn

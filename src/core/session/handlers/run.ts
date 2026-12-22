@@ -2,27 +2,23 @@ import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
-import { runOptionsSchema } from "#core/session/handlers/run/options.ts"
+import type { ValidRunOptions } from "#core/session/handlers/run/options.ts"
 import { promptUntilEnter } from "#core/session/handlers/run/prompt.ts"
 import { evaluateTrigger } from "#core/session/handlers/run/trigger.ts"
 import type { ChangeHandlerReturn } from "#core/session/handlers/shared/change-step-result.ts"
 import { withChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { runChange } from "#core/session/handlers/shared/change.ts"
-import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
 
 export const handleRun = async (
   ctx: HandlerContext<"run">,
-  options: unknown,
+  options: ValidRunOptions,
 ): Promise<Result<ChangeHandlerReturn<"run">>> => {
   const { mode } = ctx.cli
   const { savedStateManager } = ctx.host
-  const { name: stepName, kind } = ctx.step
+  const { name: stepName } = ctx.step
   const { recordPrompt } = ctx.step.recorder
 
-  const validOptions = validateInput(options, runOptionsSchema, { inputLabel: "options", givenTo: kind })
-  if (isErr(validOptions)) return validOptions
-
-  const { after, command, prompt } = validOptions
+  const { after, command, prompt } = options
   const hasCommand = command !== undefined
 
   const triggerStatus = evaluateTrigger(ctx, after)

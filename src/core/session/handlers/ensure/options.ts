@@ -3,7 +3,7 @@ import { type } from "arktype"
 import type { Fix } from "#core/session/handlers/shared/ensure/fix.ts"
 import { fixSchema } from "#core/session/handlers/shared/ensure/fix.ts"
 import type { CheckOptions } from "#core/session/handlers/shared/ensure/options.ts"
-import { checkOptionsSchema, refuseCommandForRecordWant } from "#core/session/handlers/shared/ensure/options.ts"
+import { checkOptionsSchema } from "#core/session/handlers/shared/ensure/options.ts"
 import type { Want, WantOf } from "#core/session/handlers/shared/ensure/want.ts"
 import { tagWant } from "#core/session/handlers/shared/ensure/want.ts"
 import type { HandlerOptions, NeedsOptions } from "#core/session/handlers/shared/options/step.ts"
@@ -11,9 +11,10 @@ import { needsOptionsSchema, NO_NEEDS } from "#core/session/handlers/shared/opti
 import type { VerifyOptions } from "#core/session/handlers/shared/options/verify.ts"
 import { verifyOptionsSchema } from "#core/session/handlers/shared/options/verify.ts"
 import type { EnvOptions } from "#core/shared/env-options.ts"
+import { envOptionsSchema } from "#core/shared/env-options.ts"
 
 /** `T` ties a check function's return type, and a fix function's difference, to `want`. */
-export interface EnsureOptions<T extends WantOf<T>> extends NeedsOptions, EnvOptions, CheckOptions<T> {
+export interface EnsureOptions<T extends WantOf<T>> extends EnvOptions, NeedsOptions, CheckOptions<T> {
   /**
    * A command, or a function that runs several commands by calling `exec`. A function also gets `want` and what the
    * check found, as its `FixDifference`. It only runs in `apply`.
@@ -27,19 +28,25 @@ export interface EnsureOptions<T extends WantOf<T>> extends NeedsOptions, EnvOpt
   verify?: boolean | VerifyOptions
 }
 
-// Validate the options at runtime too, because a script can get past the types, like with `as` or `@ts-ignore`.
+// Validate the options at runtime too, because a script can get past the types, like with `as` or a spread's extra key.
 // Set the defaults in a pipe, because ArkType only allows a default on a required key.
 // Tag `want` with its kind in the same pipe, so later code switches on it instead of working the kind out again.
 // Declare the input side, because `verify`'s schema sets its own default.
 export const ensureOptionsSchema = type
-  .declare<HandlerOptions<EnsureOptions<Want>>, { side: "in" }>()
+  .declare<EnsureOptions<Want>, { side: "in" }>()
   .type(
-    needsOptionsSchema
-      .merge(checkOptionsSchema)
-      .merge({ fix: fixSchema, "verify?": type("boolean").or(verifyOptionsSchema) }),
+    envOptionsSchema
+      .and(needsOptionsSchema)
+      .and(checkOptionsSchema)
+      .and({ fix: fixSchema, "verify?": type("boolean").or(verifyOptionsSchema) })
+      .onUndeclaredKey("reject"),
   )
-  .narrow(refuseCommandForRecordWant)
-  .pipe((options) => ({ verify: true, needs: NO_NEEDS, ...options, want: tagWant(options.want) }))
+  .pipe((options) => ({
+    needs: NO_NEEDS,
+    verify: true,
+    ...options,
+    want: tagWant(options.want),
+  }))
 
-/** The options after validation, with their defaults set and `want` tagged with its kind. */
-export type ValidEnsureOptions = typeof ensureOptionsSchema.infer
+/** The options the handler gets, after validation, with their defaults set and `want` tagged with its kind. */
+export type ValidEnsureOptions = HandlerOptions<typeof ensureOptionsSchema.infer>

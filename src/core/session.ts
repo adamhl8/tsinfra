@@ -5,26 +5,33 @@ import { createCallStep } from "#core/session/call-step.ts"
 import type { CliContext, HostSetup } from "#core/session/context.ts"
 import { handleDir } from "#core/session/handlers/dir.ts"
 import type { DirOptions } from "#core/session/handlers/dir/options.ts"
+import { dirOptionsSchema } from "#core/session/handlers/dir/options.ts"
 import { handleEnsure } from "#core/session/handlers/ensure.ts"
 import type { EnsureOptions } from "#core/session/handlers/ensure/options.ts"
+import { ensureOptionsSchema } from "#core/session/handlers/ensure/options.ts"
 import { handleFile } from "#core/session/handlers/file.ts"
 import type { FileOptions } from "#core/session/handlers/file/options.ts"
+import { fileOptionsSchema } from "#core/session/handlers/file/options.ts"
 import type { FileContent } from "#core/session/handlers/file/resolved-content.ts"
 import type { InspectOptions } from "#core/session/handlers/inspect.ts"
 import { handleInspect } from "#core/session/handlers/inspect.ts"
 import { handleLink } from "#core/session/handlers/link.ts"
 import type { LinkOptions } from "#core/session/handlers/link/options.ts"
+import { linkOptionsSchema } from "#core/session/handlers/link/options.ts"
 import type { Log } from "#core/session/handlers/log.ts"
 import { handleManual } from "#core/session/handlers/manual.ts"
 import type { ManualOptions } from "#core/session/handlers/manual/options.ts"
+import { manualOptionsSchema } from "#core/session/handlers/manual/options.ts"
 import type { ReadOptions } from "#core/session/handlers/read.ts"
 import { handleRead } from "#core/session/handlers/read.ts"
 import { handleRun } from "#core/session/handlers/run.ts"
 import type { RunOptions } from "#core/session/handlers/run/options.ts"
+import { runOptionsSchema } from "#core/session/handlers/run/options.ts"
 import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import type { SetWant } from "#core/session/handlers/shared/ensure/comparison/set.ts"
 import type { WantOf } from "#core/session/handlers/shared/ensure/want.ts"
 import type { InspectResult } from "#core/session/handlers/shared/tool-call.ts"
+import { toolOptionsSchema } from "#core/session/handlers/shared/tool-call.ts"
 import { createLog } from "#core/session/log.ts"
 import { createScriptBoundary } from "#core/session/script-boundary.ts"
 import type { StepKind } from "#core/session/step.ts"
@@ -145,18 +152,28 @@ export const createHost = (cliContext: CliContext, hostSetup: HostSetup): Host =
     facts,
     log,
     // Pass `cmd` as the step name, because `h.read` and `h.inspect` take no name.
-    read: async (cmd, options) => callStep(cmd, "read", async (ctx) => handleRead(ctx, cmd, options), options),
-    inspect: async (cmd, options) => callStep(cmd, "inspect", async (ctx) => handleInspect(ctx, cmd, options), options),
+    read: async (cmd, options) =>
+      callStep({ name: cmd, kind: "read", options, optionsSchema: toolOptionsSchema }, handleRead),
+    inspect: async (cmd, options) =>
+      callStep({ name: cmd, kind: "inspect", options, optionsSchema: toolOptionsSchema }, handleInspect),
     file: async (path, content, options) =>
-      callStep(path, "file", async (ctx) => handleFile(ctx, path, content, options), options),
+      callStep({ name: path, kind: "file", options, optionsSchema: fileOptionsSchema }, async (ctx, validOptions) =>
+        handleFile(ctx, path, content, validOptions),
+      ),
     link: async (path, target, options) =>
-      callStep(path, "link", async (ctx) => handleLink(ctx, path, target, options), options),
-    dir: async (path, options) => callStep(path, "dir", async (ctx) => handleDir(ctx, path, options), options),
+      callStep({ name: path, kind: "link", options, optionsSchema: linkOptionsSchema }, async (ctx, validOptions) =>
+        handleLink(ctx, path, target, validOptions),
+      ),
+    dir: async (path, options) =>
+      callStep({ name: path, kind: "dir", options, optionsSchema: dirOptionsSchema }, async (ctx, validOptions) =>
+        handleDir(ctx, path, validOptions),
+      ),
     ensure: async <T extends WantOf<T>>(stepName: string, options: EnsureOptions<T>) =>
-      callStep(stepName, "ensure", async (ctx) => handleEnsure(ctx, options), options),
+      callStep({ name: stepName, kind: "ensure", options, optionsSchema: ensureOptionsSchema }, handleEnsure),
     manual: async <T extends WantOf<T>>(stepName: string, options: ManualOptions<T>) =>
-      callStep(stepName, "manual", async (ctx) => handleManual(ctx, options), options),
-    run: async (stepName, options) => callStep(stepName, "run", async (ctx) => handleRun(ctx, options), options),
+      callStep({ name: stepName, kind: "manual", options, optionsSchema: manualOptionsSchema }, handleManual),
+    run: async (stepName, options) =>
+      callStep({ name: stepName, kind: "run", options, optionsSchema: runOptionsSchema }, handleRun),
   }
 
   return host

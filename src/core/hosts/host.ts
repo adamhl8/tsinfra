@@ -56,7 +56,7 @@ const hostNameSchema = type(HOST_NAME_PATTERN).describe(
 
 const hostIdentitySchema = type.declare<HostIdentity>().type({ name: hostNameSchema, target: "string" })
 
-const hostSudoSchema = type("boolean").or({ password: "string > 0" })
+const hostSudoSchema = type("boolean").or(type({ password: "string > 0" }).onUndeclaredKey("reject"))
 
 const hostSudoOptionsSchema = type.declare<HostSudoOptions>().type({ "sudo?": hostSudoSchema })
 
@@ -66,6 +66,7 @@ const hostOptionsSchema = type.declare<HostOptions>().type(hostSudoOptionsSchema
 // output alone, which would drop `name` and `target`.
 const hostConfigSchema = hostIdentitySchema
   .and(hostOptionsSchema)
+  .onUndeclaredKey("reject")
   .pipe(({ name, target, sudo = false, env = {}, secretEnv = {}, path = [] }) => ({
     name,
     target,
