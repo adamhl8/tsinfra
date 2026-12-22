@@ -6,12 +6,12 @@ import type { CheckOptions } from "#core/session/handlers/shared/ensure/options.
 import { checkOptionsSchema, refuseCommandForRecordWant } from "#core/session/handlers/shared/ensure/options.ts"
 import type { Want, WantOf } from "#core/session/handlers/shared/ensure/want.ts"
 import { tagWant } from "#core/session/handlers/shared/ensure/want.ts"
-import type { EnvOptions } from "#core/session/handlers/shared/options/command.ts"
 import type { HandlerOptions, NeedsOptions } from "#core/session/handlers/shared/options/step.ts"
 import { needsOptionsSchema, NO_NEEDS } from "#core/session/handlers/shared/options/step.ts"
 import type { AutoVerifyOptions } from "#core/session/handlers/shared/options/verify.ts"
 import { autoVerifySchema } from "#core/session/handlers/shared/options/verify.ts"
 import { nonEmptyStringSchema } from "#core/session/step.ts"
+import type { EnvOptions } from "#core/shared/env-options.ts"
 
 /** `T` ties a check function's return type, and a fix function's difference, to `want`. */
 export interface ManualOptions<T extends WantOf<T>> extends NeedsOptions, EnvOptions, CheckOptions<T> {

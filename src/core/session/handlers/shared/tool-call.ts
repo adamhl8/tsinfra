@@ -2,15 +2,13 @@ import { type } from "arktype"
 import type { Result } from "ts-explicit-errors"
 import { err, isErr } from "ts-explicit-errors"
 
-import type { EnvOptions, InputOptions, MaskOptions } from "#core/session/handlers/shared/options/command.ts"
-import {
-  envOptionsSchema,
-  inputOptionsSchema,
-  maskOptionsSchema,
-} from "#core/session/handlers/shared/options/command.ts"
+import type { InputOptions, MaskOptions } from "#core/session/handlers/shared/options/command.ts"
+import { inputOptionsSchema, maskOptionsSchema } from "#core/session/handlers/shared/options/command.ts"
 import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
 import type { ToolName } from "#core/session/handlers/tools.ts"
 import { nonEmptyStringSchema } from "#core/session/step.ts"
+import type { EnvOptions } from "#core/shared/env-options.ts"
+import { envOptionsSchema } from "#core/shared/env-options.ts"
 import type { Shell } from "#core/transport/shell.ts"
 
 /** The options every tool takes. */

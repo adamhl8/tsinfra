@@ -2,8 +2,8 @@ import prettyBytes from "pretty-bytes"
 import type { Result } from "ts-explicit-errors"
 import { attempt, err, isErr } from "ts-explicit-errors"
 
-import type { Content } from "#core/content.ts"
-import { toBytes } from "#core/content/bytes.ts"
+import type { Content } from "#core/shared/content.ts"
+import { toBytes } from "#core/shared/content/bytes.ts"
 
 // Limit the content, because the shell holds the whole script in memory, and base64 adds a third.
 const MAX_CONTENT_BYTES = toBytes(10_000_000) // 10 MB

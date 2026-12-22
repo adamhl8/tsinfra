@@ -2,11 +2,11 @@ import { type } from "arktype"
 import type { Result } from "ts-explicit-errors"
 import { err, isErr } from "ts-explicit-errors"
 
-import type { Bytes } from "#core/content/bytes.ts"
-import { toBytes } from "#core/content/bytes.ts"
 import type { HostFileAttributeDetails } from "#core/session/handlers/shared/filesystem/attributes.ts"
 import { statModeSchema } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
 import { buildStatCommand, STAT_OWNER_COLUMNS } from "#core/session/handlers/shared/filesystem/stat.ts"
+import type { Bytes } from "#core/shared/content/bytes.ts"
+import { toBytes } from "#core/shared/content/bytes.ts"
 import type { Shell } from "#core/transport/shell.ts"
 import { quoteShellArg, splitWords } from "#core/utils.ts"
 

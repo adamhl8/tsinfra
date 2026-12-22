@@ -3,10 +3,12 @@ import type { DistributedOmit } from "type-fest"
 
 import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { changeStepResultSchema } from "#core/session/handlers/shared/change-step-result.ts"
-import type { EnvOptions, SudoOptions } from "#core/session/handlers/shared/options/command.ts"
-import { envOptionsSchema, sudoOptionsSchema } from "#core/session/handlers/shared/options/command.ts"
+import type { SudoOptions } from "#core/session/handlers/shared/options/command.ts"
+import { sudoOptionsSchema } from "#core/session/handlers/shared/options/command.ts"
 import type { ConvergeStepKind } from "#core/session/step.ts"
 import { CONVERGE_STEP_KINDS } from "#core/session/step.ts"
+import type { EnvOptions } from "#core/shared/env-options.ts"
+import { envOptionsSchema } from "#core/shared/env-options.ts"
 
 /** The earlier steps a step depends on. Only steps that converge, because only they read the host's state, so not a run. */
 export type StepNeeds = ChangeStepResult<ConvergeStepKind>[]

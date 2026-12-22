@@ -1,7 +1,6 @@
 import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
 
-import { contentSchema, INVALID_CONTENT_REASON } from "#core/content.ts"
 import type { HandlerContext } from "#core/session/context.ts"
 import { compareFile } from "#core/session/handlers/file/comparison.ts"
 import { getHostFileDetails } from "#core/session/handlers/file/host-file-details.ts"
@@ -16,6 +15,7 @@ import { converge } from "#core/session/handlers/shared/converge.ts"
 import { claimPathAttributes } from "#core/session/handlers/shared/filesystem/attributes/claims.ts"
 import { validateHostPath } from "#core/session/handlers/shared/filesystem/path.ts"
 import { validateInput } from "#core/session/handlers/shared/validate-input.ts"
+import { contentSchema, INVALID_CONTENT_REASON } from "#core/shared/content.ts"
 
 export const handleFile = async (
   ctx: HandlerContext<"file">,

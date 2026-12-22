@@ -92,7 +92,7 @@ The tests check that binary input arrives intact, with the command's own exit co
 
 `sh -s` is not a login shell, so PATH additions from `.bashrc` or `.profile` do not load. A tool whose directory only those files add to PATH, like Go's, isn't found by name.
 
-A `shell` host option that replaces `sh -s` is planned (see [The `shell` host option](./roadmap.md#the-shell-host-option)), and a `path` option that adds to PATH is an idea (see [Maybe later](./roadmap.md#maybe-later)).
+A `path` option that adds to PATH is next (see [`env` and `path` on hosts, steps, and tools](./roadmap.md#env-and-path-on-hosts-steps-and-tools)), and a `shell` option that replaces `sh -s` is planned (see [The `shell` host option](./roadmap.md#the-shell-host-option)).
 
 ## File writes
 

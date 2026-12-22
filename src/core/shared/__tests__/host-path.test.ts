@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
 import { toHome } from "#core/__tests__/session.ts"
-import { resolvePath } from "#core/session/handlers/shared/filesystem/path.ts"
+import { resolvePath } from "#core/shared/host-path.ts"
 
 const HOME = toHome("/home/adam")
 

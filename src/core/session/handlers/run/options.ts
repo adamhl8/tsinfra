@@ -5,9 +5,9 @@ import type { ChangeStepResult } from "#core/session/handlers/shared/change-step
 import { changeStepResultSchema } from "#core/session/handlers/shared/change-step-result.ts"
 import type { Change } from "#core/session/handlers/shared/change.ts"
 import { changeSchema } from "#core/session/handlers/shared/change.ts"
-import type { EnvOptions } from "#core/session/handlers/shared/options/command.ts"
 import type { HandlerOptions } from "#core/session/handlers/shared/options/step.ts"
 import { nonEmptyStringSchema } from "#core/session/step.ts"
+import type { EnvOptions } from "#core/shared/env-options.ts"
 
 /** What makes a run run: the steps it follows, or `"always"`. */
 export type RunTrigger = ChangeStepResult[] | "always"

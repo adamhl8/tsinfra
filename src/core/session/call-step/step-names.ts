@@ -2,9 +2,9 @@ import type { Result } from "ts-explicit-errors"
 import { err } from "ts-explicit-errors"
 
 import type { HomeDirectory } from "#core/hosts/prepare/host-details/facts/home.ts"
-import { resolvePath } from "#core/session/handlers/shared/filesystem/path.ts"
 import type { ChangeStepKind, StepKind } from "#core/session/step.ts"
 import { isChangeStepKind, isPathStepKind } from "#core/session/step.ts"
+import { resolvePath } from "#core/shared/host-path.ts"
 
 /** Claims `stepName` for a step of `kind`, or fails when an earlier step has it. */
 type ClaimStepName = (stepName: string, kind: StepKind) => Result

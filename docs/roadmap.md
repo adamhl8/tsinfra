@@ -5,6 +5,7 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 <!-- toc -->
 
 - [Next](#next)
+  - [`env` and `path` on hosts, steps, and tools](#env-and-path-on-hosts-steps-and-tools)
 - [Planned](#planned)
   - [Running hosts in parallel](#running-hosts-in-parallel)
   - [Live progress](#live-progress)
@@ -36,7 +37,56 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 
 ## Next
 
-Nothing is queued. The next piece comes from [Planned](#planned).
+### `env` and `path` on hosts, steps, and tools
+
+An apply can install a program and then need it in a later step, but the program's directory isn't on `PATH`, because the shell setup that adds it isn't there yet. A new Mac hits this with Homebrew's, Bun's, and Node's programs. A step's `env` can only replace `PATH`, and a host has no option for it at all, so today every directory has to be on `PATH` before tsinfra starts, or in each command.
+
+`host()`, every step that takes `env`, and every tool take the same three options, and they work the same in each place:
+
+```ts
+const TOOL_DIRECTORIES = [path.join(os.homedir(), ".bun/bin"), "/opt/homebrew/bin"]
+
+// For the script's own code, like a Bun `$`, which runs on the control machine.
+process.env["PATH"] = [...TOOL_DIRECTORIES, process.env["PATH"]].join(":")
+
+export default host({ name: "macbook", target: "@local", path: TOOL_DIRECTORIES }, async (h) => {
+  await h.read("go version", { path: ["/opt/go/bin"] })
+})
+```
+
+- **`env` and `secretEnv`** set variables to exact values, the way a step's do today.
+- **`path`** is a list of directories that go in front of `PATH`, in the order given. The host's shell fills in the rest, so a script never reads the current value.
+- **The narrower scope wins.** The host's options apply first, then the step's, then the tool call's. In each, `env` applies before `path`. So a step's `path` goes in front of the host's, and a step's `env: { PATH }` replaces everything the host set.
+- **A directory doesn't have to exist yet.** Each command gets a new shell, so a step finds what an earlier step in the same apply installed.
+- **An entry must be absolute or start with `~/`,** with no `..` segment, the same as `file`'s paths, and `~/` is [`h.facts.home`](./steps.md#facts). It can't hold `:`, because `PATH` splits on it. A bad entry on `host()` fails when the host script loads.
+- **The host's options reach every step's commands,** `file`, `link`, and `dir` included, even though those take none of their own, because a `validate` command can need them.
+- **With `sudo: true`, they're set inside the root shell,** where a step's variables already go. Leaving `path` out there wouldn't protect root, because `sudo` itself is found on the same `PATH`, so the docs should say to list only directories you trust. A command's own `sudo` still gets the `PATH` sudo gives it.
+- **Preparation doesn't get them,** because it runs only tsinfra's own commands, and `~/` needs the home directory it reads.
+- **The control machine needs no option.** A script sets `process.env` for its own code, and those changes never reach a host's commands, on `@local` too, so `@local` works like any other host.
+
+Other approaches, and why they lost:
+
+- **Passing `process.env` on to `@local` commands** would mix the script's environment with the host's, and does nothing for an SSH host.
+- **[The `shell` host option](#the-shell-host-option)** with a login shell loads only what the host's profile already sets up, which is what's missing on a new machine.
+- **Only `env` on the host** would mean writing out an SSH host's whole `PATH`, because its values are literal.
+
+It's four pieces. The first two change no behavior:
+
+1. **Share the rules.** `host()` needs the rules for `env` and for paths, which live in the session's handlers today. The parts that only steps use stay there. `core/shared/` holds what more than one part of `core/` uses and none of them owns.
+   - **1a. The environment options:** move `EnvOptions` and its schema from `handlers/shared/options/command.ts` to `core/shared/`.
+   - **1b. The path rules:** move the path schemas and `resolvePath` from `handlers/shared/filesystem/path.ts` to `core/shared/`, with their test.
+   - **1c. Content:** move `content.ts` and `content/` to `core/shared/`, because the shell and the handlers both use them.
+2. **Set variables in order.** A shell takes one merged set of variables today. Give it a list of scopes, and export each in turn, so a later one wins. The step's and the tool call's become two scopes.
+3. **`path` on steps and tools.**
+   - **3a. The option:** `path` beside `env`, and its schema, with the errors tested.
+   - **3b. Applying it:** a scope's `path` goes in front of `PATH` after its variables, with `~/` resolved. The tests cover the order, and a program an earlier step installed.
+   - **3c. The report:** `path` in a step's and a tool call's `options:`, which shows only single values and named entries today, not a list.
+   - **3d. The docs:** `path` in the README, Steps, and Transport, in place of the advice to extend `PATH` inside the command.
+4. **All three on `host()`.**
+   - **4a. The options:** `env`, `secretEnv`, and `path` in `HostOptions`, with their load errors tested.
+   - **4b. Applying them:** as the first scope of every step's shell, with `secretEnv`'s values masked from the start.
+   - **4c. The Docker tests:** the same over SSH, and with real `sudo`.
+   - **4d. The docs:** the host options in the README, and what `PATH` starts as on each kind of host in Transport. An SSH command gets what the user's login shell sets up for a command that isn't interactive, so `.zshenv` and `config.fish` load, and `.profile` and `.zshrc` don't. Then delete this entry.
 
 ## Planned
 
@@ -155,7 +205,7 @@ A login shell has two pitfalls, which the user docs should warn about:
 - **Anything the profile prints lands in every command's stdout.** That breaks preparation's home directory read and `file`'s details, so a profile that prints can't be used.
 - **`bash -l` may not load PATH set in `.bashrc`.** A login bash reads `.profile`, which on Debian sources `.bashrc`. Debian's `.bashrc` stops early in a non-interactive shell, so a PATH line at its end never runs. Move the line into `.profile`. Adding `-i` loads `.bashrc`, but an interactive bash reading a pipe writes prompts and job-control warnings to stderr, which lands on the record.
 
-A `path` option may fit that case better (see [Maybe later](#maybe-later)).
+The [`env` and `path` options](#env-and-path-on-hosts-steps-and-tools) cover most of that case without either pitfall. What's left for `shell` is a host whose profile sets up more than a script wants to repeat.
 
 ### Ordering between hosts
 
@@ -447,11 +497,6 @@ Opt-in features with no real case yet:
 - **Run something before a change, only when the change will happen,** like Salt's `prereq`, which drains a load balancer before a deploy, and Chef's `notifies ... :before`. The likely shape is a `before` option on `file`, and maybe `link`, taking a command or a function given `exec`, like a fix. It runs only in `apply`, only when the comparison shows a change, and right before the write, and `plan` lists it under the change. The case is an app that writes its config when it stops, like qBittorrent: stop it in `before`, and start it with a `run` whose `after` names the `file`. A `run` with `after` already covers the half after the change, and an `ensure`'s fix can start with the stop, so neither needs a hook.
 - **Reset the connection,** like Ansible's `meta: reset_connection`. A user added to a group, like `incus-admin` or `docker`, doesn't get it in commands that reuse the ControlMaster connection that logged in before the change. A rerun within `ControlPersist` reuses it too. Dropping the master makes the next command log in again. `h.reboot` will drop it too, so the two can share that code. Until then, use `sudo`, or `sg <group> -c '...'`.
 - **Log in with an SSH password,** like Ansible's `--ask-pass`. Today `BatchMode=yes` stops ssh from prompting, so a host that only takes a password fails in preparation with ssh's `Permission denied (publickey,password)`. ssh can ask a helper instead of the terminal, with `SSH_ASKPASS` and `SSH_ASKPASS_REQUIRE=force` (OpenSSH 8.4 and later), the same way sudo's askpass works. The helper runs on the control machine and prints a variable, so it holds no secret. Only the connection that opens the ControlMaster logs in, so a host needs the password once per run. It fits the sudo prompt's flow: `buildHostDetails` stops a host whose `Permission denied` lists `password`, then `finishHostDetails` prompts for it, opens the connection, and goes straight on to sudo, prompting for that too if needed. Each host's prompts come together, one host at a time. A key's passphrase would come through the same helper, and ssh's prompt text tells the two apart.
-- **A `path` host option,** a list of directories prepended to `PATH` in every command, like pyinfra's `_env` and Ansible's `environment`, but only for PATH. It covers the case the `shell` option is for, a tool installed outside the default PATH, like Go's. It has none of a login shell's pitfalls (see [The `shell` host option](#the-shell-host-option)).
-  - **How it works:** a transport wrapper, like the one that adds the `sudo` function, starts each script with `PATH=<entries>:"$PATH"` and `export PATH`. It wraps each command after the recorder has seen it, so the record shows the script as written.
-  - **Under sudo:** sudo resets PATH to its `secure_path`, so a `sudo: true` step gets the same line inside its nested shell. A `sudo` command inside a script still gets sudo's own PATH.
-  - **Entries:** an entry must be absolute or start with `~/`. A `~/` entry resolves against the home directory that preparation reads, like `file`'s paths. An entry can't hold `:`, because PATH splits on it.
-  - **Why not `env`:** a step's `env` sets literal values for that one step, so it can't extend `PATH`. `path` would prepend to it in every command on the host.
 - **A prompt step that returns a value,** a `read` answered by the user, like `h.prompt(name, { secret: true })`, for values that only exist at run time, like a Plex claim token or a 2FA code. The script decides when to ask, like only when a `read` shows the server isn't claimed yet. It prompts in `plan` too, so later steps can show a real diff. Ansible's `pause` saves its answer the same way. It probably needs a name other than `h.prompt`, like `h.input`, because `prompt` is already the option on `h.manual` and a run that asks a person to do the work, and `h.prompt` would read like one of those (see [`manual`](./steps.md#manual) and [Runs that prompt](./steps.md#runs-that-prompt)).
 
   It reuses the sudo prompt's pieces and the terminal lock, the same way a [`manual`](./steps.md#manual) step does.

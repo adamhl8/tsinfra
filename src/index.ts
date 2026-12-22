@@ -30,7 +30,7 @@ export type { ReadOptions } from "#core/session/handlers/read.ts"
 export type { CommandRunOptions, PromptRunOptions, RunOptions, RunTrigger } from "#core/session/handlers/run/options.ts"
 export type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 export type { Change, ChangeFunction } from "#core/session/handlers/shared/change.ts"
-export type { Content } from "#core/content.ts"
+export type { Content } from "#core/shared/content.ts"
 export type { FileMode, OctalMode, SymbolicMode } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
 export {
   GROUP_DIRECTORY_MODE,
@@ -47,7 +47,8 @@ export type {
   FileAttributeOptions as FileAttributes,
   FileOwner,
 } from "#core/session/handlers/shared/options/attributes.ts"
-export type { EnvOptions, InputOptions, MaskOptions } from "#core/session/handlers/shared/options/command.ts"
+export type { EnvOptions } from "#core/shared/env-options.ts"
+export type { InputOptions, MaskOptions } from "#core/session/handlers/shared/options/command.ts"
 export type { StepNeeds } from "#core/session/handlers/shared/options/step.ts"
 export type { AutoVerifyOptions, VerifyOptions } from "#core/session/handlers/shared/options/verify.ts"
 export type { ChangeTools, Exec, Inspect, ReadTools } from "#core/session/handlers/tools.ts"

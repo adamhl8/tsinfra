@@ -1,8 +1,8 @@
 import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
 
-import type { Content } from "#core/content.ts"
-import { readContentBytes } from "#core/content/read.ts"
+import type { Content } from "#core/shared/content.ts"
+import { readContentBytes } from "#core/shared/content/read.ts"
 import type { CommandOutput, Transport } from "#core/transport.ts"
 import { addEnvPrelude, wrapCommandWithInput, wrapInRootShell } from "#core/transport/utils.ts"
 import { createCommandExitError } from "#core/utils.ts"
