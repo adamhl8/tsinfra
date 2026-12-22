@@ -1,3 +1,17 @@
+## [0.23.0](https://github.com/adamhl8/tsinfra/compare/v0.22.0..v0.23.0) - 2026-12-22
+
+### 🚀 Features
+
+- _(core)_ reject options a step, tool, or host doesn't take ([66b98f5](https://github.com/adamhl8/tsinfra/commit/66b98f50d4e122574ba842f2ada727deb6be4a0a) by @adamhl8)
+
+- _(core)_ add env, secretEnv, and path options to hosts ([73d1927](https://github.com/adamhl8/tsinfra/commit/73d1927fe426c2d63027a23604485d8d3df95f47) by @adamhl8)
+
+- _(core)_ add path option to steps and tools ([8ec256e](https://github.com/adamhl8/tsinfra/commit/8ec256e921e009809f1d3a0b6c9690be9a92c69f) by @adamhl8)
+
+### 🚜 Refactor
+
+- _(core)_ move env options, path rules, and content to shared ([11e2c36](https://github.com/adamhl8/tsinfra/commit/11e2c367fb2828750481ca8e6c407565625df550) by @adamhl8)
+
 ## [0.22.0](https://github.com/adamhl8/tsinfra/compare/v0.21.0..v0.22.0) - 2026-12-21
 
 ### 🚀 Features
