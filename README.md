@@ -32,6 +32,7 @@ Write one script per machine. A script reads top to bottom and is made of idempo
   - [`read` and `inspect`](#read-and-inspect)
 - [Commands](#commands)
   - [Values and secrets](#values-and-secrets)
+  - [Adding to `PATH`](#adding-to-path)
 - [Needs](#needs)
 - [Failures](#failures)
 - [Output](#output)
@@ -247,6 +248,7 @@ Compares `want` with what `check` answers. When they differ, `apply` runs `fix`,
 - `fix`: a command, or an async function given `{ exec, inspect }`. The function also gets `want` and what `check` found: `{ want }` for a boolean, `{ got, want }` for a string or a list, `{ want, missing, extra }` for a set, and `{ got, want, unmet, extra, nestedExtra, differing }` for a record, where `unmet` is `want` pruned to what the host doesn't match at any depth, `extra` and `nestedExtra` are what the host has that `want` doesn't, and `differing` marks each key that differs, for a fix that rewrites whole values. It only runs in `apply`.
 - `verify` (default: `true`): run `check` again after `fix`, and fail if the state still differs
 - `env`, `secretEnv`: see [Values and secrets](#values-and-secrets)
+- `path`: see [Adding to `PATH`](#adding-to-path)
 - `needs`: see [Needs](#needs)
 
 ```ts
@@ -382,7 +384,7 @@ h.manual(name: string, options: ManualOptions): Promise<ChangeStepResult>
 
 An `ensure` that a person finishes, for work no command can do. When `check` differs, `apply` runs `fix`, if there is one, then prompts on the terminal until `check` matches. `plan` only runs `check`, and shows the prompt under the step.
 
-- `want`, `check`, `env`, `secretEnv`, `needs`: the same as `ensure`'s
+- `want`, `check`, `env`, `secretEnv`, `path`, `needs`: the same as `ensure`'s
 - `fix` (optional): what tsinfra does first. When it's enough, the step never prompts.
 - `prompt`: what the person does
 - `autoVerify` (default: `false`): also run `check` every 2 seconds while the prompt waits, not only at Enter. An object sets its own `interval`, and a `timeout` that fails the step.
@@ -532,7 +534,7 @@ Runs a command, or prompts a person, with no check, for work that something in t
   - `"always"`: run on every `apply`
 - `command`: a command, or an async function given `{ exec, inspect }` that runs several commands. It only runs in `apply`.
 - `prompt`: what a person does once the run triggers, in place of `command`. Enter means it's done. It only prompts in `apply`.
-- `env`, `secretEnv`: see [Values and secrets](#values-and-secrets). Only a run with `command` takes them.
+- `env`, `secretEnv`, `path`: see [Values and secrets](#values-and-secrets) and [Adding to `PATH`](#adding-to-path). Only a run with `command` takes them.
 
 ```ts
 const unit = await h.file("/etc/systemd/system/sonarr.service", sonarrUnit, { sudo: true })
@@ -580,7 +582,7 @@ Run a command in both `plan` and `apply`, and return what it printed, for facts 
 
 - `read` returns stdout, and fails on a non-zero exit.
 - `inspect` returns stdout, stderr, and the exit code, and never fails on a non-zero exit.
-- Options: `env`, `secretEnv`, and `maskOutput` (see [Values and secrets](#values-and-secrets))
+- Options: `env`, `secretEnv`, and `maskOutput` (see [Values and secrets](#values-and-secrets)), and `path` (see [Adding to `PATH`](#adding-to-path))
 
 ```ts
 const cpuCount = Number(await h.read("nproc"))
@@ -632,7 +634,7 @@ await h.read('curl -fsSL -H "Authorization: Bearer $TOKEN" "$URL"', {
 ```
 
 - Any value works as-is, with spaces, quotes, or `$` in it, because the shell reads it as a value, never as code.
-- Values must be strings, like `String(port)`. They're literal, so `"$PATH"` in a value isn't expanded.
+- Values must be strings, like `String(port)`. They're literal, so `"$PATH"` in a value isn't expanded. Use [`path`](#adding-to-path) to add to `PATH`.
 - The variables reach every command in the step, including each tool call in its functions.
 - A tool call can take its own `env` and `secretEnv`, for a value only its function has, like a secret a fix fetches. They're added to the step's for that one command, and win for a name both set.
 - They're exported, so a tool that reads its credentials from the environment gets them, like `h.read("gh api user", { secretEnv: { GH_TOKEN: token } })`.
@@ -659,6 +661,24 @@ await h.ensure("Set the API token", {
   secretEnv: { TOKEN: token },
 })
 ```
+
+---
+
+### Adding to `PATH`
+
+`path` puts directories in front of `PATH`, for a program the host doesn't find on its own. Everything that takes `env` takes it:
+
+```ts
+await h.read("go version", { path: ["/opt/go/bin"] })
+```
+
+- Each directory is absolute or starts with `~/`, the SSH user's home.
+- It doesn't have to exist yet, so a step can run a program an earlier step installed.
+- A tool call's directories go in front of its step's.
+- A program run with `sudo` in the command may not see them, because sudo can use a `PATH` of its own.
+
+> [!WARNING]
+> List only directories you trust. The shell finds `sudo` through `PATH` too, so a program named `sudo` in one of them would run in its place, and could get the host's sudo password.
 
 ## Needs
 

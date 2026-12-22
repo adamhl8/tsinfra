@@ -14,7 +14,7 @@ const OPTION_VALUES_LEVEL: Verbosity = 3
 
 type OptionsRecordValue = NonNullable<ValueOf<StepOptionsRecord>>
 
-/** Returns an option, or an entry of one, with a flag, a duration, or a text as its value. */
+/** Returns an option, or an entry of one, with a flag, a duration, a text, or a list as its value. */
 const toValueStepOption = (name: string, namedBy: StepOptionNamedBy, value: StepOptionValue["value"]): StepOption => ({
   name,
   namedBy,
@@ -23,11 +23,11 @@ const toValueStepOption = (name: string, namedBy: StepOptionNamedBy, value: Step
 })
 
 /**
- * Returns an option as a node: a flag, a duration, or a text as its value, or the parts of a record, like `env`'s
- * variables or a wait's `timeout`, as an entry each.
+ * Returns an option as a node: a flag, a duration, a text, or a list as its value, or the parts of a record, like
+ * `env`'s variables or a wait's `timeout`, as an entry each.
  */
 const toStepOption = (name: string, value: OptionsRecordValue): StepOption => {
-  if (typeof value !== "object") return toValueStepOption(name, "tsinfra", value)
+  if (typeof value !== "object" || Array.isArray(value)) return toValueStepOption(name, "tsinfra", value)
 
   const entriesNamedBy = Object.hasOwn(TSINFRA_ENTRY_OPTIONS, name) ? "tsinfra" : "script"
   const optionEntries = entries(value).map(([entryName, entryValue]) =>

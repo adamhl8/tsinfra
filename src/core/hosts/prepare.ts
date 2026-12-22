@@ -86,7 +86,7 @@ const finishHost = async (initializedHost: InitializedHost): Promise<Result<Prep
 
   const { facts, transport, sudoPassword } = readyHostDetails
   const meta = createHostMeta(loadedHost.name, facts.home, sudoPassword)
-  const sessionRecorder = createSessionRecorder(hostRecord, loadedHost.options, transport, meta)
+  const sessionRecorder = createSessionRecorder({ transport, meta, home: facts.home }, hostRecord, loadedHost.options)
   const hostSetup: HostSetup = { meta, facts, savedStateManager, sessionRecorder }
   return { preparation: "prepared", hostFn: loadedHost.fn, hostRecord, hostSetup }
 }

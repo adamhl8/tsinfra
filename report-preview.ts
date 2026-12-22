@@ -176,8 +176,8 @@ const createScenarios = (dir: string): Scenario[] => {
       // secret one. `link`: a new link with a missing target and its warning, a link that was already right with the
       // same warning, and a changed target with a `target mode:` row under it. `dir`: a new directory with `exists:`, and
       // `mode:` and a numeric `group:` against `(none)`.
-      // A read with `env`, `secretEnv`, and `input`, with a multi-line, an empty, a padded, and a masked value, and the
-      // input as a muted stand-in at `-vvv`.
+      // A read with `env`, `secretEnv`, `path`, and `input`, with a multi-line, an empty, a padded, and a masked value,
+      // a list, and the input as a muted stand-in at `-vvv`.
       // Commands at `-vv`, with the tools that ran them and a tool call's options, and their phases, output, labels, and
       // the tool call's option values at `-vvv`.
       // An `ensure` that waits for its fix to take effect: how many times it checked from `-v`, with its check's log once
@@ -300,6 +300,7 @@ const createScenarios = (dir: string): Scenario[] => {
         await h.read(String.raw`printf '%s\n' "$URL" "$NOTES"; wc -l; echo 'a warning on stderr' >&2`, {
           env: { URL: "https://example.com", NOTES: "first line\nsecond line", EMPTY: "", PADDED: " padded" },
           secretEnv: { TOKEN: "s3cret-token" },
+          path: ["/opt/go/bin", "~/.bun/bin"],
           input: "first line\nsecond line\n",
         })
 

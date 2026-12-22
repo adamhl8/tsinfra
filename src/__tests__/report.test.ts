@@ -3106,12 +3106,37 @@ describe("renderHostBlock for a tool call's options", () => {
     ])
   })
 
+  it("should show a tool call's path under its command", async () => {
+    const hostSession = await createSession("apply")
+    await hostSession.host.run("Check it", {
+      after: "always",
+      command: async ({ exec }) => {
+        await exec("true", { path: ["/opt/go/bin"] })
+      },
+    })
+
+    expect(
+      ([2, 3] as const).map((verbosity) =>
+        renderRecord(hostSession.hostRecord, "apply", verbosity)?.split("\n").slice(3),
+      ),
+    ).toStrictEqual([
+      ["        (exec) $ true", "                   options: path"],
+      [
+        "        (exec) $ true",
+        "                   options:",
+        "                     path: /opt/go/bin",
+        "                   output:",
+        "                     exit: 0",
+      ],
+    ])
+  })
+
   it("should show no options for a tool call given only defaults", async () => {
     const hostSession = await createSession("apply")
     await hostSession.host.run("Check it", {
       after: "always",
       command: async ({ exec }) => {
-        await exec("true", { maskOutput: false })
+        await exec("true", { path: [], maskOutput: false })
       },
     })
 
@@ -3205,6 +3230,26 @@ describe("renderHostBlock for a step's options", () => {
       "a",
       "  · observed: (read) true",
       "      options: env { URL, PORT }, secretEnv { TOKEN }",
+    ])
+  })
+
+  it("should name path with -vv, and show each entry on its own line as the script wrote it with -vvv", async () => {
+    const hostSession = await createSession()
+    await hostSession.host.read("true", { env: { URL: "u" }, path: ["/opt/go/bin", "~/.bun/bin"] })
+
+    expect(renderRecord(hostSession.hostRecord, "apply", 2)?.split("\n")).toStrictEqual([
+      "a",
+      "  · observed: (read) true",
+      "      options: env { URL }, path",
+    ])
+    expect(renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n").slice(2)).toStrictEqual([
+      "      options:",
+      "        env:",
+      "          URL: u",
+      "        path: /opt/go/bin",
+      "              ~/.bun/bin",
+      "      output:",
+      "        exit: 0",
     ])
   })
 

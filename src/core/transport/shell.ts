@@ -22,12 +22,22 @@ export interface CommandRecorder {
   recordCommand: (shellCommand: ShellCommand) => RecordOutput
 }
 
+/** The environment a shell sets before each command. */
+export interface ShellEnvironment {
+  /** Variables exported before each command. */
+  variables: Record<string, string>
+  /** Directories that go in front of `PATH`, once the variables are exported. Each is absolute. */
+  path: string[]
+}
+
 /** What a shell is bound to when it's created, and uses for every command it runs. */
 export interface ShellOptions {
   /** Runs each command as root, in a `sudo sh -s`. */
   sudo?: boolean
-  /** Variables exported before each command. */
-  variables?: Record<string, string>
+  /** The environment's variables. */
+  variables?: ShellEnvironment["variables"]
+  /** The environment's `path`. */
+  path?: ShellEnvironment["path"]
   /** Records each command and its output. A shell without one records nothing. */
   commandRecorder?: CommandRecorder
 }
@@ -56,7 +66,7 @@ export interface Shell {
  * it has a command recorder. `exec` and `inspect` take only what's for one command.
  */
 export const createShell = (transport: Transport, shellOptions: ShellOptions = {}): Shell => {
-  const { sudo = false, variables = {}, commandRecorder } = shellOptions
+  const { sudo = false, variables = {}, path = [], commandRecorder } = shellOptions
 
   /** Runs `cmd` the way `shellOptions` binds it to, with `options` for this command, recording it when it can. */
   const runCommand = async (cmd: string, options: ShellCallOptions): Promise<Result<CommandOutput>> => {
@@ -70,7 +80,7 @@ export const createShell = (transport: Transport, shellOptions: ShellOptions = {
     const cmdWithInput = inputBytes === undefined ? cmd : wrapCommandWithInput(cmd, inputBytes)
     // Add the prelude before the root shell wraps the command, so the variables are set inside the root shell, and
     // sudo's reset of the environment can't drop them.
-    const scriptWithEnv = addEnvPrelude(cmdWithInput, variables)
+    const scriptWithEnv = addEnvPrelude(cmdWithInput, variables, path)
     const script = sudo ? wrapInRootShell(scriptWithEnv) : scriptWithEnv
     const output = await transport(script)
     recordOutput?.(output, maskOutput)

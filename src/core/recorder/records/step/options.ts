@@ -8,6 +8,7 @@ import type { InputOptions, MaskOptions } from "#core/session/handlers/shared/op
 import type { StepShellOptions } from "#core/session/handlers/shared/options/step.ts"
 
 const NO_VARIABLES: Record<string, string> = {}
+const NO_PATH_ENTRIES: string[] = []
 
 /**
  * The defaults of the options a step's or a tool call's record holds, so the recorder leaves out any option still at
@@ -19,6 +20,7 @@ export const RECORDED_OPTION_DEFAULTS = {
   sudo: false,
   env: NO_VARIABLES,
   secretEnv: NO_VARIABLES,
+  path: NO_PATH_ENTRIES,
   secret: false,
   overwrite: true,
   force: false,
@@ -62,8 +64,8 @@ export type StepOptionsRecord = {
     : RecordableOptions[K]
 }
 
-/** The part of an option's recorded value that holds entries, or `never` for an option with none. */
-type RecordedEntries<K extends keyof StepOptionsRecord> = Extract<StepOptionsRecord[K], object>
+/** The part of an option's recorded value that holds entries, or `never` for an option with none, like a list. */
+type RecordedEntries<K extends keyof StepOptionsRecord> = Exclude<Extract<StepOptionsRecord[K], object>, unknown[]>
 
 /** The options whose entries tsinfra names, because their keys are literal, not an index signature's. */
 type TsinfraEntryOptionName = {

@@ -4,7 +4,7 @@ import path from "node:path"
 import { makeTempDir } from "@adamhl8/configs/test"
 import { attempt, isErr, messageChain } from "ts-explicit-errors"
 
-import { castInvalid, createSession, getFailureMessage } from "#core/__tests__/session.ts"
+import { castInvalid, createSession, getFailureMessage, writeFakeTool } from "#core/__tests__/session.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import { getStepCommands } from "#core/recorder/records/step.ts"
 import type { Host } from "#core/session.ts"
@@ -193,6 +193,127 @@ describe("env and secretEnv", () => {
     expect(getFailureMessage(hostSession)).toBe(
       "failed to compare the host with what the step wants -> failed to validate the options given to 'read' -> must be names in only one of env and secretEnv (was 'TOKEN')",
     )
+  })
+})
+
+describe("path", () => {
+  it("should let a step run a program an earlier step installed", async () => {
+    const { host: h } = await createSession()
+    const binDir = path.join(await makeTempDir(), "bin")
+    const toolPath = path.join(binDir, "late-tool")
+
+    await h.ensure("Install late-tool", {
+      want: true,
+      check: "command -v late-tool",
+      fix: `mkdir '${binDir}' && printf '#!/bin/sh\\necho found' >'${toolPath}' && chmod +x '${toolPath}'`,
+      path: [binDir],
+    })
+
+    expect(await h.read("late-tool", { path: [binDir] })).toBe("found")
+  })
+
+  it("should put a tool call's entries in front of its step's, and both in front of PATH", async () => {
+    const { host: h } = await createSession()
+    const hostPath = await h.read('printf %s "$PATH"')
+    const toolPaths: string[] = []
+
+    await h.run("Read PATH", {
+      after: "always",
+      path: ["/step-1", "/step-2"],
+      command: async ({ exec }) => {
+        toolPaths.push(
+          await exec('printf %s "$PATH"', { path: ["/tool-1", "/tool-2"] }),
+          await exec('printf %s "$PATH"'),
+        )
+      },
+    })
+
+    expect(toolPaths).toStrictEqual([`/tool-1:/tool-2:/step-1:/step-2:${hostPath}`, `/step-1:/step-2:${hostPath}`])
+  })
+
+  it("should put every entry in front of a PATH that env sets, wherever it's set", async () => {
+    const { host: h } = await createSession()
+    const toolPaths: string[] = []
+
+    await h.run("Read PATH", {
+      after: "always",
+      env: { PATH: "/from-step" },
+      path: ["/step"],
+      command: async ({ exec }) => {
+        toolPaths.push(
+          await exec('printf %s "$PATH"', { path: ["/tool"] }),
+          await exec('printf %s "$PATH"', { env: { PATH: "/from-tool" } }),
+        )
+      },
+    })
+
+    expect(toolPaths).toStrictEqual(["/tool:/step:/from-step", "/step:/from-tool"])
+  })
+
+  it("should resolve ~/ to the host's home, on a step and a tool call", async () => {
+    const { host: h, home } = await createSession()
+    const toolPaths: string[] = []
+
+    await h.run("Read PATH", {
+      after: "always",
+      env: { PATH: "/only" },
+      path: ["~/step/bin"],
+      command: async ({ exec }) => {
+        toolPaths.push(await exec('printf %s "$PATH"', { path: ["~/tool/bin"] }))
+      },
+    })
+
+    expect(toolPaths).toStrictEqual([`${home}/tool/bin:${home}/step/bin:/only`])
+  })
+
+  it("should find a program in a directory whose name holds shell syntax", async () => {
+    const { host: h } = await createSession()
+    const binDir = path.join(await makeTempDir(), `a b'c "$HOME"`)
+    await writeFakeTool(binDir, "odd-tool", "echo found")
+
+    expect(await h.read("odd-tool", { path: [binDir] })).toBe("found")
+  })
+
+  it("should leave PATH as it is for an empty list", async () => {
+    const { host: h } = await createSession()
+
+    expect(await h.read('printf %s "$PATH"', { env: { PATH: "/only" }, path: [] })).toBe("/only")
+  })
+
+  it.each([
+    ["a relative path", ["/opt/go/bin", "bin"], "path[1] must be an absolute path, starting with / or ~/"],
+    ["a path with a variable", ["$HOME/bin"], "path[0] must be an absolute path, starting with / or ~/"],
+    ["a path with a '..' segment", ["/opt/../bin"], "path[0] must be a path without a '..' segment"],
+    ["a path with a ':'", ["/opt/a:/opt/b"], "path[0] must be a path without a ':'"],
+    ["a value that isn't an array", castInvalid("/opt/go/bin"), "path must be an array"],
+  ])("should fail the step for %s", async (_, pathEntries, reason) => {
+    const { host: h } = await createSession()
+
+    expect(await readOrMessage(h, "true", { path: pathEntries })).toBe(
+      `failed to validate the options given to 'read' -> ${reason}`,
+    )
+  })
+
+  it("should fail a tool for a relative path", async () => {
+    const hostSession = await createSession("plan")
+    await attempt(async () =>
+      hostSession.host.ensure("Install go", {
+        want: "",
+        check: async ({ read }) => read("true", { path: ["bin"] }),
+        fix: "false",
+      }),
+    )
+
+    expect(getFailureMessage(hostSession)).toBe(
+      "failed to compare the host with what the step wants -> failed to validate the options given to 'read' -> path[0] must be an absolute path, starting with / or ~/",
+    )
+  })
+
+  it("should accept an empty list, an absolute path, and a path that starts with ~/", async () => {
+    const { host: h } = await createSession()
+
+    expect(await readOrMessage(h, "echo a", { path: [] })).toBe("a")
+    expect(await readOrMessage(h, "echo b", { path: ["/opt/go/bin", "~/.bun/bin"] })).toBe("b")
   })
 })
 

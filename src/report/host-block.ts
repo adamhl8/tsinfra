@@ -166,7 +166,7 @@ export type StepOptionNamedBy = "tsinfra" | "script"
 
 /** An option's value, with the levels it shows at. A secret value is masked. */
 export interface StepOptionValue extends PieceLevels {
-  value: string | boolean | Milliseconds
+  value: string | string[] | boolean | Milliseconds
 }
 
 /** Tsinfra's own aside about the details around it, as its kind, so the report picks the words. */

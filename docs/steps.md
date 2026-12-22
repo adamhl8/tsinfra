@@ -84,10 +84,11 @@ type MaskOptions = {
   maskOutput?: boolean // mask the output like a secret, here and in every later command on the host
 }
 
-// Variables every command in the step references as "$NAME", including its functions' tool calls.
+// What's set in the environment of every command in the step, including its functions' tool calls.
 type EnvOptions = {
-  env?: Record<string, string>
+  env?: Record<string, string> // referenced as "$NAME"
   secretEnv?: Record<string, string> // shown as [MASKED] wherever they'd show, from then on
+  path?: string[] // directories that go in front of PATH, in this order
 }
 
 type InputOptions = {
@@ -187,7 +188,7 @@ Two shapes follow from that:
 
 **Let commands print.** Don't add `-q`, `--quiet`, or `>/dev/null` just because nothing reads a command's output. tsinfra records every command's output under its step, and the report shows none of it by default, so quieting a command only hides it from `-vvv` and from a failure's error, which is when you'd want it. Keep a quiet flag only where it changes the output a script uses, like `docker compose ps -q` printing only container IDs.
 
-`read`, `inspect`, and `exec` are the tools. Each runs one command and takes `ToolOptions`: `env`, `secretEnv`, `input`, and `maskOutput`. `read` and `exec` return stdout and fail on a non-zero exit. `inspect` never fails on a non-zero exit, for a command whose exit code or stderr is the answer.
+`read`, `inspect`, and `exec` are the tools. Each runs one command and takes `ToolOptions`: `env`, `secretEnv`, `path`, `input`, and `maskOutput`. `read` and `exec` return stdout and fail on a non-zero exit. `inspect` never fails on a non-zero exit, for a command whose exit code or stderr is the answer.
 
 **Values go into a command as environment variables,** not into its text. A step takes `env` and `secretEnv`, and its commands reference them the way shell scripts do, as `"$NAME"`:
 
@@ -208,11 +209,7 @@ await h.read("gh api user", { secretEnv: { GH_TOKEN: token } })
 
 A `sudo` in the command still gets a variable the command names, like `sudo tee "$FILE"`, because the shell expands it before `sudo` runs. A program run under `sudo` doesn't see the exported variables themselves, because sudo resets the environment, so `sudo gh api user` gets no `GH_TOKEN`.
 
-A name must be a valid shell name, made of letters, digits, and underscores, and not starting with a digit. Any valid name works, `PATH` and `HOME` included, but a name can't be in both `env` and `secretEnv`. A value must be a string, and tsinfra doesn't convert one, so a port goes in as `String(port)`. Values are literal, so a value can't expand another variable. `env: { PATH: "/opt/go/bin:$PATH" }` sets `PATH` to that exact text. Extend `PATH` in the command instead, where the shell expands it:
-
-```ts
-await h.read('PATH="/opt/go/bin:$PATH" go version')
-```
+A name must be a valid shell name, made of letters, digits, and underscores, and not starting with a digit. Any valid name works, `PATH` and `HOME` included, but a name can't be in both `env` and `secretEnv`. A value must be a string, and tsinfra doesn't convert one, so a port goes in as `String(port)`. Values are literal, so a value can't expand another variable. `env: { PATH: "/opt/go/bin:$PATH" }` sets `PATH` to that exact text. Use `path` to add to it.
 
 `env` and `secretEnv` on a step reach every command it runs: a string `check` or `fix`, a run's command, and every tool call inside a check, fix, or run function. The tools take them too, for a value that only exists inside a function, like a container ID from one `exec`, or a secret a fix fetches itself, so `plan` never fetches it:
 
@@ -224,6 +221,19 @@ fix: async ({ exec }) => {
 ```
 
 A call's variables are added to the step's for that one command, so a name the step also sets takes the call's value, only for that call. A name can't be in both of one call's `env` and `secretEnv`, the same as a step's. A call's `secretEnv` joins the host's secrets, so it's masked from that call on.
+
+**`path` adds directories to `PATH`,** for a program the host's own `PATH` doesn't find. Everything that takes `env` takes it, and it reaches the same commands:
+
+```ts
+await h.read("go version", { path: ["/opt/go/bin"] })
+```
+
+- **The directories go in front of `PATH`,** in the order given, and the host's own `PATH` stays behind them.
+- **It adds up, where a variable replaces.** A tool call's directories go in front of its step's, and both go in front of a `PATH` that `env` sets.
+- **A directory doesn't have to exist yet.** Each command gets a new shell, so a step finds a program an earlier step in the same apply installed.
+- **Each must be absolute or start with `~/`,** the SSH user's home, with no `..` segment, the same as [`file`](#file)'s path. It can't hold a `:`, because `PATH` splits on it.
+- **A program run with `sudo` in the command may not see them,** because sudo can use a `PATH` of its own. Give that program's full path.
+- **List only directories you trust.** The shell finds `sudo` through `PATH` too, so a program named `sudo` in one of them would run in its place, and could get the host's sudo password.
 
 **A value that could hold shell syntax goes in through `env`, not into the command string.** A command string is code, and tsinfra runs it as written, so a value put into it is read as code too. A space or a newline in it breaks the command, and a `;` or `$(...)` runs part of it. Through `env`, the shell only ever reads it as a value. What decides it is the value's shape, not where it came from. A value with a known, safe shape, like a package name, a version, or a path you wrote, can go into the string, even when it came from a host's output, like the names a list check found. A value whose shape you don't control goes through `env`: file names from `ls`, a message, a file's contents, user input, or anything fetched that could hold more than you expect. A secret always goes through `secretEnv`, whatever its shape, so it's masked.
 
@@ -315,7 +325,7 @@ const container = await h.inspect("systemd-detect-virt --container")
 if (container.exitCode !== 0) await tuneKernel(h)
 ```
 
-It takes the same options as `read`: `env`, `secretEnv`, `input`, and `maskOutput`, which masks its stdout.
+It takes the same options as `read`: `env`, `secretEnv`, `path`, `input`, and `maskOutput`, which masks its stdout.
 
 Check, fix, and run functions get an `inspect` tool too. A command that could not run at all, like one on an unreachable host, still fails the host.
 
@@ -618,6 +628,7 @@ type EnsureOptions<T extends WantOf<T>> = {
   verify?: boolean | VerifyOptions // default true
   env?: Record<string, string> // see EnvOptions
   secretEnv?: Record<string, string>
+  path?: string[]
   needs?: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "manual">[] // earlier steps this step's check depends on
 }
 
@@ -1048,6 +1059,7 @@ type ManualOptions<T extends WantOf<T>> = {
   autoVerify?: boolean | AutoVerifyOptions // default false: the check runs only at Enter
   env?: Record<string, string> // see EnvOptions
   secretEnv?: Record<string, string>
+  path?: string[]
   needs?: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "manual">[] // earlier steps this step's check depends on
 }
 
@@ -1080,7 +1092,7 @@ When the check differs in `apply`, the step runs its fix if it has one, and chec
 - **`autoVerify` also runs the check every `interval`,** and moves on as soon as it matches, without you going back to the terminal, the way `gh auth login` waits for a login in the browser. It suits work done outside the terminal, like a System Settings toggle. `true` checks every 2 seconds, and an object sets its own `interval` or `timeout`, the way `verify` takes `true` or a wait on `ensure`. It's `false` by default, so the check runs only when you say you're done, which matters for a check that's slow, costs something, or logs. A check that `autoVerify` runs says nothing when it still differs, so only a check you asked for at Enter does. The prompt says verify, like the option, because these checks are the step's verify phase, which the report shows under `verify:`.
 - **Only `autoVerify`'s `timeout` fails the step,** counted from when the prompt shows. It warns `verification failed after the 5m timeout, skipping host` on the terminal, and the step fails with the same words, "verification failed after the 5m timeout", so the report says what the terminal did. It's optional, unlike a wait's on `ensure`, because someone at the terminal can press Ctrl-D, and a timeout could fail the step while they're still working.
 - **It has no `verify`,** because it always checks: the check is how it knows you're done.
-- **It shares the rest with `ensure`:** `want` and its kinds, `check`, the comparison, the `FixDifference` a fix function gets, `needs`, and `env` and `secretEnv`. It returns `ChangeStepResult<"manual">`, so `after` and `needs` take it. What it can't do is fail at the first mismatch after the fix, which is what `ensure` is for.
+- **It shares the rest with `ensure`:** `want` and its kinds, `check`, the comparison, the `FixDifference` a fix function gets, `needs`, and `env`, `secretEnv`, and `path`. It returns `ChangeStepResult<"manual">`, so `after` and `needs` take it. What it can't do is fail at the first mismatch after the fix, which is what `ensure` is for.
 - **A fix a person finishes stays one step,** like a fix that sends requests macOS asks you to approve. An `ensure` and a `manual` with the same check would show two changes in `plan` for one, and the `ensure` would need `verify: false`.
 - **It stops prompting once the work is done,** which an unconditional pause, like Ansible's `pause`, can't do. A host whose manual work is already done passes the step without prompting, so a script with one still runs unattended.
 
@@ -1125,7 +1137,7 @@ type PromptRunOptions = {
 }
 ```
 
-A step with no check. It runs a `command`, or prompts a person with `prompt` (see [Runs that prompt](#runs-that-prompt)). Its `command` is one command, or a function given `exec` for one action that takes several commands. `env` and `secretEnv` reach the command, or each `exec` in the function. Write `sudo` inside the command where it's needed. The function can log with `h.log`, and the log shows under the run (see [Logs](#logs)).
+A step with no check. It runs a `command`, or prompts a person with `prompt` (see [Runs that prompt](#runs-that-prompt)). Its `command` is one command, or a function given `exec` for one action that takes several commands. `env`, `secretEnv`, and `path` reach the command, or each `exec` in the function. Write `sudo` inside the command where it's needed. The function can log with `h.log`, and the log shows under the run (see [Logs](#logs)).
 
 A run is for work that something in this run triggers, not the host's state. There are two kinds, and both go in `after`, which is required, so a forgotten trigger is a type error:
 
@@ -1213,7 +1225,7 @@ await h.run("Log out and back in", { after: [shell], prompt: "Log out and back i
 It prompts each time it triggers, and Enter means the work is done:
 
 - **It takes `command` or `prompt`, never both.** A script that gives both, or neither, gets a type error, and validation refuses one that gets past the types. A command and then a person is two runs, the second following the first. When you skip the prompt, the next `apply` prompts again without running the command again, because the first run is `resume` and still triggers the second.
-- **It takes no `env` or `secretEnv`,** because it runs nothing on the host. It has no check, so it has no `autoVerify`.
+- **It takes no `env`, `secretEnv`, or `path`,** because it runs nothing on the host. It has no check, so it has no `autoVerify`.
 - **It keeps every run rule** (see [When an apply doesn't finish](#when-an-apply-doesnt-finish)). Its own change opens right before it prompts, so a run that follows it still triggers. It's listed on the open changes it follows only once you press Enter, so Ctrl-D, Ctrl-C, or a missing terminal leaves it unlisted, and the next `apply` prompts again, as `ranFromOpenChanges`, until you press Enter. `after: "always"` is an unconditional pause, for a script that really wants one.
 - **Without a terminal, it fails where it would prompt,** after its change opens, like a command that fails, with the same error as a `manual`'s.
 

@@ -244,10 +244,9 @@ export const createWrappedSession = async (
   if (hostDetails.kind !== "ready") throw new Error("the host needs a sudo password prompt")
 
   const sessionRecorder = createSessionRecorder(
+    { transport: wrapTransport(hostDetails.transport), meta: hostSetup.meta, home: hostSetup.facts.home },
     hostRecord,
     options,
-    wrapTransport(hostDetails.transport),
-    hostSetup.meta,
   )
   return {
     host: createHost(createTestCliContext(mode), { ...hostSetup, sessionRecorder }),

@@ -39,7 +39,7 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 
 ### `env` and `path` on hosts, steps, and tools
 
-An apply can install a program and then need it in a later step, but the program's directory isn't on `PATH`, because the shell setup that adds it isn't there yet. A new Mac hits this with Homebrew's, Bun's, and Node's programs. A step's `env` can only replace `PATH`, and a host has no option for it at all, so today every directory has to be on `PATH` before tsinfra starts, or in each command.
+An apply can install a program and then need it in a later step, but the program's directory isn't on `PATH`, because the shell setup that adds it isn't there yet. A new Mac hits this with Homebrew's, Bun's, and Node's programs. A step or a tool call can add it with [`path`](./steps.md#commands), but a host has no option for it, so today a script repeats its directories on every step that needs them.
 
 `host()`, every step that takes `env`, and every tool take the same three options, and they work the same in each place:
 
@@ -56,7 +56,8 @@ export default host({ name: "macbook", target: "@local", path: TOOL_DIRECTORIES 
 
 - **`env` and `secretEnv`** set variables to exact values, the way a step's do today.
 - **`path`** is a list of directories that go in front of `PATH`, in the order given. The host's shell fills in the rest, so a script never reads the current value.
-- **The narrower scope wins.** The host's options apply first, then the step's, then the tool call's. In each, `env` applies before `path`. So a step's `path` goes in front of the host's, and a step's `env: { PATH }` replaces everything the host set.
+- **For a variable, the most specific value wins.** The host's variables, then the step's, then the tool call's are merged into one set, and a later one replaces an earlier one.
+- **`path` adds up.** The tool call's entries come first in `PATH`, then the step's, then the host's, and `PATH` itself comes last, as the merged variables leave it. So a step's `env: { PATH }` replaces what the host starts with, and every `path` still goes in front of it. A command that needs an exact `PATH` sets it in its own text.
 - **A directory doesn't have to exist yet.** Each command gets a new shell, so a step finds what an earlier step in the same apply installed.
 - **An entry must be absolute or start with `~/`,** with no `..` segment, the same as `file`'s paths, and `~/` is [`h.facts.home`](./steps.md#facts). It can't hold `:`, because `PATH` splits on it. A bad entry on `host()` fails when the host script loads.
 - **The host's options reach every step's commands,** `file`, `link`, and `dir` included, even though those take none of their own, because a `validate` command can need them.
@@ -70,23 +71,22 @@ Other approaches, and why they lost:
 - **[The `shell` host option](#the-shell-host-option)** with a login shell loads only what the host's profile already sets up, which is what's missing on a new machine.
 - **Only `env` on the host** would mean writing out an SSH host's whole `PATH`, because its values are literal.
 
-It's four pieces. The first two change no behavior:
+It's three pieces, and the first two are built:
 
 1. **Share the rules.** `host()` needs the rules for `env` and for paths, which live in the session's handlers today. The parts that only steps use stay there. `core/shared/` holds what more than one part of `core/` uses and none of them owns.
    - **1a. The environment options:** move `EnvOptions` and its schema from `handlers/shared/options/command.ts` to `core/shared/`.
    - **1b. The path rules:** move the path schemas and `resolvePath` from `handlers/shared/filesystem/path.ts` to `core/shared/`, with their test.
    - **1c. Content:** move `content.ts` and `content/` to `core/shared/`, because the shell and the handlers both use them.
-2. **Set variables in order.** A shell takes one merged set of variables today. Give it a list of scopes, and export each in turn, so a later one wins. The step's and the tool call's become two scopes.
-3. **`path` on steps and tools.**
-   - **3a. The option:** `path` beside `env`, and its schema, with the errors tested.
-   - **3b. Applying it:** a scope's `path` goes in front of `PATH` after its variables, with `~/` resolved. The tests cover the order, and a program an earlier step installed.
-   - **3c. The report:** `path` in a step's and a tool call's `options:`, which shows only single values and named entries today, not a list.
-   - **3d. The docs:** `path` in the README, Steps, and Transport, in place of the advice to extend `PATH` inside the command.
-4. **All three on `host()`.**
-   - **4a. The options:** `env`, `secretEnv`, and `path` in `HostOptions`, with their load errors tested.
-   - **4b. Applying them:** as the first scope of every step's shell, with `secretEnv`'s values masked from the start.
-   - **4c. The Docker tests:** the same over SSH, and with real `sudo`.
-   - **4d. The docs:** the host options in the README, and what `PATH` starts as on each kind of host in Transport. An SSH command gets what the user's login shell sets up for a command that isn't interactive, so `.zshenv` and `config.fish` load, and `.profile` and `.zshrc` don't. Then delete this entry.
+2. **`path` on steps and tools.**
+   - **2a. The option:** `path` beside `env`, and its schema, with the errors tested.
+   - **2b. Applying it:** a tool call's `path` goes in front of its step's, as their variables merge, and the shell puts the result in front of `PATH` after it exports the variables, with `~/` resolved. The tests cover the order, and a program an earlier step installed.
+   - **2c. The report:** `path` in a step's and a tool call's `options:`, which shows only single values and named entries today, not a list.
+   - **2d. The docs:** `path` in the README, Steps, and Transport, in place of the advice to extend `PATH` inside the command.
+3. **All three on `host()`.**
+   - **3a. The options:** `env`, `secretEnv`, and `path` in `HostOptions`, with their load errors tested.
+   - **3b. Applying them:** under every step's own, with `secretEnv`'s values masked from the start.
+   - **3c. The Docker tests:** the same over SSH, and with real `sudo`.
+   - **3d. The docs:** the host options in the README, and what `PATH` starts as on each kind of host in Transport. An SSH command gets what the user's login shell sets up for a command that isn't interactive, so `.zshenv` and `config.fish` load, and `.profile` and `.zshrc` don't. Then delete this entry.
 
 ## Planned
 

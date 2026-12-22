@@ -19,7 +19,13 @@ export interface ToolOptions extends EnvOptions, InputOptions, MaskOptions {}
 const toolOptionsSchema = type
   .declare<ToolOptions>()
   .type(envOptionsSchema.and(inputOptionsSchema).and(maskOptionsSchema))
-  .pipe(({ env = {}, secretEnv = {}, input, maskOutput = false }) => ({ env, secretEnv, input, maskOutput }))
+  .pipe(({ env = {}, secretEnv = {}, path = [], input, maskOutput = false }) => ({
+    env,
+    secretEnv,
+    path,
+    input,
+    maskOutput,
+  }))
 
 /** A tool's options after validation, with their defaults set. */
 export type ValidToolOptions = typeof toolOptionsSchema.infer

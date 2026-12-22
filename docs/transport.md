@@ -43,18 +43,20 @@ The remote login shell only ever parses the command that starts the shell, like 
 
 The script is wrapped as `{ <script>\n} </dev/null`. The shell parses the whole group before running it, then runs it with stdin from `/dev/null`. Without that wrapper, a command in the script that reads stdin (`apt` asking a question, a nested `ssh`) would read the rest of the script as its input.
 
-A step given `env` or `secretEnv` (see [Steps](./steps.md#commands)) gets a prelude before each command it runs, which exports each variable with its value single-quoted:
+A step given `env`, `secretEnv`, or `path` (see [Steps](./steps.md#commands)) gets a prelude before each command it runs. It exports each variable with its value single-quoted, then puts the `path` directories in front of `PATH`:
 
 ```sh
 export TOKEN='s3cr'\''et'
 export URL='https://example.com'
+export PATH='/home/alice/.bun/bin':'/opt/go/bin':"$PATH"
 ```
 
 - **The value travels on stdin,** inside the script, like the sudo password, so it's never on a command line.
-- **Each step gets its own shell,** bound when the step starts to its `sudo`, `env`, and `secretEnv`. It adds the prelude to each command, then, for `sudo: true`, wraps the prelude with the command in the nested `sudo sh -s`. So the variables are set inside the root shell, and sudo's reset of the environment doesn't drop them.
+- **The `PATH` line comes last,** so it adds to a `PATH` that `env` sets. A `~/` is already resolved against the home directory preparation read, because the shell doesn't expand one in quotes.
+- **Each step gets its own shell,** bound when the step starts to its `sudo`, `env`, `secretEnv`, and `path`. It adds the prelude to each command, then, for `sudo: true`, wraps the prelude with the command in the nested `sudo sh -s`. So the variables are set inside the root shell, and sudo's reset of the environment doesn't drop them.
 - **The shell records each command before it changes it,** so the record holds the command as the script wrote it, without the prelude or `sudo sh -s`. The step's record keeps the options it set, with each secret as `[MASKED]` (see [What a host records](./cli.md#what-a-host-records)).
-- **A tool call inside the step's functions gets the step's prelude, then its own.** Each tool call gets a shell of its own, bound to the step's variables and then the call's `env` and `secretEnv`, which win for a name both set. Its `sudo` is off, because no tool runs as root.
-- **Preparation's commands get no prelude,** because only steps and tool calls take `env`.
+- **A tool call inside the step's functions gets the step's environment with its own added.** Each tool call gets a shell of its own, with the call's `env` and `secretEnv` merged over the step's, so they win for a name both set, and the call's `path` in front of the step's. Its `sudo` is off, because no tool runs as root.
+- **Preparation's commands get no prelude,** because only steps and tool calls take these options.
 
 Output comes back as stdout, stderr, and an exit code. `ssh` itself exits 255 when the connection fails, so a 255 always gets the connection error from ssh's stderr rather than being treated as the command's exit code (see [SSH and ControlMaster](#ssh-and-controlmaster)).
 
@@ -90,9 +92,9 @@ The tests check that binary input arrives intact, with the command's own exit co
 
 ## Login shells
 
-`sh -s` is not a login shell, so PATH additions from `.bashrc` or `.profile` do not load. A tool whose directory only those files add to PATH, like Go's, isn't found by name.
+`sh -s` is not a login shell, so PATH additions from `.bashrc` or `.profile` do not load. A tool whose directory only those files add to PATH, like Go's, isn't found by name. A step or a tool call adds one with its `path` option (see [Steps](./steps.md#commands)).
 
-A `path` option that adds to PATH is next (see [`env` and `path` on hosts, steps, and tools](./roadmap.md#env-and-path-on-hosts-steps-and-tools)), and a `shell` option that replaces `sh -s` is planned (see [The `shell` host option](./roadmap.md#the-shell-host-option)).
+A `path` option for the whole host is next (see [`env` and `path` on hosts, steps, and tools](./roadmap.md#env-and-path-on-hosts-steps-and-tools)), and a `shell` option that replaces `sh -s` is planned (see [The `shell` host option](./roadmap.md#the-shell-host-option)).
 
 ## File writes
 

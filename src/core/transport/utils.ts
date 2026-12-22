@@ -1,4 +1,5 @@
 import crypto from "node:crypto"
+import path from "node:path"
 
 import { HEREDOC_DELIMITER, quoteShellArg } from "#core/utils.ts"
 
@@ -17,9 +18,16 @@ export const wrapCommandWithInput = (cmd: string, input: Uint8Array) => {
   return `base64 -d <<'${HEREDOC_DELIMITER}' |\n${encodedInput}\n${HEREDOC_DELIMITER}\n{ ${cmd}\n}`
 }
 
-/** Starts `cmd` with an `export` line for each of `variables`, single-quoting each value so it stays literal. */
-export const addEnvPrelude = (cmd: string, variables: Record<string, string>): string => {
+/**
+ * Starts `cmd` with an `export` line for each of `variables`, single-quoting each value so it stays literal, then one
+ * that puts `pathEntries` in front of `PATH`. Export the variables first, because they can set `PATH` too.
+ */
+export const addEnvPrelude = (cmd: string, variables: Record<string, string>, pathEntries: string[]): string => {
   const exportLines = Object.entries(variables).map(([name, value]) => `export ${name}=${quoteShellArg(value)}\n`)
+  if (pathEntries.length > 0) {
+    const newPath = [...pathEntries.map(quoteShellArg), '"$PATH"'].join(path.posix.delimiter)
+    exportLines.push(`export PATH=${newPath}\n`)
+  }
   return `${exportLines.join("")}${cmd}`
 }
 

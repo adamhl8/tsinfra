@@ -39,7 +39,7 @@ export interface StepShellOptions extends SudoOptions, EnvOptions {}
 export const stepShellOptionsSchema = type
   .declare<StepShellOptions>()
   .type(sudoOptionsSchema.and(envOptionsSchema))
-  .pipe(({ sudo = false, env = {}, secretEnv = {} }) => ({ sudo, env, secretEnv }))
+  .pipe(({ sudo = false, env = {}, secretEnv = {}, path = [] }) => ({ sudo, env, secretEnv, path }))
 
 /** The shell options after validation, with their defaults set. */
 export type ValidStepShellOptions = typeof stepShellOptionsSchema.infer

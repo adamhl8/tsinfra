@@ -2,6 +2,7 @@ import type { Result } from "ts-explicit-errors"
 import { err, isErr } from "ts-explicit-errors"
 
 import type { ValidHostOptions } from "#core/hosts/host.ts"
+import type { HomeDirectory } from "#core/hosts/prepare/host-details/facts/home.ts"
 import type { HostMeta } from "#core/hosts/prepare/host-meta.ts"
 import { getFailureHints } from "#core/recorder/failure-hints.ts"
 import type { Mask } from "#core/recorder/masking.ts"
@@ -21,8 +22,10 @@ import type { ValidStepShellOptions } from "#core/session/handlers/shared/option
 import type { ValidToolOptions } from "#core/session/handlers/shared/tool-call.ts"
 import type { GetToolShell, ToolName } from "#core/session/handlers/tools.ts"
 import type { ConvergeStepKind, StepKind, StepStatusOf } from "#core/session/step.ts"
+import type { EnvOptions } from "#core/shared/env-options.ts"
+import { resolvePath } from "#core/shared/host-path.ts"
 import type { Transport } from "#core/transport.ts"
-import type { CommandRecorder, RecordOutput, Shell } from "#core/transport/shell.ts"
+import type { CommandRecorder, RecordOutput, Shell, ShellEnvironment } from "#core/transport/shell.ts"
 import { createShell } from "#core/transport/shell.ts"
 
 /** A step's shells, which both record each command under the step. */
@@ -104,17 +107,30 @@ const STEP_CREATORS: {
   inspect: createDirectStep,
 }
 
+/** What the session recorder is given about a prepared host: how to run its commands, and what to mask and resolve. */
+interface SessionRecorderContext {
+  /** The host's final transport, which each step's shells run their commands on. */
+  transport: Transport
+  /** Holds the host's sudo password, which is masked from the start. */
+  meta: HostMeta
+  /** The SSH user's home, which a `~/` in a `path` resolves to. */
+  home: HomeDirectory
+}
+
+const EMPTY_ENVIRONMENT: ShellEnvironment = { variables: {}, path: [] }
+
 /**
- * Records a host's session on `hostRecord`, running its commands on `transport`, the host's final transport. Keeps
- * `transport` to itself, so the session can only reach it through shells that record. Masks every value it records with
- * the secrets the host knows so far, so the record never holds a secret.
+ * Records a host's session on `hostRecord`, running its commands on the context's `transport`. Keeps `transport` to
+ * itself, so the session can only reach it through shells that record. Masks every value it records with the secrets
+ * the host knows so far, so the record never holds a secret.
  */
 export const createSessionRecorder = (
+  ctx: SessionRecorderContext,
   hostRecord: HostRecord,
   hostOptions: ValidHostOptions,
-  transport: Transport,
-  meta: HostMeta,
 ): SessionRecorder => {
+  const { transport, meta, home } = ctx
+
   // Hold where the running step's commands and logs go, because they reach it through here, not through its code.
   let getRunningStepEntries: (() => StepEntryRecord[] | undefined) | undefined
   const secrets = new Set<string>()
@@ -150,28 +166,37 @@ export const createSessionRecorder = (
     },
   })
 
-  const getStepShells = (shellOptions: ValidStepShellOptions, stepRecorder: StepRecorder): StepShells => {
-    const { sudo, env, secretEnv } = shellOptions
-    const secretValues = Object.values(secretEnv)
-    for (const value of secretValues) addSecret(secrets, value)
+  /**
+   * Returns `environment` with what `envOptions` sets in it. A variable replaces the one `environment` has, and `path`
+   * goes in front of its entries. Masks each `secretEnv` value from then on.
+   */
+  const extendEnvironment = (environment: ShellEnvironment, envOptions: Required<EnvOptions>): ShellEnvironment => {
+    const { env, secretEnv, path } = envOptions
+    for (const value of Object.values(secretEnv)) addSecret(secrets, value)
 
-    const variables = { ...env, ...secretEnv }
-    const stepShell = createShell(transport, { sudo, variables, commandRecorder: createCommandRecorder() })
+    const resolvedPath = path.map((entry) => resolvePath(entry, home))
+    return {
+      variables: { ...environment.variables, ...env, ...secretEnv },
+      path: [...resolvedPath, ...environment.path],
+    }
+  }
+
+  const getStepShells = (shellOptions: ValidStepShellOptions, stepRecorder: StepRecorder): StepShells => {
+    const { sudo } = shellOptions
+    const stepEnvironment = extendEnvironment(EMPTY_ENVIRONMENT, shellOptions)
+    const stepShell = createShell(transport, { sudo, ...stepEnvironment, commandRecorder: createCommandRecorder() })
 
     stepRecorder.recordOptions(shellOptions)
 
     const getToolShell = (toolName: ToolName, _toolOptions: ValidToolOptions): Shell => {
-      const { env: toolEnv, secretEnv: toolSecretEnv } = _toolOptions
-      const toolSecretValues = Object.values(toolSecretEnv)
-      for (const value of toolSecretValues) addSecret(secrets, value)
+      const toolEnvironment = extendEnvironment(stepEnvironment, _toolOptions)
 
       const options = mask(toRecordedOptions(_toolOptions))
       const toolCallRecord: ToolCallRecord = { toolName, options }
 
-      const toolVariables = { ...variables, ...toolEnv, ...toolSecretEnv }
       return createShell(transport, {
         sudo: false,
-        variables: toolVariables,
+        ...toolEnvironment,
         commandRecorder: createCommandRecorder(toolCallRecord),
       })
     }
