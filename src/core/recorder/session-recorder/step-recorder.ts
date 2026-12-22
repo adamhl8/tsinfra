@@ -1,4 +1,5 @@
 import type { Mask } from "#core/recorder/masking.ts"
+import { toOptionsRecord } from "#core/recorder/records/options.ts"
 import type {
   FinishedStepRecord,
   PromptRecord,
@@ -7,8 +8,7 @@ import type {
   StepWarningRecord,
 } from "#core/recorder/records/step.ts"
 import { createDirectStepRecord } from "#core/recorder/records/step.ts"
-import type { StepOptionsToRecord } from "#core/recorder/records/step/options.ts"
-import { toRecordedOptions } from "#core/recorder/session-recorder/recorded-options.ts"
+import type { RecordableStepOptions, StepOptionsToRecord } from "#core/recorder/records/step/options.ts"
 import type { DirectStepKind, DirectStepStatus, StepStatus } from "#core/session/step.ts"
 
 /** What a step's code records through, on its own step, where it finds something. */
@@ -46,7 +46,7 @@ export interface CreatedStep<R extends StepRecorder, S extends StepStatus> {
 /** Returns a recorder that records options, warnings, and a prompt on `stepRecord`, masked. */
 export const createStepRecorder = (stepRecord: StepRecord, mask: Mask): StepRecorder => ({
   recordOptions: (_options) => {
-    const options = mask(toRecordedOptions(_options))
+    const options = mask(toOptionsRecord<RecordableStepOptions>(_options))
     stepRecord.options = { ...stepRecord.options, ...options }
   },
   recordWarning: (_warning) => {

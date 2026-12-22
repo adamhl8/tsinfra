@@ -10,16 +10,16 @@ import { addSecret, maskSecrets } from "#core/recorder/masking.ts"
 import type { CommandRecord, ToolCallRecord } from "#core/recorder/records/command.ts"
 import type { HostRecord } from "#core/recorder/records/host.ts"
 import type { SessionFailureKind } from "#core/recorder/records/host/failure.ts"
+import { toOptionsRecord } from "#core/recorder/records/options.ts"
 import type { StepEntryRecord, StepLogRecord, StepRecord } from "#core/recorder/records/step.ts"
 import { getStepCommands } from "#core/recorder/records/step.ts"
 import type { ConvergeStepRecorder } from "#core/recorder/session-recorder/converge-step-recorder.ts"
 import { createConvergeStep } from "#core/recorder/session-recorder/converge-step-recorder.ts"
-import { toRecordedOptions } from "#core/recorder/session-recorder/recorded-options.ts"
 import type { CreatedStep, StepRecorder } from "#core/recorder/session-recorder/step-recorder.ts"
 import { createDirectStep } from "#core/recorder/session-recorder/step-recorder.ts"
 import type { LogKind } from "#core/session/handlers/log.ts"
 import type { ValidStepShellOptions } from "#core/session/handlers/shared/options/step.ts"
-import type { ValidToolOptions } from "#core/session/handlers/shared/tool-call.ts"
+import type { ToolOptions, ValidToolOptions } from "#core/session/handlers/shared/tool-call.ts"
 import type { GetToolShell, ToolName } from "#core/session/handlers/tools.ts"
 import type { ConvergeStepKind, StepKind, StepStatusOf } from "#core/session/step.ts"
 import type { EnvOptions } from "#core/shared/env-options.ts"
@@ -117,8 +117,6 @@ interface SessionRecorderContext {
   home: HomeDirectory
 }
 
-const EMPTY_ENVIRONMENT: ShellEnvironment = { variables: {}, path: [] }
-
 /**
  * Records a host's session on `hostRecord`, running its commands on the context's `transport`. Keeps `transport` to
  * itself, so the session can only reach it through shells that record. Masks every value it records with the secrets
@@ -181,9 +179,15 @@ export const createSessionRecorder = (
     }
   }
 
+  // Build the host's environment before the script runs, so its `secretEnv` values are masked before any step.
+  const hostEnvironment = extendEnvironment({ variables: {}, path: [] }, hostOptions)
+
+  // Mask the host's options again, because preparation recorded them before the sudo password was typed at the prompt.
+  hostRecord.options = mask(hostRecord.options)
+
   const getStepShells = (shellOptions: ValidStepShellOptions, stepRecorder: StepRecorder): StepShells => {
     const { sudo } = shellOptions
-    const stepEnvironment = extendEnvironment(EMPTY_ENVIRONMENT, shellOptions)
+    const stepEnvironment = extendEnvironment(hostEnvironment, shellOptions)
     const stepShell = createShell(transport, { sudo, ...stepEnvironment, commandRecorder: createCommandRecorder() })
 
     stepRecorder.recordOptions(shellOptions)
@@ -191,7 +195,7 @@ export const createSessionRecorder = (
     const getToolShell = (toolName: ToolName, _toolOptions: ValidToolOptions): Shell => {
       const toolEnvironment = extendEnvironment(stepEnvironment, _toolOptions)
 
-      const options = mask(toRecordedOptions(_toolOptions))
+      const options = mask(toOptionsRecord<ToolOptions>(_toolOptions))
       const toolCallRecord: ToolCallRecord = { toolName, options }
 
       return createShell(transport, {

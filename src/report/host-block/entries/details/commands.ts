@@ -2,7 +2,7 @@ import { isErr } from "ts-explicit-errors"
 
 import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { Command, CommandOutputDetail, Detail } from "#report/host-block.ts"
-import { toStepOptions } from "#report/host-block/entries/details/step-options.ts"
+import { toOptions } from "#report/host-block/options.ts"
 import type { Verbosity } from "#report/verbosity.ts"
 
 // List commands from level 2, because they say how the work was done, which matters only when looking closely.
@@ -24,7 +24,7 @@ export const toCommandOutputDetail = (output: NonNullable<CommandRecord["output"
  */
 export const toCommand = (commandRecord: CommandRecord): Command => {
   const { cmd, label, toolCall, output } = commandRecord
-  const options = toolCall === undefined ? [] : toStepOptions(toolCall.options)
+  const options = toolCall === undefined ? [] : toOptions(toolCall.options)
   const outputPiece = output && { ...toCommandOutputDetail(output), from: OUTPUT_LEVEL }
   return { kind: "command", cmd, label, toolName: toolCall?.toolName, options, output: outputPiece }
 }

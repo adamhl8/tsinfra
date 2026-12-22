@@ -16,6 +16,7 @@ import type { Milliseconds } from "#core/utils.ts"
 import type { Mode } from "#mode.ts"
 import { toHostBlockEntries } from "#report/host-block/entries.ts"
 import { toHostNote } from "#report/host-block/host-note.ts"
+import { toOptions } from "#report/host-block/options.ts"
 import type { Verbosity } from "#report/verbosity.ts"
 
 /** The levels a piece of a block shows at: from `from`, up to `until` when it has one. The builder decides both. */
@@ -24,9 +25,11 @@ export interface PieceLevels {
   until?: Verbosity
 }
 
-/** A host's block: its name, then its warnings, then its note, if it has one, then its entries. */
+/** A host's block: its name, then its options, its warnings, and its note, if it has any, then its entries. */
 export interface HostBlock {
   name: string
+  /** The options the host set, which show once, because they're for the whole host, not one step. */
+  options: Option[]
   warnings: HostWarning[]
   note: HostNote | undefined
   entries: HostBlockEntry[]
@@ -119,7 +122,7 @@ export type Detail = PieceLevels
   & (
     | { kind: "prompt"; text: string; when: PromptWhen }
     // The options the script set that change how the step's commands ran, like `sudo`.
-    | { kind: "stepOptions"; stepOptions: StepOption[] }
+    | { kind: "stepOptions"; stepOptions: Option[] }
     | { kind: "diff"; got: string; want: string }
     // Holds everything about a file but a text diff, which is a detail of its own.
     | { kind: "fileComparisonValues"; values: FileComparisonValues }
@@ -147,25 +150,24 @@ export type Detail = PieceLevels
   )
 
 /**
- * One option the script set on a step, like `sudo`, or one entry of an option, like a variable of `env`. Its name
- * always shows with the step options detail. Its value is a piece of its own, which the filter leaves out below its
- * level.
+ * One option the script set, like `sudo`, or one entry of an option, like a variable of `env`. Its levels are where its
+ * name shows. Its value is a piece of its own, which the filter leaves out below its level.
  */
-export interface StepOption {
+export interface Option extends PieceLevels {
   name: string
-  namedBy: StepOptionNamedBy
-  value: StepOptionValue | undefined
-  entries: StepOption[]
+  namedBy: OptionNamedBy
+  value: OptionValue | undefined
+  entries: Option[]
 }
 
 /**
  * Who chose an option's name, or an entry's: tsinfra, like `sudo` or a wait's `timeout`, or the script, like a variable
  * of `env`.
  */
-export type StepOptionNamedBy = "tsinfra" | "script"
+export type OptionNamedBy = "tsinfra" | "script"
 
 /** An option's value, with the levels it shows at. A secret value is masked. */
-export interface StepOptionValue extends PieceLevels {
+export interface OptionValue extends PieceLevels {
   value: string | string[] | boolean | Milliseconds
 }
 
@@ -232,7 +234,7 @@ export interface Command {
   /** The tool whose call ran the command. Unset for a step's own command and for tsinfra's. */
   toolName: ToolName | undefined
   /** The options the tool call set. Empty when it set none, and for a command no tool call ran. */
-  options: StepOption[]
+  options: Option[]
   output: (CommandOutputDetail & PieceLevels) | undefined
 }
 
@@ -261,16 +263,17 @@ export const flattenStepEntries = (stepEntries: StepEntries): StepEntry[] => {
 }
 
 /**
- * Returns a host's block, with every piece at every level, each with the level it shows from: the host's warnings, each
- * distinct one once, its note, an entry per finished step, then the host's failure, if it failed.
+ * Returns a host's block, with every piece at every level, each with the level it shows from: the host's options, its
+ * warnings, each distinct one once, its note, an entry per finished step, then the host's failure, if it failed.
  */
 export const toHostBlock = (hostRecord: HostRecord, mode: Mode): HostBlock => {
   const { name } = hostRecord
+  const options = toOptions(hostRecord.options)
   // Show every warning at every level, because the script may rely on what it's about.
   const distinctWarnings = uniqueWith(hostRecord.warnings, isDeepEqual)
   // oxlint-disable-next-line oxc/no-map-spread - the warnings are the record's, so its fix's `Object.assign` would change the record
   const warnings = distinctWarnings.map((warning): HostWarning => ({ ...warning, from: 0 }))
   const note = toHostNote(hostRecord)
   const entries = toHostBlockEntries(hostRecord, mode)
-  return { name, warnings, note, entries }
+  return { name, options, warnings, note, entries }
 }

@@ -1,6 +1,6 @@
-import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
-import { formatAlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { failedCommandLineElement, stderrLineElement } from "#report/format/elements/commands.ts"
+import type { AlignedRow } from "#report/format/rows.ts"
+import { formatAlignedRow } from "#report/format/rows.ts"
 import { splitNonEmptyLines } from "#utils.ts"
 
 /** Formats a command's stderr as two rows, a `command:` row and a `stderr:` row, so each label names its own value. */

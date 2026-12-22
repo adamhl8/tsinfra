@@ -1,12 +1,11 @@
 import { diffArrays } from "diff"
 
-import type { DetailRows } from "#report/format/details.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
 import { FULL_DIFF_TIMEOUT_MS, isPastLineLimit } from "#report/format/details/diff/limits.ts"
-import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
-import { formatAlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatLimitNote } from "#report/format/details/shared/limit-note.ts"
 import { gotValueElement, wantValueElement } from "#report/format/elements/values.ts"
+import type { AlignedRow, FormattedRows } from "#report/format/rows.ts"
+import { formatAlignedRow } from "#report/format/rows.ts"
 import { splitLines } from "#report/utils.ts"
 
 /**
@@ -33,7 +32,7 @@ const toSideRows = (
  * Formats two strings as `got` and `want` rows that hold only the lines that differ, so a long list with one change
  * stays short. Lines that go past one of `diffLimits` become a note that names the flag that shows them.
  */
-export const formatStringValues = (got: string, want: string, diffLimits: DiffLimits): DetailRows => {
+export const formatStringValues = (got: string, want: string, diffLimits: DiffLimits): FormattedRows => {
   const timeout = diffLimits.timeoutMs ?? FULL_DIFF_TIMEOUT_MS
   const changes = diffArrays(splitLines(got), splitLines(want), { timeout })
 

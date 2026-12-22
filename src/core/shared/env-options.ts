@@ -4,18 +4,23 @@ import { intersection } from "remeda"
 import { absolutePathSchema, noParentSegmentSchema } from "#core/shared/host-path.ts"
 import { quoteNames } from "#utils.ts"
 
-/** What's set in a command's environment, on a step for all its commands, or on one tool call. */
+/** What a host, a step, or a tool call sets in the environment of its commands. */
 export interface EnvOptions {
   /**
-   * Variables exported to the commands: on a step, every command it runs, including its functions' tool calls, and on a
-   * tool call, its one command, where they win over the step's.
+   * Variables exported to the commands. A host's reach every step's commands. A step's reach every command it runs,
+   * including its functions' tool calls. A tool call's reach its one command. When more than one sets a name, the tool
+   * call's value wins, then the step's, then the host's.
    */
   env?: Record<string, string>
-  /** Variables like `env`, whose values show as `[MASKED]` wherever they'd show, from this step or tool call on. */
+  /**
+   * Variables like `env`, whose values show as `[MASKED]` wherever they'd show. A host's are masked from the start, and
+   * a step's or a tool call's from that step or call on.
+   */
   secretEnv?: Record<string, string>
   /**
-   * Directories that go in front of `PATH`, in this order, for the same commands as `env`. A tool call's go in front of
-   * its step's. Each is absolute, or starts with `~/` for the SSH user's home, and it doesn't have to exist yet.
+   * Directories that go in front of `PATH`, in this order, for the same commands as `env`. A tool call's go first, then
+   * its step's, then the host's. Each is absolute, or starts with `~/` for the SSH user's home, and it doesn't have to
+   * exist yet.
    */
   path?: string[]
 }

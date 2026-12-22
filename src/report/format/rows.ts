@@ -1,9 +1,14 @@
 import { sumBy } from "remeda"
 
-import type { DetailRows } from "#report/format/details.ts"
 import type { HeadingName } from "#report/format/elements/labels.ts"
 import { headingElement, labelElement } from "#report/format/elements/labels.ts"
 import { keyElement } from "#report/format/elements/values.ts"
+
+/**
+ * Formatted rows, before layout positions them. A row is one or more lines. Aligned rows line up their values in one
+ * column with the other aligned rows around them. Unaligned rows, like a diff's lines, print as they are.
+ */
+export type FormattedRows = { kind: "aligned"; rows: AlignedRow[] } | { kind: "unaligned"; rows: string[] }
 
 /** A formatted row that starts with a label, ready for layout: one with a value, or one that heads other rows. */
 export type AlignedRow = ValueRow | HeadingRow
@@ -32,7 +37,7 @@ interface HeadingRow extends BaseAlignedRow {
    * The rows under the label, indented one level: aligned rows lined up among themselves, or lines as they are, like a
    * diff's.
    */
-  nestedRows: DetailRows
+  nestedRows: FormattedRows
 }
 
 /** Returns an aligned row with its label styled and followed by its colon, and its value lines as they're styled. */
@@ -57,7 +62,7 @@ export const formatKeyRow = (key: string, valueLines: string[]): AlignedRow => (
 })
 
 /** Returns a row labeled by a key of an object, like `env:`, with `nestedRows` under it in place of a value. */
-export const formatKeyHeadingRow = (key: string, nestedRows: DetailRows): AlignedRow => ({
+export const formatKeyHeadingRow = (key: string, nestedRows: FormattedRows): AlignedRow => ({
   kind: "heading",
   label: keyElement(key),
   nestedRows,

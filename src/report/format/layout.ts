@@ -1,7 +1,6 @@
 import type { FormattedHostBlock, FormattedHostBlockEntry } from "#report/format.ts"
 import type { Body } from "#report/format/body.ts"
-import type { DetailRows } from "#report/format/details.ts"
-import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
+import type { AlignedRow, FormattedRows } from "#report/format/rows.ts"
 import type { StatusLine } from "#report/format/status-line.ts"
 import { getMaxWidth, padToWidth } from "#report/utils.ts"
 
@@ -55,7 +54,7 @@ export const layoutRowsInOwnColumn = (alignedRows: AlignedRow[]): string[] =>
   layoutAlignedRows(alignedRows, getValueColumn(alignedRows))
 
 /** Lays out one detail's rows: aligned ones at the entry's `valueColumn`, and unaligned ones as they are. */
-const layoutDetailRows = (detailRows: DetailRows, valueColumn: number): string[] =>
+const layoutDetailRows = (detailRows: FormattedRows, valueColumn: number): string[] =>
   detailRows.kind === "aligned" ? layoutAlignedRows(detailRows.rows, valueColumn) : detailRows.rows
 
 /**
@@ -86,11 +85,12 @@ const layoutHostBlockEntry = (formattedHostBlockEntry: FormattedHostBlockEntry):
 }
 
 /**
- * Lays out a host block: its name, then each warning with its report request indented under it, then its note, if it
- * has one, then each of its formatted entries.
+ * Lays out a host block: its name, then its options, then each warning with its report request indented under it, then
+ * its note, if it has one, then each of its formatted entries.
  */
 export const layoutHostBlock = (formattedHostBlock: FormattedHostBlock): string => {
-  const { name, warnings, note, entries } = formattedHostBlock
+  const { name, optionsRows, warnings, note, entries } = formattedHostBlock
+  const optionsLines = optionsRows.map((optionsRow) => `${INDENT}${optionsRow}`)
   const warningLines = warnings.flatMap(({ line, reportRequest }) => [
     `${INDENT}${line}`,
     `${INDENT.repeat(2)}${reportRequest}`,
@@ -98,5 +98,5 @@ export const layoutHostBlock = (formattedHostBlock: FormattedHostBlock): string 
   const noteLines = note === undefined ? [] : [`${INDENT}${note}`]
   const entryLines = entries.flatMap((formattedHostBlockEntry) => layoutHostBlockEntry(formattedHostBlockEntry))
 
-  return [name, ...warningLines, ...noteLines, ...entryLines].join("\n")
+  return [name, ...optionsLines, ...warningLines, ...noteLines, ...entryLines].join("\n")
 }

@@ -488,11 +488,17 @@ const createScenarios = (dir: string): Scenario[] => {
 
 /**
  * Returns a host with a warning for each fact tsinfra has no name for, as a record, because preparation reads the facts
- * before the script runs. It shows each warning with its report request, then "empty script", because it has no
- * entries.
+ * before the script runs. It shows the host's options from `-vv`, with their values at `-vvv` and a `password` named by
+ * tsinfra, then each warning with its report request, then "empty script", because it has no entries.
  */
 const createUnknownFactRecord = (): HostRecord => ({
   ...createHostRecord("unknown-fact", "pi.lan"),
+  options: {
+    sudo: { password: "[MASKED]" },
+    env: { EDITOR: "vim" },
+    secretEnv: { TOKEN: "[MASKED]" },
+    path: ["~/.bun/bin", "/opt/go/bin"],
+  },
   warnings: [
     { kind: "unknownFact", fact: "platform", value: "freebsd" },
     { kind: "unknownFact", fact: "arch", value: "armv7l" },
@@ -613,7 +619,7 @@ const previewHostPass = async (pass: HostPass, verbosity: Verbosity) => {
 
     const scenarios = createScenarios(dir).filter((scenario) => scenario.pass === pass)
     const loadedHosts = scenarios.map((scenario) =>
-      Object.assign(scenario, { options: { sudo: scenario.sudo ?? false } }),
+      Object.assign(scenario, { options: { sudo: scenario.sudo ?? false, env: {}, secretEnv: {}, path: [] } }),
     )
     const progressDisplay = createProgressDisplay(mode)
     progressDisplay.showPreparing(loadedHosts.length)

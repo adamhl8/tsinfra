@@ -3,8 +3,6 @@ import type { DistributedOmit } from "type-fest"
 
 import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
 import { changeStepResultSchema } from "#core/session/handlers/shared/change-step-result.ts"
-import type { SudoOptions } from "#core/session/handlers/shared/options/command.ts"
-import { sudoOptionsSchema } from "#core/session/handlers/shared/options/command.ts"
 import type { ConvergeStepKind } from "#core/session/step.ts"
 import { CONVERGE_STEP_KINDS } from "#core/session/step.ts"
 import type { EnvOptions } from "#core/shared/env-options.ts"
@@ -32,13 +30,21 @@ export interface NeedsOptions {
 export const needsOptionsSchema = type.declare<NeedsOptions>().type({ "needs?": stepNeedsSchema })
 
 /** The options that change how every command in a step runs, which `callStep` handles itself. */
-export interface StepShellOptions extends SudoOptions, EnvOptions {}
+export interface StepShellOptions extends StepSudoOptions, EnvOptions {}
+
+/** A step's `sudo` option, which runs its commands as root. A host's only declares that its script uses sudo. */
+export interface StepSudoOptions {
+  /** Runs the step's commands as root, in `plan` as well as `apply`. */
+  sudo?: boolean
+}
+
+const stepSudoOptionsSchema = type.declare<StepSudoOptions>().type({ "sudo?": "boolean" })
 
 // Check only the step's shell options, because a step's handler validates the rest, and ArkType ignores keys it doesn't
 // name. Set the defaults in a pipe, because ArkType only allows a default on a required key.
 export const stepShellOptionsSchema = type
   .declare<StepShellOptions>()
-  .type(sudoOptionsSchema.and(envOptionsSchema))
+  .type(stepSudoOptionsSchema.and(envOptionsSchema))
   .pipe(({ sudo = false, env = {}, secretEnv = {}, path = [] }) => ({ sudo, env, secretEnv, path }))
 
 /** The shell options after validation, with their defaults set. */

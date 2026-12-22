@@ -3,14 +3,6 @@ import { type } from "arktype"
 import type { Content } from "#core/shared/content.ts"
 import { CONTENT_DESCRIPTION, contentSchema } from "#core/shared/content.ts"
 
-/** The `sudo` option, which `callStep` handles itself, before a step's handler runs. */
-export interface SudoOptions {
-  /** Runs the step's commands as root, in `plan` as well as `apply`. */
-  sudo?: boolean
-}
-
-export const sudoOptionsSchema = type.declare<SudoOptions>().type({ "sudo?": "boolean" })
-
 /** The `input` option, for a command that reads data on its stdin. */
 export interface InputOptions {
   /** Sends this to the command's stdin: a string, bytes, or a `Blob` like `bun.file(...)`, up to 10 MB. */

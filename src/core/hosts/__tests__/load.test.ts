@@ -13,6 +13,8 @@ const FIXTURES = path.resolve(import.meta.dir, "fixtures")
 // oxlint-disable-next-line typescript/no-unsafe-assignment - `expect.any()` is typed as `any`
 const ANY_FUNCTION: HostFunction = expect.any(Function)
 
+const DEFAULT_OPTIONS: LoadedHost["options"] = { sudo: false, env: {}, secretEnv: {}, path: [] }
+
 const toFile = (dir: string, name: string) => path.join(FIXTURES, dir, `${name}.ts`)
 
 /** Returns `file` as the load errors show it, relative to the working directory. */
@@ -40,8 +42,24 @@ const selectOrMessage = async (names: string[]) => {
 describe("loadHosts", () => {
   it("should return each host script's loaded host, named by its config", async () => {
     expect(await loadOrMessage([toFile("hosts", "a"), toFile("hosts", "b")])).toStrictEqual([
-      { name: "a", target: "a.lan", options: { sudo: false }, fn: ANY_FUNCTION },
-      { name: "b", target: "b.lan", options: { sudo: false }, fn: ANY_FUNCTION },
+      { name: "a", target: "a.lan", options: DEFAULT_OPTIONS, fn: ANY_FUNCTION },
+      { name: "b", target: "b.lan", options: DEFAULT_OPTIONS, fn: ANY_FUNCTION },
+    ])
+  })
+
+  it("should return a host's env, secretEnv, and path as its script wrote them", async () => {
+    expect(await loadOrMessage([toFile("options", "environment")])).toStrictEqual([
+      {
+        name: "environment",
+        target: "environment.lan",
+        options: {
+          sudo: false,
+          env: { URL: "https://example.com" },
+          secretEnv: { TOKEN: "s3cret" },
+          path: ["~/.bun/bin", "/opt/go/bin"],
+        },
+        fn: ANY_FUNCTION,
+      },
     ])
   })
 
@@ -62,6 +80,22 @@ describe("loadHosts", () => {
         `failed to load '${emptySudoPassword}' -> default.config.sudo.password must be non-empty`,
         `failed to load '${badName}' -> default.config.name must be a name of letters, digits, '.', '_', and '-', starting with a letter or a digit`,
       ].join("\n"),
+    )
+  })
+
+  it.each([
+    [
+      "bad-env-name",
+      "default.config.env must be valid variable names, of letters, digits, and underscores, not starting with a digit (was 'MY-VAR')",
+    ],
+    ["bad-env-value", "default.config.secretEnv.TOKEN must be a string"],
+    ["shared-env-name", "default.config must be names in only one of env and secretEnv (was 'TOKEN')"],
+    ["relative-path", "default.config.path[0] must be an absolute path, starting with / or ~/"],
+  ])("should fail to load a host with a broken environment option: %s", async (name, reason) => {
+    const file = toFile("broken", name)
+
+    expect(await loadOrMessage([file])).toBe(
+      `failed to load hosts:\nfailed to load '${toDisplayedFile(file)}' -> ${reason}`,
     )
   })
 

@@ -1,9 +1,9 @@
 import { messageChain } from "ts-explicit-errors"
 
-import type { DetailRows } from "#report/format/details.ts"
 import { formatDetail } from "#report/format/details.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
 import { errorLineElement } from "#report/format/elements/entry.ts"
+import type { FormattedRows } from "#report/format/rows.ts"
 import type { StatusLineEntry } from "#report/host-block.ts"
 import { splitNonEmptyLines } from "#utils.ts"
 
@@ -11,7 +11,7 @@ import { splitNonEmptyLines } from "#utils.ts"
 export interface Body {
   /** Unset when the entry has no error, so layout indents the details only under an error. */
   errorLines: string[] | undefined
-  detailRows: DetailRows[]
+  detailRows: FormattedRows[]
 }
 
 /** Formats an entry's error lines in red, if it failed, and each of its details' rows. */

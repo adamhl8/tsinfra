@@ -1,7 +1,10 @@
-import type { ValidHostOptions } from "#core/hosts/host.ts"
+import type { HostOptions, ValidHostOptions } from "#core/hosts/host.ts"
 import { getFailureHints } from "#core/recorder/failure-hints.ts"
+import { addSecret, maskSecrets } from "#core/recorder/masking.ts"
 import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { HostRecord, HostWarningRecord } from "#core/recorder/records/host.ts"
+import type { OptionsRecord } from "#core/recorder/records/options.ts"
+import { toOptionsRecord } from "#core/recorder/records/options.ts"
 import type { Transport } from "#core/transport.ts"
 import type { CommandRecorder, RecordOutput, Shell } from "#core/transport/shell.ts"
 import { createShell } from "#core/transport/shell.ts"
@@ -16,16 +19,29 @@ export interface PreparationRecorder extends HostWarningRecorder {
 
 /** The part of the preparation recorder a fact's reader records through. */
 export interface HostWarningRecorder {
-  /** Records a warning about the whole host, which worked but needs a look, unless the host already has it. */
+  /** Records a warning about the whole host, which worked but needs a look, each time it's found. */
   recordWarning: (warning: HostWarningRecord) => void
 }
 
-/** Records a host's preparation on `hostRecord`. */
+/** Returns the record of a host's options, with every secret they give masked wherever an option holds it. */
+const toHostOptionsRecord = (hostOptions: ValidHostOptions): OptionsRecord<HostOptions> => {
+  const { sudo, secretEnv } = hostOptions
+  const secrets = new Set<string>()
+  if (typeof sudo === "object") addSecret(secrets, sudo.password)
+  for (const value of Object.values(secretEnv)) addSecret(secrets, value)
+
+  return maskSecrets(toOptionsRecord<HostOptions>(hostOptions), secrets)
+}
+
+/** Records a host's preparation on `hostRecord`, starting with the options the host set. */
 export const createPreparationRecorder = (
   hostRecord: HostRecord,
   hostOptions: ValidHostOptions,
 ): PreparationRecorder => {
-  // Record the output as it is, because preparation never sees a secret.
+  // Record the options before anything runs, so a host that fails its preparation has them too.
+  hostRecord.options = toHostOptionsRecord(hostOptions)
+
+  // Record the output as it is, because preparation's commands never print a secret.
   const commandRecorder: CommandRecorder = {
     recordCommand: (shellCommand) => {
       const commandRecord: CommandRecord = {

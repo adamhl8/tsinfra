@@ -1,5 +1,5 @@
 import type { ConvergePhase } from "#core/session/handlers/shared/converge.ts"
-import type { StepOptionNamedBy } from "#report/host-block.ts"
+import type { OptionNamedBy } from "#report/host-block.ts"
 import { styleItalic, styleMuted, styleValue } from "#styles.ts"
 
 /** Formats a row's label with its colon, like `got:`, muted so the value after it stands out. */
@@ -21,18 +21,17 @@ export const convergePhaseHeadingElement = (phase: ConvergePhase): string => app
 export const verifyAttemptHeadingElement = (number: number): string => applyHeadingStyle(`attempt ${number}`)
 
 // The style of an option's name, or an entry's, by who chose it, so the script's names look like its other values.
-const STEP_OPTION_NAME_STYLES: Record<StepOptionNamedBy, (name: string) => string> = {
+const OPTION_NAME_STYLES: Record<OptionNamedBy, (name: string) => string> = {
   tsinfra: styleMuted,
   script: styleValue,
 }
 
 /** Formats an option's name, or an entry's, on the options line, like `env` or `URL`. */
-export const stepOptionNameElement = (name: string, namedBy: StepOptionNamedBy): string =>
-  STEP_OPTION_NAME_STYLES[namedBy](name)
+export const optionNameElement = (name: string, namedBy: OptionNamedBy): string => OPTION_NAME_STYLES[namedBy](name)
 
 /**
  * Formats the formatted names of an option's entries in braces, like `{ URL, PORT }`. Uses braces, because a colon
  * would nest under `options:`, and the braces keep one option's entries apart from the next option's.
  */
-export const stepOptionEntriesElement = (entryNames: string[]): string =>
+export const optionEntriesElement = (entryNames: string[]): string =>
   `${styleMuted("{")} ${entryNames.join(", ")} ${styleMuted("}")}`

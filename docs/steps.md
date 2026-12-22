@@ -84,7 +84,8 @@ type MaskOptions = {
   maskOutput?: boolean // mask the output like a secret, here and in every later command on the host
 }
 
-// What's set in the environment of every command in the step, including its functions' tool calls.
+// What a host, a step, or a tool call sets in the environment of its commands.
+// A host's reach every step's commands, and a step's reach every command in it, including its functions' tool calls.
 type EnvOptions = {
   env?: Record<string, string> // referenced as "$NAME"
   secretEnv?: Record<string, string> // shown as [MASKED] wherever they'd show, from then on
@@ -222,14 +223,29 @@ fix: async ({ exec }) => {
 
 A call's variables are added to the step's for that one command, so a name the step also sets takes the call's value, only for that call. A name can't be in both of one call's `env` and `secretEnv`, the same as a step's. A call's `secretEnv` joins the host's secrets, so it's masked from that call on.
 
+**`host()` takes `env`, `secretEnv`, and `path` too,** for what every step needs, so a script doesn't repeat them:
+
+```ts
+export default host(
+  { name: "macbook", target: "@local", env: { HOMEBREW_NO_ENV_HINTS: "1" }, path: ["/opt/homebrew/bin"] },
+  fn,
+)
+```
+
+- **They reach every step's commands,** `file`, `link`, and `dir` included. Those take none of their own, so a host's are how a `file`'s `validate` command gets a variable or finds a program.
+- **The most specific value wins** for a name set in more than one place: the tool call's, then the step's, then the host's.
+- **A host's `secretEnv` is masked from the start,** before its first step.
+- **They're checked when the host script loads,** by the same rules as a step's, so a bad one stops the run before any host is prepared.
+- **A host's `secretEnv` values are read on every run,** even when the host isn't picked, because tsinfra loads every host script. Give one that's slow to read, or that prompts, to a step instead, inside the host function.
+
 **`path` adds directories to `PATH`,** for a program the host's own `PATH` doesn't find. Everything that takes `env` takes it, and it reaches the same commands:
 
 ```ts
 await h.read("go version", { path: ["/opt/go/bin"] })
 ```
 
-- **The directories go in front of `PATH`,** in the order given, and the host's own `PATH` stays behind them.
-- **It adds up, where a variable replaces.** A tool call's directories go in front of its step's, and both go in front of a `PATH` that `env` sets.
+- **The directories go in front of `PATH`,** in the order given, and the host's own `PATH` stays behind them. What that starts as depends on the host (see [Transport](./transport.md#what-path-starts-as)).
+- **It adds up, where a variable replaces.** A tool call's directories go first, then its step's, then the host's, and all of them go in front of a `PATH` that `env` sets.
 - **A directory doesn't have to exist yet.** Each command gets a new shell, so a step finds a program an earlier step in the same apply installed.
 - **Each must be absolute or start with `~/`,** the SSH user's home, with no `..` segment, the same as [`file`](#file)'s path. It can't hold a `:`, because `PATH` splits on it.
 - **A program run with `sudo` in the command may not see them,** because sudo can use a `PATH` of its own. Give that program's full path.
@@ -486,7 +502,7 @@ await h.file("/etc/sudoers.d/alice", sudoers, {
 ```
 
 - **It takes a function,** given the temp file's path already shell-quoted, so there's no placeholder like Ansible's `%s` to learn or forget. The function runs in `plan` too, so a command that comes back empty fails before anything is written.
-- **It runs as the write does,** under `sudo` with `sudo: true`.
+- **It runs as the write does,** under `sudo` with `sudo: true`. It gets the `env`, `secretEnv`, and `path` that `host()` sets (see [Commands](#commands)).
 - **A non-zero exit fails the step.** The temp file is deleted and the old file stays as it was, like `failed to write '/etc/ssh/sshd_config' -> the validate command 'sshd -t -f "$tmppath"' exited with code 255: line 3: Bad configuration option: Foo`.
 - **The temp file keeps the destination's name,** extension included, inside a temp directory like `.app.json.tsinfra.a1b2c3/app.json`, because some validators pick a parser by extension.
 - **The command only runs in `apply`.** `plan` never writes the temp file, so invalid content shows up on the first `apply`.

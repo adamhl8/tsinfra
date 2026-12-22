@@ -2,11 +2,10 @@ import { type } from "arktype"
 
 import type { FileAttributeOptions, OwnerOptions } from "#core/session/handlers/shared/options/attributes.ts"
 import { fileAttributeOptionsSchema, ownerOptionsSchema } from "#core/session/handlers/shared/options/attributes.ts"
-import type { SudoOptions } from "#core/session/handlers/shared/options/command.ts"
-import type { HandlerOptions, NeedsOptions } from "#core/session/handlers/shared/options/step.ts"
+import type { HandlerOptions, NeedsOptions, StepSudoOptions } from "#core/session/handlers/shared/options/step.ts"
 import { needsOptionsSchema, NO_NEEDS } from "#core/session/handlers/shared/options/step.ts"
 
-export interface LinkOptions extends OwnerOptions, SudoOptions, NeedsOptions {
+export interface LinkOptions extends OwnerOptions, StepSudoOptions, NeedsOptions {
   /** Replaces a regular file or an empty directory at the path. A directory with files in it is an error. */
   force?: boolean
   /**

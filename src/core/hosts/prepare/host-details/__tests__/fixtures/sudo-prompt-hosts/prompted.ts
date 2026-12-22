@@ -1,7 +1,10 @@
 import { host } from "#core/hosts/host.ts"
 
+// A variable with the password `setup.sh` gives this user, which tsinfra can't mask until it's typed at the prompt.
+const env = { NOTE: "sudo takes it's tsinfra" }
+
 // Write root-only files, which need the sudo password the run prompts for.
-export default host({ name: "prompted", target: "@local", sudo: true }, async (h) => {
+export default host({ name: "prompted", target: "@local", sudo: true, env }, async (h) => {
   await h.file("/etc/tsinfra-docker-prompt.conf", "a\n", { sudo: true })
 
   const { sudoPassword } = h.meta

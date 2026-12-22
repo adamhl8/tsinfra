@@ -1,9 +1,9 @@
 import type { RecordComparisonValues, RecordValue } from "#core/session/handlers/shared/ensure/comparison/record.ts"
 import { toModeBits } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
-import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
-import { formatAlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatMode } from "#report/format/details/shared/attributes.ts"
 import { changeElement } from "#report/format/elements/values.ts"
+import type { AlignedRow } from "#report/format/rows.ts"
+import { formatAlignedRow } from "#report/format/rows.ts"
 import { getOwnValue } from "#utils.ts"
 
 /** Returns a directory's value as the report shows it: its mode in both notations, like a file's, and the rest as is. */

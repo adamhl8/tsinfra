@@ -2,11 +2,10 @@ import { type } from "arktype"
 
 import type { FileAttributeOptions } from "#core/session/handlers/shared/options/attributes.ts"
 import { fileAttributeOptionsSchema } from "#core/session/handlers/shared/options/attributes.ts"
-import type { SudoOptions } from "#core/session/handlers/shared/options/command.ts"
-import type { HandlerOptions, NeedsOptions } from "#core/session/handlers/shared/options/step.ts"
+import type { HandlerOptions, NeedsOptions, StepSudoOptions } from "#core/session/handlers/shared/options/step.ts"
 import { needsOptionsSchema, NO_NEEDS } from "#core/session/handlers/shared/options/step.ts"
 
-export interface DirOptions extends FileAttributeOptions, SudoOptions, NeedsOptions {}
+export interface DirOptions extends FileAttributeOptions, StepSudoOptions, NeedsOptions {}
 
 // Validate the options at runtime too, because a script can get past the types, like with `as` or `@ts-ignore`.
 // Set the defaults in a pipe, because ArkType only allows a default on a required key.

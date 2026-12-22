@@ -16,15 +16,14 @@ import {
   isNestedRecord,
   isNestedSet,
 } from "#core/session/handlers/shared/ensure/comparison/record/nested-kinds.ts"
-import type { DetailRows } from "#report/format/details.ts"
 import type { DiffLimits } from "#report/format/details/diff/limits.ts"
 import { isPastLineLimit } from "#report/format/details/diff/limits.ts"
 import { formatNestedListDiff } from "#report/format/details/diff/list.ts"
 import { formatSetRows } from "#report/format/details/ensure/set.ts"
-import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
-import { countRowLines, formatKeyHeadingRow, formatKeyRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatLimitNote } from "#report/format/details/shared/limit-note.ts"
 import { changeElement } from "#report/format/elements/values.ts"
+import type { AlignedRow, FormattedRows } from "#report/format/rows.ts"
+import { countRowLines, formatKeyHeadingRow, formatKeyRow } from "#report/format/rows.ts"
 import { getOwnValue } from "#utils.ts"
 
 /** Checks whether a side of a key holds a record or lacks the key, so its rows can nest under the key. */
@@ -130,7 +129,7 @@ const formatNestedRows = (
   keyDifference: KeyDifference,
   depth: number,
   diffLimits: DiffLimits,
-): CountedRows<DetailRows> | undefined => {
+): CountedRows<FormattedRows> | undefined => {
   const { gotValue, wantValue, unmetValue, nestedExtra, differingMark } = keyDifference
 
   if (isRecordOrAbsent(gotValue) && isRecordOrAbsent(wantValue)) {
@@ -171,7 +170,7 @@ const formatNestedRows = (
  * heading. Shows the keys in `want`'s order, then the extra ones in the check's order. More lines than `diffLimits`
  * allows become a note that counts the values that differ, at every depth.
  */
-export const formatRecordValues = (values: RecordComparisonValues, diffLimits: DiffLimits): DetailRows => {
+export const formatRecordValues = (values: RecordComparisonValues, diffLimits: DiffLimits): FormattedRows => {
   const { rows, differingValueCount } = formatRecordRows(values, 0, diffLimits)
 
   if (isPastLineLimit(countRowLines(rows), diffLimits))

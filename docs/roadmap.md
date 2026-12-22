@@ -5,7 +5,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 <!-- toc -->
 
 - [Next](#next)
-  - [`env` and `path` on hosts, steps, and tools](#env-and-path-on-hosts-steps-and-tools)
 - [Planned](#planned)
   - [Running hosts in parallel](#running-hosts-in-parallel)
   - [Live progress](#live-progress)
@@ -37,56 +36,7 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 
 ## Next
 
-### `env` and `path` on hosts, steps, and tools
-
-An apply can install a program and then need it in a later step, but the program's directory isn't on `PATH`, because the shell setup that adds it isn't there yet. A new Mac hits this with Homebrew's, Bun's, and Node's programs. A step or a tool call can add it with [`path`](./steps.md#commands), but a host has no option for it, so today a script repeats its directories on every step that needs them.
-
-`host()`, every step that takes `env`, and every tool take the same three options, and they work the same in each place:
-
-```ts
-const TOOL_DIRECTORIES = [path.join(os.homedir(), ".bun/bin"), "/opt/homebrew/bin"]
-
-// For the script's own code, like a Bun `$`, which runs on the control machine.
-process.env["PATH"] = [...TOOL_DIRECTORIES, process.env["PATH"]].join(":")
-
-export default host({ name: "macbook", target: "@local", path: TOOL_DIRECTORIES }, async (h) => {
-  await h.read("go version", { path: ["/opt/go/bin"] })
-})
-```
-
-- **`env` and `secretEnv`** set variables to exact values, the way a step's do today.
-- **`path`** is a list of directories that go in front of `PATH`, in the order given. The host's shell fills in the rest, so a script never reads the current value.
-- **For a variable, the most specific value wins.** The host's variables, then the step's, then the tool call's are merged into one set, and a later one replaces an earlier one.
-- **`path` adds up.** The tool call's entries come first in `PATH`, then the step's, then the host's, and `PATH` itself comes last, as the merged variables leave it. So a step's `env: { PATH }` replaces what the host starts with, and every `path` still goes in front of it. A command that needs an exact `PATH` sets it in its own text.
-- **A directory doesn't have to exist yet.** Each command gets a new shell, so a step finds what an earlier step in the same apply installed.
-- **An entry must be absolute or start with `~/`,** with no `..` segment, the same as `file`'s paths, and `~/` is [`h.facts.home`](./steps.md#facts). It can't hold `:`, because `PATH` splits on it. A bad entry on `host()` fails when the host script loads.
-- **The host's options reach every step's commands,** `file`, `link`, and `dir` included, even though those take none of their own, because a `validate` command can need them.
-- **With `sudo: true`, they're set inside the root shell,** where a step's variables already go. Leaving `path` out there wouldn't protect root, because `sudo` itself is found on the same `PATH`, so the docs should say to list only directories you trust. A command's own `sudo` still gets the `PATH` sudo gives it.
-- **Preparation doesn't get them,** because it runs only tsinfra's own commands, and `~/` needs the home directory it reads.
-- **The control machine needs no option.** A script sets `process.env` for its own code, and those changes never reach a host's commands, on `@local` too, so `@local` works like any other host.
-
-Other approaches, and why they lost:
-
-- **Passing `process.env` on to `@local` commands** would mix the script's environment with the host's, and does nothing for an SSH host.
-- **[The `shell` host option](#the-shell-host-option)** with a login shell loads only what the host's profile already sets up, which is what's missing on a new machine.
-- **Only `env` on the host** would mean writing out an SSH host's whole `PATH`, because its values are literal.
-
-It's three pieces, and the first two are built:
-
-1. **Share the rules.** `host()` needs the rules for `env` and for paths, which live in the session's handlers today. The parts that only steps use stay there. `core/shared/` holds what more than one part of `core/` uses and none of them owns.
-   - **1a. The environment options:** move `EnvOptions` and its schema from `handlers/shared/options/command.ts` to `core/shared/`.
-   - **1b. The path rules:** move the path schemas and `resolvePath` from `handlers/shared/filesystem/path.ts` to `core/shared/`, with their test.
-   - **1c. Content:** move `content.ts` and `content/` to `core/shared/`, because the shell and the handlers both use them.
-2. **`path` on steps and tools.**
-   - **2a. The option:** `path` beside `env`, and its schema, with the errors tested.
-   - **2b. Applying it:** a tool call's `path` goes in front of its step's, as their variables merge, and the shell puts the result in front of `PATH` after it exports the variables, with `~/` resolved. The tests cover the order, and a program an earlier step installed.
-   - **2c. The report:** `path` in a step's and a tool call's `options:`, which shows only single values and named entries today, not a list.
-   - **2d. The docs:** `path` in the README, Steps, and Transport, in place of the advice to extend `PATH` inside the command.
-3. **All three on `host()`.**
-   - **3a. The options:** `env`, `secretEnv`, and `path` in `HostOptions`, with their load errors tested.
-   - **3b. Applying them:** under every step's own, with `secretEnv`'s values masked from the start.
-   - **3c. The Docker tests:** the same over SSH, and with real `sudo`.
-   - **3d. The docs:** the host options in the README, and what `PATH` starts as on each kind of host in Transport. An SSH command gets what the user's login shell sets up for a command that isn't interactive, so `.zshenv` and `config.fish` load, and `.profile` and `.zshrc` don't. Then delete this entry.
+Nothing is queued. The next piece comes from [Planned](#planned).
 
 ## Planned
 
@@ -186,7 +136,7 @@ LogTape is its own feature, added on its own.
 
 ### The `shell` host option
 
-Decided on 2026-11-11, and skipped from the SSH pieces because nothing needs it yet. It's for a tool whose PATH only a login shell loads (see [Login shells](./transport.md#login-shells)).
+Decided on 2026-11-11, and skipped from the SSH pieces because nothing needs it yet. It's for a tool whose PATH only a login shell loads (see [What `PATH` starts as](./transport.md#what-path-starts-as)).
 
 ```ts
 export default host({ name: "caddy", target: "caddy.lan", shell: ["bash", "-l", "-s"] }, async (h) => { ... })
@@ -205,7 +155,7 @@ A login shell has two pitfalls, which the user docs should warn about:
 - **Anything the profile prints lands in every command's stdout.** That breaks preparation's home directory read and `file`'s details, so a profile that prints can't be used.
 - **`bash -l` may not load PATH set in `.bashrc`.** A login bash reads `.profile`, which on Debian sources `.bashrc`. Debian's `.bashrc` stops early in a non-interactive shell, so a PATH line at its end never runs. Move the line into `.profile`. Adding `-i` loads `.bashrc`, but an interactive bash reading a pipe writes prompts and job-control warnings to stderr, which lands on the record.
 
-The [`env` and `path` options](#env-and-path-on-hosts-steps-and-tools) cover most of that case without either pitfall. What's left for `shell` is a host whose profile sets up more than a script wants to repeat.
+The [`env` and `path` options](./steps.md#commands) cover most of that case without either pitfall. What's left for `shell` is a host whose profile sets up more than a script wants to repeat.
 
 ### Ordering between hosts
 

@@ -1,5 +1,4 @@
 import { formatCommandOutputLines } from "#report/format/details/command-output.ts"
-import { formatStepOptions } from "#report/format/details/step-options.ts"
 import {
   commandLineElements,
   commandPromptElement,
@@ -8,6 +7,7 @@ import {
 } from "#report/format/elements/commands.ts"
 import { headingElement } from "#report/format/elements/labels.ts"
 import { INDENT } from "#report/format/layout.ts"
+import { formatOptions } from "#report/format/options.ts"
 import type { Command } from "#report/host-block.ts"
 import { getMaxWidth, padToWidth } from "#report/utils.ts"
 
@@ -32,7 +32,7 @@ export const formatCommandLines = (command: Command, toolWidth: number): string[
     return `${lineStart}${textLine}`
   })
   const detailIndent = `${textIndent}${INDENT}`
-  const optionsLines = options.length > 0 ? formatStepOptions(options).map((row) => `${detailIndent}${row}`) : []
+  const optionsLines = formatOptions(options).map((row) => `${detailIndent}${row}`)
   const outputLines = output === undefined ? [] : formatCommandOutputLines(output, detailIndent)
   return [...commandLines, ...optionsLines, ...outputLines]
 }

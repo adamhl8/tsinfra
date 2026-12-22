@@ -9,24 +9,18 @@ import { formatFailureHint } from "#report/format/details/hint.ts"
 import { formatLinkValues } from "#report/format/details/link.ts"
 import { formatDetailNote } from "#report/format/details/note.ts"
 import { formatPrompt } from "#report/format/details/prompt.ts"
-import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatStderr } from "#report/format/details/stderr.ts"
 import { formatStepEntries } from "#report/format/details/step-entries.ts"
 import { formatStepLogRows } from "#report/format/details/step-logs.ts"
-import { formatStepOptions } from "#report/format/details/step-options.ts"
 import { formatStepWarning } from "#report/format/details/step-warning.ts"
+import { formatOptions } from "#report/format/options.ts"
+import type { FormattedRows } from "#report/format/rows.ts"
 import type { Detail } from "#report/host-block.ts"
 
-/**
- * A detail's rows, formatted, before layout positions them. A row is one or more lines. Aligned rows line up their
- * values in one column with the entry's other aligned rows. Unaligned rows, like a diff's lines, print as they are.
- */
-export type DetailRows = { kind: "aligned"; rows: AlignedRow[] } | { kind: "unaligned"; rows: string[] }
-
 /** Formats a detail as the rows it prints as, aligned or not. Checks each kind in the order the details show. */
-export const formatDetail = (detail: Detail, diffLimits: DiffLimits): DetailRows => {
+export const formatDetail = (detail: Detail, diffLimits: DiffLimits): FormattedRows => {
   if (detail.kind === "prompt") return { kind: "unaligned", rows: formatPrompt(detail.text, detail.when) }
-  if (detail.kind === "stepOptions") return { kind: "unaligned", rows: formatStepOptions(detail.stepOptions) }
+  if (detail.kind === "stepOptions") return { kind: "unaligned", rows: formatOptions(detail.stepOptions) }
   if (detail.kind === "diff") return { kind: "unaligned", rows: formatFileDiff(detail.got, detail.want, diffLimits) }
   if (detail.kind === "fileComparisonValues") return { kind: "aligned", rows: formatFileValues(detail.values) }
   if (detail.kind === "linkComparisonValues") return { kind: "aligned", rows: formatLinkValues(detail.values) }

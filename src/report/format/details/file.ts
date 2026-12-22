@@ -3,10 +3,10 @@ import prettyBytes from "pretty-bytes"
 import type { FileComparisonValues } from "#core/session/handlers/file/comparison.ts"
 import type { ContentComparison, SizeComparison } from "#core/session/handlers/file/comparison/content.ts"
 import type { Bytes } from "#core/shared/content/bytes.ts"
-import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
-import { formatAlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatAttributeChange } from "#report/format/details/shared/attributes.ts"
 import { changeDescriptionElement, changeElement, wantValueElement } from "#report/format/elements/values.ts"
+import type { AlignedRow } from "#report/format/rows.ts"
+import { formatAlignedRow } from "#report/format/rows.ts"
 
 // Spell out a size in bytes, because a lone `B` reads like "billion".
 const BYTE_UNIT = / B$/v

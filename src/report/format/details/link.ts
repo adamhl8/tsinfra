@@ -1,8 +1,8 @@
 import type { LinkChange, LinkComparisonValues } from "#core/session/handlers/link/comparison.ts"
-import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
-import { formatAlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { formatAttributeChange } from "#report/format/details/shared/attributes.ts"
 import { changeDescriptionElement, changeElement, wantValueElement } from "#report/format/elements/values.ts"
+import type { AlignedRow } from "#report/format/rows.ts"
+import { formatAlignedRow } from "#report/format/rows.ts"
 
 // Give each way of making a link its words.
 const REPLACEMENT_WORDS: Record<Exclude<LinkChange["kind"], "same" | "changed">, string> = {

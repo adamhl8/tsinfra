@@ -7,7 +7,7 @@ Two transports, local and SSH. Both run the same scripts the same way. The only 
 - [Commands travel on stdin](#commands-travel-on-stdin)
   - [No terminal](#no-terminal)
   - [Input](#input)
-- [Login shells](#login-shells)
+- [What `PATH` starts as](#what-path-starts-as)
 - [File writes](#file-writes)
   - [How other tools write files](#how-other-tools-write-files)
 - [SSH and ControlMaster](#ssh-and-controlmaster)
@@ -43,7 +43,7 @@ The remote login shell only ever parses the command that starts the shell, like 
 
 The script is wrapped as `{ <script>\n} </dev/null`. The shell parses the whole group before running it, then runs it with stdin from `/dev/null`. Without that wrapper, a command in the script that reads stdin (`apt` asking a question, a nested `ssh`) would read the rest of the script as its input.
 
-A step given `env`, `secretEnv`, or `path` (see [Steps](./steps.md#commands)) gets a prelude before each command it runs. It exports each variable with its value single-quoted, then puts the `path` directories in front of `PATH`:
+When the host, a step, or a tool call sets `env`, `secretEnv`, or `path` (see [Steps](./steps.md#commands)), each command it reaches gets a prelude. It exports each variable with its value single-quoted, then puts the `path` directories in front of `PATH`:
 
 ```sh
 export TOKEN='s3cr'\''et'
@@ -53,10 +53,10 @@ export PATH='/home/alice/.bun/bin':'/opt/go/bin':"$PATH"
 
 - **The value travels on stdin,** inside the script, like the sudo password, so it's never on a command line.
 - **The `PATH` line comes last,** so it adds to a `PATH` that `env` sets. A `~/` is already resolved against the home directory preparation read, because the shell doesn't expand one in quotes.
-- **Each step gets its own shell,** bound when the step starts to its `sudo`, `env`, `secretEnv`, and `path`. It adds the prelude to each command, then, for `sudo: true`, wraps the prelude with the command in the nested `sudo sh -s`. So the variables are set inside the root shell, and sudo's reset of the environment doesn't drop them.
-- **The shell records each command before it changes it,** so the record holds the command as the script wrote it, without the prelude or `sudo sh -s`. The step's record keeps the options it set, with each secret as `[MASKED]` (see [What a host records](./cli.md#what-a-host-records)).
+- **Each step gets its own shell,** bound when the step starts to its `sudo`, and to its `env`, `secretEnv`, and `path` added to the host's. The step's variables win for a name both set, and its `path` goes in front of the host's. The shell adds the prelude to each command, then, for `sudo: true`, wraps the prelude with the command in the nested `sudo sh -s`. So the variables are set inside the root shell, and sudo's reset of the environment doesn't drop them.
+- **The shell records each command before it changes it,** so the record holds the command as the script wrote it, without the prelude or `sudo sh -s`. The host's record and the step's each keep the options they set, with each secret as `[MASKED]` (see [What a host records](./cli.md#what-a-host-records)).
 - **A tool call inside the step's functions gets the step's environment with its own added.** Each tool call gets a shell of its own, with the call's `env` and `secretEnv` merged over the step's, so they win for a name both set, and the call's `path` in front of the step's. Its `sudo` is off, because no tool runs as root.
-- **Preparation's commands get no prelude,** because only steps and tool calls take these options.
+- **Preparation's commands get no prelude,** not even for the host's options, because they're all tsinfra's own, and a `~/` in the host's `path` needs the home directory they read.
 
 Output comes back as stdout, stderr, and an exit code. `ssh` itself exits 255 when the connection fails, so a 255 always gets the connection error from ssh's stderr rather than being treated as the command's exit code (see [SSH and ControlMaster](#ssh-and-controlmaster)).
 
@@ -90,11 +90,24 @@ __TSINFRA_EOF__
 
 The tests check that binary input arrives intact, with the command's own exit code, under dash, busybox sh, and macOS `/bin/sh`, and that 10 MB arrives intact over SSH. They also check that a command run with `sudo` gets the input, with passwordless sudo and with a password. Like `file`'s content, 10 MB of input takes a host whose `sh` is bash about 2.5 seconds to read (see [File writes](#file-writes)).
 
-## Login shells
+## What `PATH` starts as
 
-`sh -s` is not a login shell, so PATH additions from `.bashrc` or `.profile` do not load. A tool whose directory only those files add to PATH, like Go's, isn't found by name. A step or a tool call adds one with its `path` option (see [Steps](./steps.md#commands)).
+`sh -s` is not a login shell, so `.profile` never loads, and neither do `.zprofile` and `.zshrc`. What `PATH` starts as depends on what started the shell:
 
-A `path` option for the whole host is next (see [`env` and `path` on hosts, steps, and tools](./roadmap.md#env-and-path-on-hosts-steps-and-tools)), and a `shell` option that replaces `sh -s` is planned (see [The `shell` host option](./roadmap.md#the-shell-host-option)).
+| Commands run                                 | `PATH` starts as                                               |
+| -------------------------------------------- | -------------------------------------------------------------- |
+| on `@local`                                  | the one tsinfra was started with                               |
+| over SSH, with zsh as the user's login shell | the SSH server's default, with what `.zshenv` adds             |
+| over SSH, with fish                          | the default, with what `config.fish` adds                      |
+| over SSH, with bash                          | the default, with what the start of `.bashrc` adds (see below) |
+| over SSH, with dash                          | the default                                                    |
+| as root, with `sudo: true`                   | the one sudo sets, like Debian's `secure_path`                 |
+
+- **Over SSH, the user's login shell starts `sh -s`,** so `sh` inherits what that shell loads for a command that isn't interactive. This was checked on Debian with a real sshd.
+- **bash stops partway through Debian's `.bashrc`,** which returns early in a shell that isn't interactive. A `PATH` line above that check works, and one at the end of the file, where installers often add theirs, never runs.
+- **On `@local`, a script's changes to `process.env` don't reach the host's commands.** They only affect the script's own code, like Bun's `$`. Passing them on would mix the script's environment with the host's, and would do nothing for an SSH host, so `@local` works like any other host.
+
+So a tool whose directory only a shell's startup files add, like Go's, may not be found by name. The `path` option on `host()`, a step, or a tool call adds it (see [Steps](./steps.md#commands)). A `shell` option that replaces `sh -s` is planned (see [The `shell` host option](./roadmap.md#the-shell-host-option)).
 
 ## File writes
 

@@ -1,7 +1,7 @@
 import type { LogRecord } from "#core/recorder/records/log.ts"
 import type { LogKind } from "#core/session/handlers/log.ts"
-import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
 import { logLabelElement, logTagElement, logTextElement } from "#report/format/elements/logs.ts"
+import type { AlignedRow } from "#report/format/rows.ts"
 import { padToWidth, splitLines } from "#report/utils.ts"
 
 // Tag every log, a host log or a step log, so the script's words can't pass for tsinfra's own warnings.

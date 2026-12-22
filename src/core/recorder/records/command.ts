@@ -1,6 +1,6 @@
 import type { Result } from "ts-explicit-errors"
 
-import type { StepOptionsRecord } from "#core/recorder/records/step/options.ts"
+import type { OptionsRecord } from "#core/recorder/records/options.ts"
 import type { ToolOptions } from "#core/session/handlers/shared/tool-call.ts"
 import type { ToolName } from "#core/session/handlers/tools.ts"
 import type { CommandOutput } from "#core/transport.ts"
@@ -20,8 +20,5 @@ export interface CommandRecord {
 export interface ToolCallRecord {
   toolName: ToolName
   /** The options the call set that the report shows, recorded like a step's. */
-  options: ToolOptionsRecord
+  options: OptionsRecord<ToolOptions>
 }
-
-/** The options a tool call's record holds: each one as given, or its stand-in. */
-type ToolOptionsRecord = Pick<StepOptionsRecord, keyof ToolOptions>

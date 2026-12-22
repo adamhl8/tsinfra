@@ -140,14 +140,14 @@ tsinfra plan            # every host
 
 ## Concepts
 
-|           |                                                                                                  |
-| --------- | ------------------------------------------------------------------------------------------------ |
-| **Host**  | A file in `hosts/` that exports `host({ name, target, sudo? }, fn)`. The CLI picks it by `name`. |
-| **Step**  | One call on `h`, like `h.ensure` or `h.read`. Steps run one at a time.                           |
-| **Log**   | What one `h.log.info` or `h.log.warn` call records for the report.                               |
-| **Need**  | An earlier step whose change a step's state depends on, named in `needs`.                        |
-| **Plan**  | Read every step's state, run no fix. Show what would change.                                     |
-| **Apply** | Read every step's state, and run the fix wherever it differs.                                    |
+|           |                                                                                                       |
+| --------- | ----------------------------------------------------------------------------------------------------- |
+| **Host**  | A file in `hosts/` that exports `host({ name, target, ...options }, fn)`. The CLI picks it by `name`. |
+| **Step**  | One call on `h`, like `h.ensure` or `h.read`. Steps run one at a time.                                |
+| **Log**   | What one `h.log.info` or `h.log.warn` call records for the report.                                    |
+| **Need**  | An earlier step whose change a step's state depends on, named in `needs`.                             |
+| **Plan**  | Read every step's state, run no fix. Show what would change.                                          |
+| **Apply** | Read every step's state, and run the fix wherever it differs.                                         |
 
 ## Contents
 

@@ -2,11 +2,10 @@ import { type } from "arktype"
 
 import type { FileAttributeOptions } from "#core/session/handlers/shared/options/attributes.ts"
 import { fileAttributeOptionsSchema } from "#core/session/handlers/shared/options/attributes.ts"
-import type { SudoOptions } from "#core/session/handlers/shared/options/command.ts"
-import type { HandlerOptions, NeedsOptions } from "#core/session/handlers/shared/options/step.ts"
+import type { HandlerOptions, NeedsOptions, StepSudoOptions } from "#core/session/handlers/shared/options/step.ts"
 import { needsOptionsSchema, NO_NEEDS } from "#core/session/handlers/shared/options/step.ts"
 
-export interface FileOptions extends FileAttributeOptions, SudoOptions, NeedsOptions {
+export interface FileOptions extends FileAttributeOptions, StepSudoOptions, NeedsOptions {
   /** Never fetches or shows the old content, because it may hold a secret. */
   secret?: boolean
   /**

@@ -21,9 +21,9 @@ const HOSTS_DIR = path.join(import.meta.dir, "fixtures", "sudo-prompt-hosts")
 // Give three wrong passwords time to fail, because sudo waits after each one.
 const WRONG_PASSWORDS_TIMEOUT_MS = 30_000
 
-/** Runs `tsinfra apply` in a terminal, and types `answers` at the sudo password prompts. */
-const applyInTerminal = async (answers: string[]) =>
-  answerPrompts([process.execPath, CLI, "apply", "--hosts-dir", HOSTS_DIR], PASSWORD_PROMPT, answers, {
+/** Runs `tsinfra apply` with `flags` in a terminal, and types `answers` at the sudo password prompts. */
+const applyInTerminal = async (answers: string[], flags: string[] = []) =>
+  answerPrompts([process.execPath, CLI, "apply", "--hosts-dir", HOSTS_DIR, ...flags], PASSWORD_PROMPT, answers, {
     ...process.env,
     NO_COLOR: "1",
   })
@@ -37,6 +37,14 @@ describe("a user whose sudo needs a password, typed at the prompt", () => {
     expect(exitCode).toBe(0)
     expect((await $`stat -c %U /etc/tsinfra-docker-prompt.conf`.text()).trim()).toBe("root")
     expect((await $`stat -c %U /etc/tsinfra-docker-prompt-meta.conf`.text()).trim()).toBe("root")
+  })
+
+  it("should mask the typed password in the host's options, which were recorded before the prompt", async () => {
+    const { screen, exitCode } = await applyInTerminal([`${PASSWORD}\r`], ["-vvv"])
+
+    expect(screen).toContain("NOTE: sudo takes [MASKED]\r\n")
+    expect(screen).not.toContain(PASSWORD)
+    expect(exitCode).toBe(0)
   })
 
   it(

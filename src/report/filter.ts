@@ -3,10 +3,10 @@ import type {
   Detail,
   HostBlock,
   HostBlockEntry,
+  Option,
   PieceLevels,
   StepEntry,
   StepEntries,
-  StepOption,
   VerifyAttempt,
 } from "#report/host-block.ts"
 import type { Verbosity } from "#report/verbosity.ts"
@@ -19,16 +19,19 @@ const isShownAt = ({ from, until }: PieceLevels, verbosity: Verbosity): boolean 
 const keepShown = <T extends PieceLevels>(piece: T | undefined, verbosity: Verbosity): T | undefined =>
   piece && isShownAt(piece, verbosity) ? piece : undefined
 
-/** Returns `stepOption` with each value in it, its own and its entries', only when the value shows at `verbosity`. */
-const keepShownStepOptionValues = (stepOption: StepOption, verbosity: Verbosity): StepOption => {
-  const value = keepShown(stepOption.value, verbosity)
-  const entries = stepOption.entries.map((entry) => keepShownStepOptionValues(entry, verbosity))
-  return { ...stepOption, value, entries }
-}
+/** Keeps the options that show at `verbosity`, and in each, its entries that show and its value when that shows. */
+const keepShownOptions = (options: Option[], verbosity: Verbosity): Option[] =>
+  options.flatMap((option) => {
+    if (!isShownAt(option, verbosity)) return []
 
-/** Returns `command` with its options' values and what it printed only when each shows at `verbosity`. */
+    const value = keepShown(option.value, verbosity)
+    const entries = keepShownOptions(option.entries, verbosity)
+    return [{ ...option, value, entries }]
+  })
+
+/** Returns `command` with its options and what it printed only when each shows at `verbosity`. */
 const keepShownCommandPieces = (command: Command, verbosity: Verbosity): Command => {
-  const options = command.options.map((option) => keepShownStepOptionValues(option, verbosity))
+  const options = keepShownOptions(command.options, verbosity)
   const output = keepShown(command.output, verbosity)
   return { ...command, options, output }
 }
@@ -62,12 +65,12 @@ const keepShownInStepEntries = (stepEntries: StepEntries, verbosity: Verbosity):
 }
 
 /**
- * Returns `detail` with only the pieces inside it that show at `verbosity`: an option's values, the step logs, and what
- * a command printed.
+ * Returns `detail` with only the pieces inside it that show at `verbosity`: the options, the step logs, and what a
+ * command printed.
  */
 const keepShownInDetail = (detail: Detail, verbosity: Verbosity): Detail => {
   if (detail.kind === "stepOptions") {
-    const stepOptions = detail.stepOptions.map((stepOption) => keepShownStepOptionValues(stepOption, verbosity))
+    const stepOptions = keepShownOptions(detail.stepOptions, verbosity)
     return { ...detail, stepOptions }
   }
 
@@ -107,13 +110,14 @@ const keepShownEntries = (hostBlockEntries: HostBlockEntry[], verbosity: Verbosi
   })
 
 /**
- * Returns a host's block with only what shows at `verbosity`: its warnings, its note, and each entry that shows, with
- * only the pieces that show.
+ * Returns a host's block with only what shows at `verbosity`: its options, its warnings, its note, and each entry that
+ * shows, with only the pieces that show.
  */
 export const toShownHostBlock = (hostBlock: HostBlock, verbosity: Verbosity): HostBlock => {
-  const { name, warnings, note, entries } = hostBlock
+  const { name, options, warnings, note, entries } = hostBlock
+  const shownOptions = keepShownOptions(options, verbosity)
   const shownWarnings = warnings.filter((warning) => isShownAt(warning, verbosity))
   const shownNote = keepShown(note, verbosity)
   const shownEntries = keepShownEntries(entries, verbosity)
-  return { name, warnings: shownWarnings, note: shownNote, entries: shownEntries }
+  return { name, options: shownOptions, warnings: shownWarnings, note: shownNote, entries: shownEntries }
 }

@@ -32,10 +32,10 @@ import {
   throwBoom,
   UNREACHABLE_TARGET,
 } from "#core/__tests__/session.ts"
-import type { HostFunction } from "#core/hosts/host.ts"
+import type { HostFunction, HostSudo } from "#core/hosts/host.ts"
 import { host } from "#core/hosts/host.ts"
 import type { HostRecord } from "#core/recorder/records/host.ts"
-import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
+import { createHostRecord, getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import type { Host } from "#core/session.ts"
 import type { EnsureOptions } from "#core/session/handlers/ensure/options.ts"
 import type { Want, WantOf } from "#core/session/handlers/shared/ensure/want.ts"
@@ -293,12 +293,7 @@ describe("renderHostBlock", () => {
   it("should show a hint under a host that couldn't be prepared", () => {
     const hostBlock = renderRecord(
       {
-        name: "a",
-        target: "a.lan",
-        preparationCommands: [],
-        runningStep: undefined,
-        entries: [],
-        warnings: [],
+        ...createHostRecord("a", "a.lan"),
         failure: {
           kind: "preparation",
           error: new Error("Host key verification failed."),
@@ -321,12 +316,7 @@ describe("renderHostBlock", () => {
   it("should show a saved state failure with its note, after every step ran", () => {
     const hostBlock = renderRecord(
       {
-        name: "a",
-        target: "a.lan",
-        preparationCommands: [],
-        runningStep: undefined,
-        entries: [],
-        warnings: [],
+        ...createHostRecord("a", "a.lan"),
         failure: {
           kind: "saved state",
           error: new Error("failed to delete the saved state in '/home/a/.tsinfra/state/a.json'"),
@@ -349,12 +339,7 @@ describe("renderHostBlock", () => {
   it("should show the hint for a host key that changed", () => {
     const hostBlock = renderRecord(
       {
-        name: "a",
-        target: "a.lan",
-        preparationCommands: [],
-        runningStep: undefined,
-        entries: [],
-        warnings: [],
+        ...createHostRecord("a", "a.lan"),
         failure: { kind: "preparation", error: new Error("failed"), hints: [{ kind: "changedHostKey" }] },
       },
       "plan",
@@ -380,8 +365,7 @@ describe("renderHostBlock", () => {
   it("should list preparation's commands before its hint", () => {
     const hostBlock = renderRecord(
       {
-        name: "a",
-        target: "a.lan",
+        ...createHostRecord("a", "a.lan"),
         preparationCommands: [
           {
             kind: "command",
@@ -398,9 +382,6 @@ describe("renderHostBlock", () => {
             output: undefined,
           },
         ],
-        runningStep: undefined,
-        entries: [],
-        warnings: [],
         failure: {
           kind: "preparation",
           error: new Error("Host key verification failed."),
@@ -3143,6 +3124,89 @@ describe("renderHostBlock for a tool call's options", () => {
     expect(renderRecord(hostSession.hostRecord, "apply", 2)?.split("\n").slice(2)).toStrictEqual([
       "      commands:",
       "        (exec) $ true",
+    ])
+  })
+})
+
+/** Plans a host that can't be prepared, and returns the lines its block shows before its failure. */
+const renderUnpreparedOptions = async (sudo: HostSudo, verbosity: Verbosity) => {
+  const loadedHost = loadHostDefinition(host({ name: "a", target: UNREACHABLE_TARGET, sudo }, throwBoom))
+  const lines = renderRecord(await prepareAndRunHost(loadedHost, "plan"), "plan", verbosity)?.split("\n") ?? []
+  return lines.slice(1, lines.indexOf(`  ! failed: (preparation) ${UNREACHABLE_TARGET}`))
+}
+
+describe("renderHostBlock for a host's options", () => {
+  it("should name the host's options under its name with -vv, before its steps, and show their values with -vvv", async () => {
+    const hostSession = await createSession("plan", {
+      env: { EDITOR: "vim" },
+      secretEnv: { TOKEN: "s3cret" },
+      path: ["~/.bun/bin", "/opt/go/bin"],
+    })
+    await hostSession.host.read("true")
+
+    expect(renderRecord(hostSession.hostRecord, "plan", 2)?.split("\n")).toStrictEqual([
+      "a",
+      "  options: env { EDITOR }, secretEnv { TOKEN }, path",
+      "  · observed: (read) true",
+    ])
+    expect(renderRecord(hostSession.hostRecord, "plan", 3)?.split("\n")).toStrictEqual([
+      "a",
+      "  options:",
+      "    env:",
+      "      EDITOR: vim",
+      "    secretEnv:",
+      "      TOKEN: [MASKED]",
+      "    path: ~/.bun/bin",
+      "          /opt/go/bin",
+      "  · observed: (read) true",
+      "      output:",
+      "        exit: 0",
+    ])
+  })
+
+  it("should leave the options out below -vv, where they don't give a host a block", async () => {
+    const hostSession = await createSession("plan", { env: { EDITOR: "vim" } })
+    await hostSession.host.read("true")
+
+    expect([
+      renderRecord(hostSession.hostRecord, "plan"),
+      renderRecord(hostSession.hostRecord, "plan", 1),
+    ]).toStrictEqual([undefined, "a\n  · observed: (read) true"])
+  })
+
+  it("should show them on a host that couldn't be prepared, with whether sudo was given a password", async () => {
+    expect([
+      await renderUnpreparedOptions(true, 2),
+      await renderUnpreparedOptions(true, 3),
+      await renderUnpreparedOptions({ password: "hunter2" }, 2),
+      await renderUnpreparedOptions({ password: "hunter2" }, 3),
+    ]).toStrictEqual([
+      ["  options: sudo"],
+      ["  options:", "    sudo: true"],
+      ["  options: sudo { password }"],
+      ["  options:", "    sudo:", "      password: [MASKED]"],
+    ])
+  })
+
+  it("should keep every value in the full block when a level leaves them out of the shown one", async () => {
+    const { hostRecord } = await createSession("plan", { env: { EDITOR: "vim" }, path: ["/opt/go/bin"] })
+    const hostBlock = toHostBlock(hostRecord, "plan")
+
+    toShownHostBlock(hostBlock, 2)
+
+    expect(hostBlock).toStrictEqual(toHostBlock(hostRecord, "plan"))
+  })
+
+  it("should show them before the host's warnings and its note", async () => {
+    const { hostRecord } = await createSession("plan", { path: ["/opt/go/bin"] })
+    hostRecord.warnings.push({ kind: "unknownFact", fact: "platform", value: "FreeBSD" })
+
+    expect(renderRecord(hostRecord, "plan", 2)?.split("\n")).toStrictEqual([
+      "a",
+      "  options: path",
+      "  warning: unknown platform -> FreeBSD (h.facts.platform)",
+      "    please report it at https://github.com/adamhl8/tsinfra/issues, so tsinfra can name it",
+      "  empty script",
     ])
   })
 })

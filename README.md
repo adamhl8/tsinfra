@@ -128,6 +128,9 @@ interface HostConfig {
   name: string
   target: string
   sudo?: boolean | { password: string }
+  env?: Record<string, string>
+  secretEnv?: Record<string, string>
+  path?: string[]
 }
 ```
 
@@ -138,6 +141,8 @@ Each file in `hosts/` default exports a `host()`.
   - `"@local"`: the machine tsinfra runs on
   - Anything else goes to `ssh` as written, like `"sonarr.lan"` or `"alice@incus.lan"`
 - `sudo`: declares that the script uses sudo (see [sudo](#sudo))
+- `env`, `secretEnv`: variables for every step's commands (see [Values and secrets](#values-and-secrets))
+- `path`: directories to add to `PATH` for every step's commands (see [Adding to `PATH`](#adding-to-path))
 - `fn`: the host function. It's given `h`, which has every [step](#steps).
 
 tsinfra loads every host script on each run before it picks the hosts to run, so a script's top level runs even when its host isn't picked. Keep it to quick definitions. Something that prompts or takes a while, like reading a secret from a password manager, goes in the host function or a step.
@@ -636,14 +641,17 @@ await h.read('curl -fsSL -H "Authorization: Bearer $TOKEN" "$URL"', {
 - Any value works as-is, with spaces, quotes, or `$` in it, because the shell reads it as a value, never as code.
 - Values must be strings, like `String(port)`. They're literal, so `"$PATH"` in a value isn't expanded. Use [`path`](#adding-to-path) to add to `PATH`.
 - The variables reach every command in the step, including each tool call in its functions.
-- A tool call can take its own `env` and `secretEnv`, for a value only its function has, like a secret a fix fetches. They're added to the step's for that one command, and win for a name both set.
+- A tool call can take its own `env` and `secretEnv`, for a value only its function has, like a secret a fix fetches. They're added to the step's for that one command.
+- `host()` takes them too, for every step's commands. For a name set in more than one place, the tool call's value wins, then the step's, then the host's.
 - They're exported, so a tool that reads its credentials from the environment gets them, like `h.read("gh api user", { secretEnv: { GH_TOKEN: token } })`.
 - A program run under `sudo` doesn't see exported variables, because sudo resets the environment. `sudo tee "$FILE"` still works, because the shell expands `"$FILE"` first.
 
 > [!IMPORTANT]
 > A value put into a command's text is read as shell code. That's fine for a value with a known, safe shape, like a package name or a version. Pass anything else through `env`, like a path with spaces, a message, a file's contents, or user input, so the shell reads it as a value. In the text, a space would break the command, and a `;` or `$(...)` would run part of it. Pass a secret through `secretEnv`, so it's masked.
 
-`secretEnv` values show as `[MASKED]` everywhere tsinfra prints or records them, from that step or tool call on: in the options, and in the output and errors of every later command on the host. Your script still gets the real values.
+`secretEnv` values show as `[MASKED]` everywhere tsinfra prints or records them, from that step or tool call on: in the options, and in the output and errors of every later command on the host. A host's are masked from the start. Your script still gets the real values.
+
+A host's `secretEnv` values are read when its script loads, on every run, even when the host isn't picked. Give one that's slow to read, or that prompts, to a step instead, like one from a password manager.
 
 `maskOutput: true` masks a command's output the same way, for a secret read from the host. `read`, `inspect`, and the tools all take it:
 
@@ -666,16 +674,21 @@ await h.ensure("Set the API token", {
 
 ### Adding to `PATH`
 
-`path` puts directories in front of `PATH`, for a program the host doesn't find on its own. Everything that takes `env` takes it:
+`path` puts directories in front of `PATH`, for a program the host doesn't find on its own. Everything that takes `env` takes it. On `host()`, it's for every step's commands:
 
 ```ts
-await h.read("go version", { path: ["/opt/go/bin"] })
+export default host({ name: "macbook", target: "@local", path: ["~/.bun/bin", "/opt/homebrew/bin"] }, async (h) => {
+  await h.read("bun --version")
+  await h.read("go version", { path: ["/opt/go/bin"] })
+})
 ```
 
 - Each directory is absolute or starts with `~/`, the SSH user's home.
 - It doesn't have to exist yet, so a step can run a program an earlier step installed.
-- A tool call's directories go in front of its step's.
+- A tool call's directories go first, then its step's, then the host's.
 - A program run with `sudo` in the command may not see them, because sudo can use a `PATH` of its own.
+- Changing `process.env` in a script affects only the script's own code, like Bun's `$`. It never reaches a host's commands, even on `@local`.
+- What `PATH` starts as depends on the host (see [Transport](./docs/transport.md#what-path-starts-as)).
 
 > [!WARNING]
 > List only directories you trust. The shell finds `sudo` through `PATH` too, so a program named `sudo` in one of them would run in its place, and could get the host's sudo password.

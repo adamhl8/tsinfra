@@ -8,6 +8,7 @@ import { formatHostNote } from "#report/format/host-note.ts"
 import type { FormattedHostWarning } from "#report/format/host-warning.ts"
 import { formatHostWarning } from "#report/format/host-warning.ts"
 import { layoutHostBlock } from "#report/format/layout.ts"
+import { formatOptions } from "#report/format/options.ts"
 import type { StatusLine } from "#report/format/status-line.ts"
 import { formatStatusLine } from "#report/format/status-line.ts"
 import type { HostBlock, HostBlockEntry } from "#report/host-block.ts"
@@ -15,6 +16,8 @@ import type { HostBlock, HostBlockEntry } from "#report/host-block.ts"
 /** A host block with each piece formatted, before layout puts them on lines. */
 export interface FormattedHostBlock {
   name: string
+  /** The options' rows. Empty when the host has none to show. */
+  optionsRows: string[]
   warnings: FormattedHostWarning[]
   note: string | undefined
   entries: FormattedHostBlockEntry[]
@@ -40,13 +43,14 @@ const formatHostBlockEntry = (hostBlockEntry: HostBlockEntry, diffLimits: DiffLi
 }
 
 /**
- * Formats a built host block as text: its name, then its warnings, its note, and its entries laid out. A diff, or an
- * `ensure`'s lines, stays within `diffLimits`.
+ * Formats a built host block as text: its name, then its options, its warnings, its note, and its entries laid out. A
+ * diff, or an `ensure`'s lines, stays within `diffLimits`.
  */
 export const formatHostBlock = (hostBlock: HostBlock, diffLimits: DiffLimits): string => {
   const name = hostNameElement(hostBlock.name)
+  const optionsRows = formatOptions(hostBlock.options)
   const warnings = hostBlock.warnings.map((hostWarning) => formatHostWarning(hostWarning))
   const note = hostBlock.note && formatHostNote(hostBlock.note)
   const entries = hostBlock.entries.map((hostBlockEntry) => formatHostBlockEntry(hostBlockEntry, diffLimits))
-  return layoutHostBlock({ name, warnings, note, entries })
+  return layoutHostBlock({ name, optionsRows, warnings, note, entries })
 }

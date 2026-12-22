@@ -1,6 +1,8 @@
 import { type } from "arktype"
 
 import type { Host } from "#core/session.ts"
+import type { EnvOptions } from "#core/shared/env-options.ts"
+import { envOptionsSchema } from "#core/shared/env-options.ts"
 
 /** What a host script exports: the host's config, and the function that configures it. */
 export interface HostDefinition {
@@ -27,7 +29,10 @@ interface HostIdentity {
 }
 
 /** How a host runs its commands. */
-export interface HostOptions {
+export interface HostOptions extends HostSudoOptions, EnvOptions {}
+
+/** The host's `sudo` option, which can hold a password, unlike a step's. */
+interface HostSudoOptions {
   /**
    * Declares that the host's script uses sudo, so preparation makes sure sudo works before any host changes anything.
    * Set it even with passwordless sudo, and give `{ password }` only when the run can't prompt (see
@@ -53,13 +58,22 @@ const hostIdentitySchema = type.declare<HostIdentity>().type({ name: hostNameSch
 
 const hostSudoSchema = type("boolean").or({ password: "string > 0" })
 
-const hostOptionsSchema = type.declare<HostOptions>().type({ "sudo?": hostSudoSchema })
+const hostSudoOptionsSchema = type.declare<HostSudoOptions>().type({ "sudo?": hostSudoSchema })
+
+const hostOptionsSchema = type.declare<HostOptions>().type(hostSudoOptionsSchema.and(envOptionsSchema))
 
 // Fill the defaults on the whole config, because ArkType infers an intersection with a piped schema as the pipe's
 // output alone, which would drop `name` and `target`.
 const hostConfigSchema = hostIdentitySchema
   .and(hostOptionsSchema)
-  .pipe((hostConfig) => ({ ...hostConfig, sudo: hostConfig.sudo ?? false }))
+  .pipe(({ name, target, sudo = false, env = {}, secretEnv = {}, path = [] }) => ({
+    name,
+    target,
+    sudo,
+    env,
+    secretEnv,
+    path,
+  }))
 
 export const hostDefinitionSchema = type({
   config: hostConfigSchema,

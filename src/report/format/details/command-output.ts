@@ -1,11 +1,11 @@
 import { messageChain } from "ts-explicit-errors"
 
-import type { AlignedRow } from "#report/format/details/shared/aligned-row.ts"
-import { formatAlignedRow, formatHeadingRow } from "#report/format/details/shared/aligned-row.ts"
 import { stderrLineElement, stdoutLineElement } from "#report/format/elements/commands.ts"
 import { errorLineElement } from "#report/format/elements/entry.ts"
 import { exitCodeElement } from "#report/format/elements/values.ts"
 import { layoutRowsInOwnColumn } from "#report/format/layout.ts"
+import type { AlignedRow } from "#report/format/rows.ts"
+import { formatAlignedRow, formatHeadingRow } from "#report/format/rows.ts"
 import type { CommandOutputDetail } from "#report/host-block.ts"
 import { splitNonEmptyLines } from "#utils.ts"
 

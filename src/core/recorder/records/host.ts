@@ -1,13 +1,16 @@
+import type { HostOptions } from "#core/hosts/host.ts"
 import type { NamedFact } from "#core/hosts/prepare/host-details/facts.ts"
 import type { CommandRecord } from "#core/recorder/records/command.ts"
 import type { HostFailureRecord } from "#core/recorder/records/host/failure.ts"
 import type { LogRecord } from "#core/recorder/records/log.ts"
+import type { OptionsRecord } from "#core/recorder/records/options.ts"
 import type { FinishedStepRecord, StepRecord } from "#core/recorder/records/step.ts"
 
 /** Returns a new, empty record for the host `name` on `target`, which preparation and the session both record on. */
 export const createHostRecord = (name: string, target: string): HostRecord => ({
   name,
   target,
+  options: {},
   preparationCommands: [],
   runningStep: undefined,
   entries: [],
@@ -22,6 +25,11 @@ export const getFinishedStepRecords = (hostRecord: HostRecord): FinishedStepReco
 export interface HostRecord {
   name: string
   target: string
+  /**
+   * The options the host set, by name. Each is left out when it's at its default, and the sudo password and each secret
+   * value are `[MASKED]`.
+   */
+  options: OptionsRecord<HostOptions>
   /** Every command preparation ran on the host, before its script ran. */
   preparationCommands: CommandRecord[]
   /** The step that's running, until it finishes and joins `entries`, or fails and becomes the failure's. */
