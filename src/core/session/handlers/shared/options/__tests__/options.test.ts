@@ -9,7 +9,7 @@ import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import { getStepCommands } from "#core/recorder/records/step.ts"
 import type { Host } from "#core/session.ts"
 import type { ReadOptions } from "#core/session/handlers/read.ts"
-import type { ChangeFunction } from "#core/session/handlers/shared/change.ts"
+import type { RunFunction } from "#core/session/handlers/run/command.ts"
 import type { StepKind } from "#core/session/step.ts"
 
 const SECRET = "s3cret-value"
@@ -425,7 +425,7 @@ describe("options a step or a tool doesn't take", () => {
 
   it("should fail a tool for sudo, and run nothing", async () => {
     const asRoot = { sudo: true }
-    const command: ChangeFunction = async ({ exec }) => {
+    const command: RunFunction = async ({ exec }) => {
       await exec("true", { ...asRoot, env: {} })
     }
 

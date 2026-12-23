@@ -31,7 +31,7 @@ import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
 - **An integration that works on one platform checks the host first,** with [`h.facts.platform`](./steps.md#facts), and throws when the host is on another, like `'fileHandlers' needs a 'darwin' host, but this host is 'linux'`. So `plan` and `apply` both stop the host script there, before the integration's steps.
 - **An integration that keeps a file on the host,** like a helper a program it runs needs, puts it in a folder named for the integration under [`h.meta.tsinfraDirectory`](./transport.md#saved-state), like `~/.tsinfra/brew/`.
 - **A mistake in what a script passes throws,** like an extension listed under two apps. It fails the host the way any error in a host script does (see [Steps](./steps.md#failure)).
-- **An integration with a fixed step name can be called once per host,** because a change step's name must be unique in a host script (see [Steps](./steps.md#steps)).
+- **An integration with a fixed step name can be called once per host,** because a change step's name must be unique in a host script (see [Steps](./steps.md#how-steps-work)).
 
 The integrations that might ship next are in [the roadmap](./roadmap.md#integration-ideas).
 

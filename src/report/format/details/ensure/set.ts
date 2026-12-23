@@ -1,8 +1,8 @@
 import type { EnsureComparisonValues } from "#core/session/handlers/shared/ensure/comparison.ts"
 import type { RecordPrimitive } from "#core/session/handlers/shared/ensure/comparison/record.ts"
-import type { DiffLimits } from "#report/format/details/diff/limits.ts"
-import { isPastLineLimit } from "#report/format/details/diff/limits.ts"
 import { formatLimitNote } from "#report/format/details/shared/limit-note.ts"
+import type { DetailLimits } from "#report/format/details/shared/limits.ts"
+import { isPastLineLimit } from "#report/format/details/shared/limits.ts"
 import { gotValueElement, wantValueElement } from "#report/format/elements/values.ts"
 import type { AlignedRow, FormattedRows } from "#report/format/rows.ts"
 import { formatAlignedRow } from "#report/format/rows.ts"
@@ -24,12 +24,12 @@ export const formatSetRows = (missing: readonly RecordPrimitive[], extra: readon
 }
 
 /**
- * Formats a set's `missing:` and `extra:` rows, like `formatSetRows`. More items than `diffLimits` allows become a
+ * Formats a set's `missing:` and `extra:` rows, like `formatSetRows`. More items than `detailLimits` allows become a
  * note.
  */
-export const formatSetValues = ({ missing, extra }: SetValues, diffLimits: DiffLimits): FormattedRows => {
+export const formatSetValues = ({ missing, extra }: SetValues, detailLimits: DetailLimits): FormattedRows => {
   const itemCount = missing.length + extra.length
-  if (isPastLineLimit(itemCount, diffLimits))
+  if (isPastLineLimit(itemCount, detailLimits))
     return { kind: "unaligned", rows: [formatLimitNote({ kind: "manyItems", count: itemCount })] }
 
   return { kind: "aligned", rows: formatSetRows(missing, extra) }

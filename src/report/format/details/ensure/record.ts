@@ -16,11 +16,11 @@ import {
   isNestedRecord,
   isNestedSet,
 } from "#core/session/handlers/shared/ensure/comparison/record/nested-kinds.ts"
-import type { DiffLimits } from "#report/format/details/diff/limits.ts"
-import { isPastLineLimit } from "#report/format/details/diff/limits.ts"
 import { formatNestedListDiff } from "#report/format/details/diff/list.ts"
 import { formatSetRows } from "#report/format/details/ensure/set.ts"
 import { formatLimitNote } from "#report/format/details/shared/limit-note.ts"
+import type { DetailLimits } from "#report/format/details/shared/limits.ts"
+import { isPastLineLimit } from "#report/format/details/shared/limits.ts"
 import { changeElement } from "#report/format/elements/values.ts"
 import type { AlignedRow, FormattedRows } from "#report/format/rows.ts"
 import { countRowLines, formatKeyHeadingRow, formatKeyRow } from "#report/format/rows.ts"
@@ -99,11 +99,11 @@ const toKeyDifference = (level: RecordLevel, key: string, depth: number): KeyDif
  * and a record, show on one row. `depth` is where an entry's path names this level's keys. Counts each value that
  * differs, but not a heading, because what differs is under it.
  */
-const formatRecordRows = (level: RecordLevel, depth: number, diffLimits: DiffLimits): CountedRows<AlignedRow[]> => {
+const formatRecordRows = (level: RecordLevel, depth: number, detailLimits: DetailLimits): CountedRows<AlignedRow[]> => {
   const keyRows = getShownKeys(level).map((key) => {
     const keyDifference = toKeyDifference(level, key, depth)
     // oxlint-disable-next-line no-use-before-define - a nested record's rows are a record's rows
-    const nested = formatNestedRows(keyDifference, depth + 1, diffLimits)
+    const nested = formatNestedRows(keyDifference, depth + 1, detailLimits)
     if (nested) {
       const headingRow = formatKeyHeadingRow(key, nested.rows)
       return { row: headingRow, differingValueCount: nested.differingValueCount }
@@ -128,7 +128,7 @@ const formatRecordRows = (level: RecordLevel, depth: number, diffLimits: DiffLim
 const formatNestedRows = (
   keyDifference: KeyDifference,
   depth: number,
-  diffLimits: DiffLimits,
+  detailLimits: DetailLimits,
 ): CountedRows<FormattedRows> | undefined => {
   const { gotValue, wantValue, unmetValue, nestedExtra, differingMark } = keyDifference
 
@@ -139,13 +139,13 @@ const formatNestedRows = (
     const { rows, differingValueCount } = formatRecordRows(
       { got: gotValue, want: wantValue, unmet, nestedExtra, differing },
       depth,
-      diffLimits,
+      detailLimits,
     )
     return rows.length > 0 ? { rows: { kind: "aligned", rows }, differingValueCount } : undefined
   }
 
   if (isListOrAbsent(gotValue) && isListOrAbsent(wantValue)) {
-    const { diffLines, differingValueCount } = formatNestedListDiff(gotValue ?? [], wantValue ?? [], diffLimits)
+    const { diffLines, differingValueCount } = formatNestedListDiff(gotValue ?? [], wantValue ?? [], detailLimits)
     return diffLines.length > 0 ? { rows: { kind: "unaligned", rows: diffLines }, differingValueCount } : undefined
   }
 
@@ -167,13 +167,13 @@ const formatNestedRows = (
 /**
  * Formats a record's rows, one per key that differs, from the host's value to the wanted one, with `(none)` for a side
  * without the key, and the keys of a nested record, the diff of a nested list, and the items of a nested set under a
- * heading. Shows the keys in `want`'s order, then the extra ones in the check's order. More lines than `diffLimits`
+ * heading. Shows the keys in `want`'s order, then the extra ones in the check's order. More lines than `detailLimits`
  * allows become a note that counts the values that differ, at every depth.
  */
-export const formatRecordValues = (values: RecordComparisonValues, diffLimits: DiffLimits): FormattedRows => {
-  const { rows, differingValueCount } = formatRecordRows(values, 0, diffLimits)
+export const formatRecordValues = (values: RecordComparisonValues, detailLimits: DetailLimits): FormattedRows => {
+  const { rows, differingValueCount } = formatRecordRows(values, 0, detailLimits)
 
-  if (isPastLineLimit(countRowLines(rows), diffLimits))
+  if (isPastLineLimit(countRowLines(rows), detailLimits))
     return { kind: "unaligned", rows: [formatLimitNote({ kind: "manyValues", count: differingValueCount })] }
 
   return { kind: "aligned", rows }

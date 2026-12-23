@@ -1,6 +1,6 @@
 import type { Body } from "#report/format/body.ts"
 import { formatBody } from "#report/format/body.ts"
-import type { DiffLimits } from "#report/format/details/diff/limits.ts"
+import type { DetailLimits } from "#report/format/details/shared/limits.ts"
 import { hostNameElement } from "#report/format/elements/host.ts"
 import type { FormattedHostLogEntry } from "#report/format/host-log.ts"
 import { formatHostLogEntry } from "#report/format/host-log.ts"
@@ -34,23 +34,23 @@ interface FormattedStatusLineEntry {
 }
 
 /** Formats an entry's pieces, before layout: a status line entry's status line and body, or a host log's row. */
-const formatHostBlockEntry = (hostBlockEntry: HostBlockEntry, diffLimits: DiffLimits): FormattedHostBlockEntry => {
+const formatHostBlockEntry = (hostBlockEntry: HostBlockEntry, detailLimits: DetailLimits): FormattedHostBlockEntry => {
   if (hostBlockEntry.kind === "hostLog") return formatHostLogEntry(hostBlockEntry)
 
   const statusLine = formatStatusLine(hostBlockEntry)
-  const body = formatBody(hostBlockEntry, diffLimits)
+  const body = formatBody(hostBlockEntry, detailLimits)
   return { kind: "statusLine", statusLine, body }
 }
 
 /**
  * Formats a built host block as text: its name, then its options, its warnings, its note, and its entries laid out. A
- * diff, or an `ensure`'s lines, stays within `diffLimits`.
+ * diff, or an `ensure`'s lines, stays within `detailLimits`.
  */
-export const formatHostBlock = (hostBlock: HostBlock, diffLimits: DiffLimits): string => {
+export const formatHostBlock = (hostBlock: HostBlock, detailLimits: DetailLimits): string => {
   const name = hostNameElement(hostBlock.name)
   const optionsRows = formatOptions(hostBlock.options)
   const warnings = hostBlock.warnings.map((hostWarning) => formatHostWarning(hostWarning))
   const note = hostBlock.note && formatHostNote(hostBlock.note)
-  const entries = hostBlock.entries.map((hostBlockEntry) => formatHostBlockEntry(hostBlockEntry, diffLimits))
+  const entries = hostBlock.entries.map((hostBlockEntry) => formatHostBlockEntry(hostBlockEntry, detailLimits))
   return layoutHostBlock({ name, optionsRows, warnings, note, entries })
 }

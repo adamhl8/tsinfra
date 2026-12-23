@@ -1,10 +1,10 @@
 import type { StructuredPatchHunk } from "diff"
 import { structuredPatch } from "diff"
 
-import { formatFramedDiff } from "#report/format/details/diff/frame.ts"
-import type { DiffLimits } from "#report/format/details/diff/limits.ts"
-import { DIFF_CONTEXT_LINES, FULL_DIFF_TIMEOUT_MS } from "#report/format/details/diff/limits.ts"
+import { DIFF_CONTEXT_LINES, formatFramedDiff } from "#report/format/details/diff/frame.ts"
 import { formatLimitNote } from "#report/format/details/shared/limit-note.ts"
+import type { DetailLimits } from "#report/format/details/shared/limits.ts"
+import { FULL_DIFF_TIMEOUT_MS } from "#report/format/details/shared/limits.ts"
 import { diffGutterElement, diffLineElement } from "#report/format/elements/diff.ts"
 import { endWithNewline } from "#report/utils.ts"
 
@@ -25,17 +25,17 @@ const formatHunk = (hunk: StructuredPatchHunk, gutterWidth: number): string[] =>
 
 /**
  * Returns a line diff from `got` to `want`, numbered by `want`'s lines, with a dim rule between hunks. A diff that goes
- * past one of `diffLimits` becomes a note that names the flag that shows it.
+ * past one of `detailLimits` becomes a note that names the flag that shows it.
  */
-export const formatFileDiff = (got: string, want: string, diffLimits: DiffLimits): string[] => {
-  const timeout = diffLimits.timeoutMs ?? FULL_DIFF_TIMEOUT_MS
+export const formatFileDiff = (got: string, want: string, detailLimits: DetailLimits): string[] => {
+  const timeout = detailLimits.timeoutMs ?? FULL_DIFF_TIMEOUT_MS
   // End both sides with a newline, so jsdiff never adds its "No newline at end of file" line.
   const patch = structuredPatch("", "", endWithNewline(got), endWithNewline(want), undefined, undefined, {
     context: DIFF_CONTEXT_LINES,
     timeout,
   })
 
-  const hasTimeLimit = diffLimits.timeoutMs !== undefined
+  const hasTimeLimit = detailLimits.timeoutMs !== undefined
   if (patch === undefined) return [formatLimitNote({ kind: "slowDiff", hasTimeLimit })]
 
   // Pad every gutter to the widest line number, so the diff lines start in one column.
@@ -43,5 +43,5 @@ export const formatFileDiff = (got: string, want: string, diffLimits: DiffLimits
   const gutterWidth = String(Math.max(1, ...lastLineNumbers)).length
   const hunkLines = patch.hunks.map((hunk) => formatHunk(hunk, gutterWidth))
 
-  return formatFramedDiff(hunkLines, diffLimits)
+  return formatFramedDiff(hunkLines, detailLimits)
 }

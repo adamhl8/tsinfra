@@ -2,12 +2,12 @@ import type { Result } from "ts-explicit-errors"
 import { isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
+import { runCommand } from "#core/session/handlers/run/command.ts"
 import type { ValidRunOptions } from "#core/session/handlers/run/options.ts"
 import { promptUntilEnter } from "#core/session/handlers/run/prompt.ts"
 import { evaluateTrigger } from "#core/session/handlers/run/trigger.ts"
 import type { ChangeHandlerReturn } from "#core/session/handlers/shared/change-step-result.ts"
 import { withChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
-import { runChange } from "#core/session/handlers/shared/change.ts"
 
 export const handleRun = async (
   ctx: HandlerContext<"run">,
@@ -35,8 +35,8 @@ export const handleRun = async (
   if (isErr(openChangeResult)) return openChangeResult
 
   if (hasCommand) {
-    const changeResult = await runChange(ctx, command)
-    if (isErr(changeResult)) return changeResult
+    const commandResult = await runCommand(ctx, command)
+    if (isErr(commandResult)) return commandResult
   } else {
     const promptResult = await promptUntilEnter(ctx, prompt)
     if (isErr(promptResult)) return promptResult

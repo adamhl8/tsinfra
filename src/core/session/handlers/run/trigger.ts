@@ -1,6 +1,18 @@
+import { type } from "arktype"
+
 import type { HandlerContext } from "#core/session/context.ts"
-import type { RunTrigger } from "#core/session/handlers/run/options.ts"
+import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
+import { changeStepResultSchema } from "#core/session/handlers/shared/change-step-result.ts"
 import type { StepStatusOf } from "#core/session/step.ts"
+
+/** What makes a run run: the steps it follows, or `"always"`. */
+export type RunTrigger = ChangeStepResult[] | "always"
+
+// Accept steps that can change the host in `after`, including another run.
+// Reject an empty array, because a run that follows nothing never runs, which is a mistake.
+export const runTriggerSchema = type
+  .declare<RunTrigger>()
+  .type(type("'always'").or(changeStepResultSchema.array().atLeastLength(1)))
 
 /** The statuses a run's trigger gives it, before `withChangeStepResult` can make an `unchanged` one `resume`. */
 type TriggerStatus = Exclude<StepStatusOf<"run">, "resume">

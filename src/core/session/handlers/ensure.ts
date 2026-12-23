@@ -5,11 +5,10 @@ import type { HandlerContext } from "#core/session/context.ts"
 import type { ValidEnsureOptions } from "#core/session/handlers/ensure/options.ts"
 import type { ChangeHandlerReturn } from "#core/session/handlers/shared/change-step-result.ts"
 import { withChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
-import { runChange } from "#core/session/handlers/shared/change.ts"
 import type { VerifyUntil } from "#core/session/handlers/shared/converge.ts"
 import { converge, toFailedVerifyMessage } from "#core/session/handlers/shared/converge.ts"
 import { compareCheck } from "#core/session/handlers/shared/ensure/comparison.ts"
-import { toFixDifference } from "#core/session/handlers/shared/ensure/fix.ts"
+import { runFix } from "#core/session/handlers/shared/ensure/fix.ts"
 import { getHostCheckDetails } from "#core/session/handlers/shared/ensure/host-details.ts"
 import { waitUntil } from "#core/session/handlers/shared/wait.ts"
 
@@ -39,7 +38,7 @@ export const handleEnsure = async (
     needs,
     getHostDetails: async () => getHostCheckDetails(shell, readTools, check),
     compare: (hostCheckDetails) => compareCheck(hostCheckDetails, want),
-    fix: async (_hostDetails, comparison) => runChange(ctx, fix, toFixDifference(comparison)),
+    fix: async (_hostDetails, comparison) => runFix(ctx, fix, comparison),
     verify: verifyAfterFix,
   })
 

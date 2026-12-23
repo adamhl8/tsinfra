@@ -3,10 +3,10 @@ import { diffArrays } from "diff"
 import { isDeepEqual } from "remeda"
 
 import type { RecordValue } from "#core/session/handlers/shared/ensure/comparison/record.ts"
-import { formatFramedDiff, formatUnframedDiff } from "#report/format/details/diff/frame.ts"
-import type { DiffLimits } from "#report/format/details/diff/limits.ts"
-import { DIFF_CONTEXT_LINES, FULL_DIFF_TIMEOUT_MS } from "#report/format/details/diff/limits.ts"
+import { DIFF_CONTEXT_LINES, formatFramedDiff, formatUnframedDiff } from "#report/format/details/diff/frame.ts"
 import { formatLimitNote } from "#report/format/details/shared/limit-note.ts"
+import type { DetailLimits } from "#report/format/details/shared/limits.ts"
+import { FULL_DIFF_TIMEOUT_MS } from "#report/format/details/shared/limits.ts"
 import type { ListItemChange } from "#report/format/elements/values.ts"
 import { listDiffItemElement } from "#report/format/elements/values.ts"
 
@@ -47,15 +47,15 @@ const toListDiffHunks = (diffItems: ListDiffItem[]): ListDiffItem[][] => {
 }
 
 /**
- * Returns an item diff's items from `got` to `want`, or nothing when it took longer than `diffLimits` allows. Matches
+ * Returns an item diff's items from `got` to `want`, or nothing when it took longer than `detailLimits` allows. Matches
  * items with `isDeepEqual`, so a nested record or list matches by value.
  */
 const toListDiffItems = (
   got: readonly RecordValue[],
   want: readonly RecordValue[],
-  diffLimits: DiffLimits,
+  detailLimits: DetailLimits,
 ): ListDiffItem[] | undefined => {
-  const timeout = diffLimits.timeoutMs ?? FULL_DIFF_TIMEOUT_MS
+  const timeout = detailLimits.timeoutMs ?? FULL_DIFF_TIMEOUT_MS
   const changes = diffArrays([...got], [...want], { timeout, comparator: isDeepEqual })
   if (changes === undefined) return undefined
 
@@ -69,14 +69,14 @@ const formatListDiffHunks = (diffItems: ListDiffItem[]): string[][] =>
 /**
  * Returns an item diff from `got` to `want`, each item after its `-`, `+`, or space, with a dim rule between hunks and
  * around the diff. It diffs items, not lines, so an item with a newline in it stays one item. A diff that goes past one
- * of `diffLimits` becomes a note that names the flag that shows it.
+ * of `detailLimits` becomes a note that names the flag that shows it.
  */
-export const formatListDiff = (got: string[], want: string[], diffLimits: DiffLimits): string[] => {
-  const diffItems = toListDiffItems(got, want, diffLimits)
-  const hasTimeLimit = diffLimits.timeoutMs !== undefined
+export const formatListDiff = (got: string[], want: string[], detailLimits: DetailLimits): string[] => {
+  const diffItems = toListDiffItems(got, want, detailLimits)
+  const hasTimeLimit = detailLimits.timeoutMs !== undefined
   if (diffItems === undefined) return [formatLimitNote({ kind: "slowDiff", hasTimeLimit })]
   const hunkLines = formatListDiffHunks(diffItems)
-  return formatFramedDiff(hunkLines, diffLimits)
+  return formatFramedDiff(hunkLines, detailLimits)
 }
 
 /** A nested list's diff lines, and how many of its items differ. */
@@ -94,10 +94,10 @@ interface NestedListDiff {
 export const formatNestedListDiff = (
   got: readonly RecordValue[],
   want: readonly RecordValue[],
-  diffLimits: DiffLimits,
+  detailLimits: DetailLimits,
 ): NestedListDiff => {
-  const diffItems = toListDiffItems(got, want, diffLimits)
-  const hasTimeLimit = diffLimits.timeoutMs !== undefined
+  const diffItems = toListDiffItems(got, want, detailLimits)
+  const hasTimeLimit = detailLimits.timeoutMs !== undefined
   if (diffItems === undefined) {
     const slowDiffNote = formatLimitNote({ kind: "slowDiff", hasTimeLimit })
     return { diffLines: [slowDiffNote], differingValueCount: 1 }

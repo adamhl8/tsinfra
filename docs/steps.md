@@ -7,7 +7,7 @@ Everything a host script does to its host goes through `h`, the context passed t
 - [Choosing a method](#choosing-a-method)
 - [Facts](#facts)
 - [Commands](#commands)
-- [Steps](#steps)
+- [How steps work](#how-steps-work)
 - [`read`](#read)
 - [`inspect`](#inspect)
 - [`file`](#file)
@@ -298,7 +298,7 @@ Every output a script gets back is trimmed of leading and trailing whitespace, b
 
 A check function runs in `plan`, so a mistake there shows up on the first `plan`. A fix or run function only runs in `apply`, so a mistake there shows up in `apply`.
 
-## Steps
+## How steps work
 
 A step is one call on `h`, other than `h.log` (see [Logs](#logs)). A host function is a series of steps, run one at a time at the top level of the script. There are two kinds:
 
@@ -965,7 +965,7 @@ Why it's shaped this way:
 - **The fix and the report read the same comparison,** so `plan` shows exactly what the fix acts on.
 - **`unmet`, `extra`, `nestedExtra`, and `differing` stay separate,** because each one is a set of actions a fix applies without comparing anything: set each value in `unmet`, remove each entry in `extra` and `nestedExtra`, and rewrite each key `differing` marks. Merging any two brings the comparison back, because the fix would have to sort the actions out by looking at `want`. `nestedExtra` overlaps `differing`'s marks for extra keys on purpose. It stays a list because a removal happens exactly where `want` stops, and a tree of host values couldn't say whether a whole record is extra or only a key inside a wanted one.
 - **Its types follow `want`.** `got` and `want` have `want`'s type, `unmet` has `want`'s shape with every key optional, and the entries of `nestedExtra` are typed by the values `want` nests. Its type only has the entry kinds `want` can produce, so a `want` that nests no set gets only key entries, with no `kind` to check, and a `want` that can't nest a record or a set has no `nestedExtra` at all. Its types follow `want` 8 levels down, and past that its entries take any record value and any set item. `differing` has `want`'s shape with every key optional too, with `true` for a value that can't be a record, and `true` or its keys' marks for one that can. A key only the host has is in its type only where `want` has an index signature, the way `got` has `want`'s type. `unmet`'s and `differing`'s types have no limit.
-- **Its types are exported.** `FixDifference<T>` is the argument for any `want`, and each kind's is `BooleanDifference`, `StringDifference`, `ListDifference`, `SetDifference`, or `RecordDifference`, with the entry types `NestedExtraKey` and `NestedExtraItems`. A `want` typed as the full `Want` union gets the union of them. So are the names a hover shows: each kind's `want` type (`BooleanWant`, `StringWant`, `ListWant`, `SetWant`, `RecordWant`), `RecordValue`, `RecordPrimitive`, `Fix`, `CheckFunction`, and `ChangeFunction`.
+- **Its types are exported.** `FixDifference<T>` is the argument for any `want`, and each kind's is `BooleanDifference`, `StringDifference`, `ListDifference`, `SetDifference`, or `RecordDifference`, with the entry types `NestedExtraKey` and `NestedExtraItems`. A `want` typed as the full `Want` union gets the union of them. So are the names a hover shows: each kind's `want` type (`BooleanWant`, `StringWant`, `ListWant`, `SetWant`, `RecordWant`), `RecordValue`, `RecordPrimitive`, `Fix`, `CheckFunction`, and `FixFunction`.
 
 **One step or several.** A fix re-runs every command whenever its check fails. If one command's effect can be in place while the check still fails, that effect is state of its own, and it gets its own step. In the apt example, an updated package index does not matter, so running `apt-get update` again is harmless. This one is wrong:
 

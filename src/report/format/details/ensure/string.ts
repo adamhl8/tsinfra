@@ -1,8 +1,8 @@
 import { diffArrays } from "diff"
 
-import type { DiffLimits } from "#report/format/details/diff/limits.ts"
-import { FULL_DIFF_TIMEOUT_MS, isPastLineLimit } from "#report/format/details/diff/limits.ts"
 import { formatLimitNote } from "#report/format/details/shared/limit-note.ts"
+import type { DetailLimits } from "#report/format/details/shared/limits.ts"
+import { FULL_DIFF_TIMEOUT_MS, isPastLineLimit } from "#report/format/details/shared/limits.ts"
 import { gotValueElement, wantValueElement } from "#report/format/elements/values.ts"
 import type { AlignedRow, FormattedRows } from "#report/format/rows.ts"
 import { formatAlignedRow } from "#report/format/rows.ts"
@@ -30,20 +30,20 @@ const toSideRows = (
 
 /**
  * Formats two strings as `got` and `want` rows that hold only the lines that differ, so a long list with one change
- * stays short. Lines that go past one of `diffLimits` become a note that names the flag that shows them.
+ * stays short. Lines that go past one of `detailLimits` become a note that names the flag that shows them.
  */
-export const formatStringValues = (got: string, want: string, diffLimits: DiffLimits): FormattedRows => {
-  const timeout = diffLimits.timeoutMs ?? FULL_DIFF_TIMEOUT_MS
+export const formatStringValues = (got: string, want: string, detailLimits: DetailLimits): FormattedRows => {
+  const timeout = detailLimits.timeoutMs ?? FULL_DIFF_TIMEOUT_MS
   const changes = diffArrays(splitLines(got), splitLines(want), { timeout })
 
-  const hasTimeLimit = diffLimits.timeoutMs !== undefined
+  const hasTimeLimit = detailLimits.timeoutMs !== undefined
   if (changes === undefined)
     return { kind: "unaligned", rows: [formatLimitNote({ kind: "slowCompare", hasTimeLimit })] }
 
   const gotLines = changes.filter((change) => change.removed).flatMap((change) => change.value)
   const wantLines = changes.filter((change) => change.added).flatMap((change) => change.value)
   const lineCount = gotLines.length + wantLines.length
-  if (isPastLineLimit(lineCount, diffLimits))
+  if (isPastLineLimit(lineCount, detailLimits))
     return { kind: "unaligned", rows: [formatLimitNote({ kind: "manyLines", count: lineCount })] }
 
   const rows = [

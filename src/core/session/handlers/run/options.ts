@@ -1,23 +1,14 @@
 import { type } from "arktype"
 import type { ExclusifyUnion } from "type-fest"
 
-import type { ChangeStepResult } from "#core/session/handlers/shared/change-step-result.ts"
-import { changeStepResultSchema } from "#core/session/handlers/shared/change-step-result.ts"
-import type { Change } from "#core/session/handlers/shared/change.ts"
-import { changeSchema } from "#core/session/handlers/shared/change.ts"
+import type { RunCommand } from "#core/session/handlers/run/command.ts"
+import { runCommandSchema } from "#core/session/handlers/run/command.ts"
+import type { RunTrigger } from "#core/session/handlers/run/trigger.ts"
+import { runTriggerSchema } from "#core/session/handlers/run/trigger.ts"
 import type { HandlerOptions } from "#core/session/handlers/shared/options/step.ts"
 import { nonEmptyStringSchema } from "#core/session/step.ts"
 import type { EnvOptions } from "#core/shared/env-options.ts"
 import { envOptionsSchema } from "#core/shared/env-options.ts"
-
-/** What makes a run run: the steps it follows, or `"always"`. */
-export type RunTrigger = ChangeStepResult[] | "always"
-
-// Accept steps that can change the host in `after`, including another run.
-// Reject an empty array, because a run that follows nothing never runs, which is a mistake.
-const runTriggerSchema = type
-  .declare<RunTrigger>()
-  .type(type("'always'").or(changeStepResultSchema.array().atLeastLength(1)))
 
 // Forbid each kind of run's keys on the other, so a run can't take both a command and a prompt, or `env` with a prompt.
 /** What a run does when it triggers: runs a command, or prompts a person to do the work. */
@@ -35,7 +26,7 @@ interface RunTriggerOptions {
 /** A run that runs a command on the host. */
 export interface CommandRunOptions extends EnvOptions, RunTriggerOptions {
   /** A command, or a function that runs several commands by calling `exec`. It only runs in `apply`. */
-  command: Change
+  command: RunCommand
 }
 
 /** A run that prompts a person to do work nothing can check, like logging out and back in. */
@@ -50,7 +41,7 @@ const BOTH_RUN_KEYS_MESSAGE = `${RUN_KEYS_MESSAGE}, not both`
 const runTriggerOptionsSchema = type({ after: runTriggerSchema })
 const commandRunOptionsSchema = envOptionsSchema
   .and(runTriggerOptionsSchema)
-  .and({ command: changeSchema })
+  .and({ command: runCommandSchema })
   .onUndeclaredKey("reject")
 const promptRunOptionsSchema = runTriggerOptionsSchema.and({ prompt: nonEmptyStringSchema }).onUndeclaredKey("reject")
 
