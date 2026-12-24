@@ -1,10 +1,16 @@
 import { regex } from "arkregex"
 import bun from "bun"
 
+import { filterLines } from "#integrations/utils.ts"
+
 // A package line of `bun pm ls -g`, like `├── pnpm@11.29.0` or `└── @scope/tool@1.2.0`.
 // The header line, which names the global folder, never matches, because it has spaces after its first word.
 // oxlint-disable-next-line unicorn/prefer-string-raw - arkregex infers no groups from `String.raw`
 const PACKAGE_LINE = regex("^\\S+ (?<name>@?[^\\s@]+)@(?<version>\\S+)$", "v")
+
+// The start of a line `bun update -g` prints for a package that moved, like `^ pnpm 11.29.0 -> 11.29.1`.
+// Bun prints an up arrow in place of the `^` when `FORCE_COLOR` is set.
+const MOVED_PACKAGE_MARK = /^[\^\u{2191}] /v
 
 // A spec's package name, like `pnpm` in `pnpm@11` or `@scope/tool` in `@scope/tool@^1`.
 const SPEC_NAME = regex("^(?<name>@?[^@]+)", "v")
@@ -34,3 +40,8 @@ export const parseGlobals = (output: string, specByName: ReadonlyMap<string, str
   })
   return Object.fromEntries(entries)
 }
+
+/** Returns the lines of `bun update -g` for the packages that moved, without its version and timing lines. */
+export const toMovedPackageLines = (output: string): string =>
+  // Strip color codes because they come before the mark when `FORCE_COLOR` is set.
+  filterLines(bun.stripANSI(output), MOVED_PACKAGE_MARK)

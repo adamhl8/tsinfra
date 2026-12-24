@@ -64,6 +64,13 @@ export const getStepRecords = (hostRecord: HostRecord): (FinishedStepRecord | St
 export const getStepCommandsOf = (stepRecord: StepRecord | undefined): CommandRecord[] | undefined =>
   stepRecord && getStepCommands(stepRecord)
 
+/** Returns the output of the last step a host recorded, which must be a direct step, like a run. */
+export const getLastOutput = (hostRecord: HostRecord): string | undefined => {
+  const stepRecord = getStepRecords(hostRecord).at(-1)
+  if (!stepRecord || stepRecord.isConvergeStep) throw new Error("the last step isn't a direct step")
+  return stepRecord.output
+}
+
 /** Returns the records of the converge steps a host finished, in order, so a test can read their checks and fix. */
 export const getConvergeStepRecords = (hostRecord: HostRecord) =>
   getFinishedStepRecords(hostRecord).filter((stepRecord) => stepRecord.isConvergeStep)

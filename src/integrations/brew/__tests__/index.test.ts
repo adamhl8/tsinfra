@@ -13,6 +13,7 @@ import {
   getConvergeStepRecords,
   getStepRecords,
 } from "#core/__tests__/session.ts"
+import type { HostRecord } from "#core/recorder/records/host.ts"
 import type { BrewOptions, BrewPackages } from "#integrations/brew/index.ts"
 import { brewPackages } from "#integrations/brew/index.ts"
 import { upgradeBrewPackages } from "#integrations/brew/upgrade.ts"
@@ -36,14 +37,24 @@ interface FakeBrewState {
   outdated?: unknown
   /** What `brew info --json=v2 --installed` prints, before an upgrade and after it. */
   info?: { before: unknown; after: unknown }
+  /** The formulae an upgrade leaves unused. */
+  orphansAfterUpgrade?: string[]
+  /** How much `brew cleanup` frees, like `339.8MB`. */
+  freed?: string
 }
 
 const createFakeBrewState = async (state: FakeBrewState) => {
-  const { installed, orphans = [], skipLists, outdated, info } = state
+  const { installed, orphans = [], skipLists, outdated, info, orphansAfterUpgrade = [], freed } = state
   const stateDir = await makeTempDir()
   const writeJson = async (name: string, value: unknown) => bun.write(path.join(stateDir, name), JSON.stringify(value))
-  await bun.write(path.join(stateDir, "installed"), installed.map((line) => `${line}\n`).join(""))
-  await bun.write(path.join(stateDir, "orphans"), orphans.map((line) => `${line}\n`).join(""))
+  const writeLines = async (name: string, lines: string[]) =>
+    bun.write(path.join(stateDir, name), lines.map((line) => `${line}\n`).join(""))
+  await Promise.all([
+    writeLines("installed", installed),
+    writeLines("orphans", orphans),
+    writeLines("orphans-after-upgrade", orphansAfterUpgrade),
+  ])
+  if (freed !== undefined) await bun.write(path.join(stateDir, "freed"), freed)
   if (skipLists !== undefined) await writeJson("skip-lists.json", skipLists)
   if (outdated !== undefined) await writeJson("outdated.json", outdated)
   if (info !== undefined)
@@ -75,6 +86,10 @@ const runWithFakeBrew = async (mode: Mode, stateDir: string, packages: BrewPacka
 
 const applyWithFakeBrew = async (stateDir: string, packages: BrewPackages, options?: BrewOptions) =>
   runWithFakeBrew("apply", stateDir, packages, options)
+
+/** Returns the output of each run a host recorded, in order. */
+const getRunOutputs = (hostRecord: HostRecord) =>
+  getStepRecords(hostRecord).flatMap((stepRecord) => (stepRecord.kind === "run" ? [stepRecord.output] : []))
 
 // A formula with two kegs, a pinned one, a cask, and a `version :latest` cask, which `--greedy` lists.
 const OUTDATED = {
@@ -130,6 +145,8 @@ describe("brewPackages", () => {
       expect(await readStateFile(stateDir, "install.brewfile")).toBe(
         'tap "user/tap", trusted: true\nbrew "jq"\nbrew "git"\nuv "ruff"\n',
       )
+      // The runs had nothing to remove, because the fix's cleanup already removed the orphan.
+      expect(getRunOutputs(firstApply.hostRecord)).toStrictEqual([undefined, undefined])
       expect(secondApply.changed).toBe(false)
       expect(await readChangeCalls(stateDir)).toStrictEqual([])
     },
@@ -166,13 +183,13 @@ describe("brewPackages", () => {
   )
 
   it(
-    "should keep brew from updating itself on every command, and the install from upgrading, and pass --force",
+    "should keep brew from updating or cleaning up by itself, and the install from upgrading, and pass --force",
     async () => {
       const stateDir = await createFakeBrewState({ installed: [] })
       await applyWithFakeBrew(stateDir, { brews: ["git"] }, { force: true })
 
       expect(await readChangeCalls(stateDir)).toContain("bundle install --force --file=-")
-      expect(new Set(await readLines(stateDir, "auto-update.log"))).toStrictEqual(new Set(["1"]))
+      expect(new Set(await readLines(stateDir, "env.log"))).toStrictEqual(new Set(["AUTO_UPDATE=1 INSTALL_CLEANUP=1"]))
       expect(await readStateFile(stateDir, "install.env")).toBe("HOMEBREW_BUNDLE_NO_UPGRADE=1\n")
     },
     TIMEOUT_MS,
@@ -201,6 +218,26 @@ describe("brewPackages", () => {
       })
       expect(secondApply.changed).toBe(false)
       expect(await readChangeCalls(stateDir)).toStrictEqual([])
+    },
+    TIMEOUT_MS,
+  )
+
+  it(
+    "should show only the formulae an upgrade left unused, and how much space the cleanup freed",
+    async () => {
+      const stateDir = await createFakeBrewState({
+        installed: INSTALLED_GIT_AND_JQ,
+        outdated: OUTDATED,
+        info: { before: toInfo("2.51.0", "139.0"), after: toInfo("2.52.0", "140.0") },
+        orphansAfterUpgrade: ["libfoo", "libbar"],
+        freed: "339.8MB",
+      })
+      const { hostRecord } = await applyWithFakeBrew(stateDir, { brews: ["git", "jq"] }, { upgrade: true })
+
+      expect(getRunOutputs(hostRecord)).toStrictEqual([
+        "Uninstalling /opt/homebrew/Cellar/libfoo/2.0... (5 files, 318.7KB)\nUninstalling /opt/homebrew/Cellar/libbar/2.0... (5 files, 318.7KB)",
+        "==> This operation has freed approximately 339.8MB of disk space.",
+      ])
     },
     TIMEOUT_MS,
   )

@@ -37,7 +37,7 @@ The integrations that might ship next are in [the roadmap](./roadmap.md#integrat
 
 ## Homebrew
 
-`tsinfra/integrations/brew` keeps a host's Homebrew packages to exactly what the script lists. It runs one [`ensure`](./steps.md#ensure) step, named `Brew packages`, and with `upgrade`, a second one named `Upgrade brew packages`. Two runs follow whichever of them changes anything: `brew autoremove` and `brew cleanup --prune=all --scrub`. It returns the `Brew packages` result, for the `needs` of steps that use what it installs.
+`tsinfra/integrations/brew` keeps a host's Homebrew packages to exactly what the script lists. It runs one [`ensure`](./steps.md#ensure) step, named `Brew packages`, and with `upgrade`, a second one named `Upgrade brew packages`. Two [runs](./steps.md#run) follow whichever of them changes anything: `Remove unused brew dependencies`, with `brew autoremove`, and `Remove old brew versions and downloads`, with `brew cleanup --prune=all --scrub`. It returns the `Brew packages` result, for the `needs` of steps that use what it installs.
 
 ```ts
 import { brewPackages } from "tsinfra/integrations/brew"
@@ -64,6 +64,17 @@ const brew = await brewPackages(
 - **`upgrade: true` upgrades every outdated formula and cask,** with `brew upgrade`, dependencies included, but not App Store apps or uv tools. It leaves out pinned formulae, which `brew upgrade` skips, and casks whose version is `latest`. The plan shows each upgrade as the installed version and the new one, like `2.51.0 -> 2.52.0`. The upgrade step needs `Brew packages`, so a `plan` that installs or removes anything shows it as waiting, and lists the upgrades once the packages are in place (see [Needs](./needs.md)).
 - **`greedy: true`,** with `upgrade`, also upgrades casks that update themselves, with `--greedy`. It does nothing without `upgrade`.
 - **`force: true`** installs over apps and files brew didn't put there, instead of failing.
+- **The runs show what they removed,** as their [output](./steps.md#a-runs-output): a line for each unused dependency, and how much space the cleanup freed. A run that removed nothing shows no output.
+
+  ```
+  macbook
+    > ran: (run) Remove unused brew dependencies
+        output: Uninstalling /opt/homebrew/Cellar/libfoo/1.2.0... (12 files, 3.1MB)
+    > ran: (run) Remove old brew versions and downloads
+        output: ==> This operation has freed approximately 339.8MB of disk space.
+  ```
+
+- **Old formula versions stay until the cleanup run,** so the space it shows includes them. Every brew command gets `HOMEBREW_NO_INSTALL_CLEANUP`, because brew otherwise removes them itself after each install or upgrade. The space leaves out a cask's old version, which the cask's upgrade removes, and what the `Brew packages` step frees when it removes something, because `brew bundle cleanup` runs a `brew cleanup` of its own.
 - **Brew's own `sudo` gets the host's password.** Some casks run an installer as root, and brew runs `sudo` itself, which tsinfra's `sudo` function doesn't reach. On a host with a sudo password, it writes an askpass helper to `~/.tsinfra/brew/askpass.sh` and points brew at it, the way [Recipes](./recipes.md#a-program-that-runs-sudo-itself) describes. Only the two `ensure` steps get the password, through `secretEnv`.
 - **Casks and App Store apps need a Mac.** On Linux, Homebrew installs taps, formulae, and uv tools, and a script that lists a cask or an App Store app throws before any step.
 
@@ -80,8 +91,8 @@ await bunGlobals(h, ["typescript", "pnpm@11", "@scope/tool@^2"])
 - **A spec is a package name, or a name with a range or a tag,** the way `bun add` takes it. A bare name wants the `latest` tag, and `pnpm@11` wants the newest `11.x`. The plan shows each upgrade under its spec, like `pnpm@11: 11.29.0 -> 11.29.1`.
 - **It reads each spec's newest version before the step,** with `bun info <spec> version`, so `plan` asks the npm registry too.
 - **It removes what the script doesn't list,** with `bun remove -g`. `plan` shows each one as extra first.
-- **It installs and upgrades with `bun add -g`, then `bun update -g`.** `bun add` leaves a package alone when its installed version already matches the spec's range, so `bun update -g` moves it to the newest. A bare name moves past the range `bun add` saved before, like from `0.18.0` to `0.19.0`, because `bun add` saves a new one.
-- **Every apply runs `bun update -g`,** so the packages' dependencies move to the newest versions their ranges allow, even when every listed package is current. `plan` shows it only from `-v`, like any run with `after: "always"` (see [Steps](./steps.md#run)). It can raise a caret range in the global `package.json`, like `^2.11.13` to `^2.11.17`.
+- **It installs and upgrades with `bun add -g`, then `bun update -g`,** both with only the specs that need it, like `bun update -g pnpm@11`. `bun add` leaves a package alone when its installed version already matches the spec's range, so `bun update` moves it to the newest. It also keeps a package on its spec's tag, like `typescript@beta`, when a newer version is out. A bare name moves past the range `bun add` saved before, like from `0.18.0` to `0.19.0`, because `bun add` saves a new one.
+- **Every apply runs `bun update -g`,** so the packages' dependencies move to the newest versions their ranges allow, even when every listed package is current. The run's [output](./steps.md#a-runs-output) is a line for each package that moved, like `^ ansi-styles 4.2.0 -> 4.3.0 (v7.0.0 available)`, and it shows none when nothing did. `plan` shows the run only from `-v`, like any run with `after: "always"` (see [Steps](./steps.md#run)). It can raise a caret range in the global `package.json`, like `^2.11.13` to `^2.11.17`.
 - **Each package is listed once.** Two specs for the same package, like `pnpm` and `pnpm@11`, throw before any step.
 
 ## Hostname

@@ -7,6 +7,13 @@ import type { Host, Platform } from "#index.ts"
 export const getOwnValue = <V>(record: Readonly<Record<string, V>>, key: string): V | undefined =>
   Object.hasOwn(record, key) ? record[key] : undefined
 
+/** Returns the lines of a command's output that match `pattern`, so a run shows only those. */
+export const filterLines = (output: string, pattern: RegExp): string =>
+  output
+    .split("\n")
+    .filter((line) => pattern.test(line))
+    .join("\n")
+
 /** Throws when the host isn't on `wantedPlatform`, naming the function, so a script stops before its first step. */
 export const assertPlatform = (h: Host, wantedPlatform: Platform, functionName: string) => {
   const currentPlatform = h.facts.platform

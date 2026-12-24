@@ -1,8 +1,5 @@
 import type { Host } from "#index.ts"
-import { parseGlobals, toSpecByName } from "#integrations/bun/globals.ts"
-
-// The command that moves every global package and dependency to the newest version its range allows.
-const UPDATE_GLOBALS = "bun update -g"
+import { parseGlobals, toMovedPackageLines, toSpecByName } from "#integrations/bun/globals.ts"
 
 const toQuotedArgs = (values: readonly string[]) => values.map((value) => `'${value}'`).join(" ")
 
@@ -33,11 +30,20 @@ export const bunGlobals = async (h: Host, specs: readonly string[]) => {
       if (additions.length === 0) return
       await exec(`bun add -g ${quotedAdditions}`)
       // Update after `bun add`, because it leaves a package alone when its installed version already matches the range.
-      await exec(UPDATE_GLOBALS)
+      // Name the specs, so the run below moves the other dependencies and shows them.
+      // It also makes Bun save a spec's tag, where `bun add` saves a range that a later update moves past the tag.
+      await exec(`bun update -g ${quotedAdditions}`)
     },
   })
 
   // Update on every apply, because a dependency can have a new version when no listed package does.
-  await h.run("Update bun global packages", { after: "always", command: UPDATE_GLOBALS })
+  await h.run("Update bun global packages", {
+    after: "always",
+    command: async ({ exec }) => {
+      const output = await exec("bun update -g")
+      return toMovedPackageLines(output)
+    },
+  })
+
   return packagesResult
 }

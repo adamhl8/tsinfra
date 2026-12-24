@@ -5,7 +5,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 <!-- toc -->
 
 - [Next](#next)
-  - [Showing command output](#showing-command-output)
 - [Planned](#planned)
   - [Running hosts in parallel](#running-hosts-in-parallel)
   - [Live progress](#live-progress)
@@ -37,14 +36,7 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 
 ## Next
 
-### Showing command output
-
-A run shows its output (see [Steps](./steps.md#a-runs-output)), and a failed command's output shows under its error (see [CLI](./cli.md#output)). One piece is left, which keeps its number:
-
-4. **The integrations' runs.** Each runs a plain command today, so it shows the end of its stdout, whether or not that says what changed.
-   - **4a. `bunGlobals`:** its update returns only the lines for the packages that moved, without `bun`'s version and timing lines. The fake `bun` prints what the real one does. An apply that adds or upgrades a listed package also runs `bun update -g` in its fix, so the dependencies that move there show nothing. Decide here whether the fix can update only the listed packages and leave the rest to the run.
-   - **4b. `brewPackages`:** `brew autoremove` prints only what it removes, so it stays a command. `brew cleanup` prints a line per file, so its run returns only the last line, with how much space it freed.
-   - **4c. The docs:** what each run shows, in Integrations. Then delete this entry.
+Nothing is queued. The next piece comes from [Planned](#planned).
 
 ## Planned
 

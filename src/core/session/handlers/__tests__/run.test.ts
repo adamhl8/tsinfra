@@ -8,11 +8,10 @@ import {
   castInvalid,
   createSession,
   getFailureMessage,
-  getStepRecords,
+  getLastOutput,
   runOrMessage,
   throwBoom,
 } from "#core/__tests__/session.ts"
-import type { HostRecord } from "#core/recorder/records/host.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import type { ChangeTools } from "#core/session/handlers/tools.ts"
 
@@ -246,13 +245,6 @@ describe("h.run with a function", () => {
     expect(await bun.file(marker).exists()).toBe(false)
   })
 })
-
-/** Returns the output the host's last step recorded. */
-const getLastOutput = (hostRecord: HostRecord) => {
-  const stepRecord = getStepRecords(hostRecord).at(-1)
-  if (!stepRecord || stepRecord.isConvergeStep) throw new Error("the last step isn't a direct step")
-  return stepRecord.output
-}
 
 describe("h.run's output", () => {
   it("should record a command's stdout, trimmed, without its stderr", async () => {

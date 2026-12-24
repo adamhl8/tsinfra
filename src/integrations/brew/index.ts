@@ -1,4 +1,5 @@
 import type { Host } from "#index.ts"
+import { cleanUpBrew } from "#integrations/brew/cleanup.ts"
 import type { BrewPackages } from "#integrations/brew/entries.ts"
 import { setUpBrewEnv } from "#integrations/brew/env.ts"
 import { ensureBrewPackages } from "#integrations/brew/packages.ts"
@@ -39,10 +40,9 @@ export const brewPackages = async (h: Host, packages: BrewPackages, options: Bre
   const { updateBrew = true, upgrade = false, greedy = false, force = false } = options
   assertMacPackages(h, packages)
   const brewEnv = await setUpBrewEnv(h)
-  const { env } = brewEnv
 
   // Read the update so it runs in `plan` too, because only `brew update` refreshes the taps' package lists.
-  if (updateBrew) await h.read("brew update --force", { env })
+  if (updateBrew) await h.read("brew update --force", { env: brewEnv.env })
 
   const packagesResult = await ensureBrewPackages(h, packages, { force, brewEnv })
   const changeResults = [packagesResult]
@@ -51,11 +51,6 @@ export const brewPackages = async (h: Host, packages: BrewPackages, options: Bre
     changeResults.push(upgradeResult)
   }
 
-  await h.run("Remove unused brew dependencies", { after: changeResults, command: "brew autoremove", env })
-  await h.run("Remove old brew versions and downloads", {
-    after: changeResults,
-    command: "brew cleanup --prune=all --scrub",
-    env,
-  })
+  await cleanUpBrew(h, { after: changeResults, brewEnv })
   return packagesResult
 }
