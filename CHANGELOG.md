@@ -1,3 +1,21 @@
+## [0.24.0](https://github.com/adamhl8/tsinfra/compare/v0.23.0..v0.24.0) - 2026-12-24
+
+### 🚀 Features
+
+- _(integrations)_ show what the brew and bun runs changed ([cfe6e11](https://github.com/adamhl8/tsinfra/commit/cfe6e116b1259a5d3ad7951b9263a40b5b3369c4) by @adamhl8)
+
+- _(run)_ show a run's output in the report ([a86d989](https://github.com/adamhl8/tsinfra/commit/a86d9895d8313f2d02e5b09a07ed34c0a3d7393d) by @adamhl8)
+
+- _(report)_ show what a failed command printed under its error ([2f6943d](https://github.com/adamhl8/tsinfra/commit/2f6943dc18b764ddac6b2e0a714d79c33a1bc56e) by @adamhl8)
+
+### 🐛 Bug Fixes
+
+- don't expect a path in mkdir's error ([b8172bc](https://github.com/adamhl8/tsinfra/commit/b8172bcf7dd4d2d9379308373c74bf0aed908d13) by @adamhl8)
+
+### 🚜 Refactor
+
+- split a run's command from a fix, and rename the report's diff limits ([2a51526](https://github.com/adamhl8/tsinfra/commit/2a51526772254e557521638482167797fe582fd4) by @adamhl8)
+
 ## [0.23.0](https://github.com/adamhl8/tsinfra/compare/v0.22.0..v0.23.0) - 2026-12-22
 
 ### 🚀 Features
