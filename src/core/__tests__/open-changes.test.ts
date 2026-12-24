@@ -147,7 +147,8 @@ describe("open changes in apply", () => {
     const exitError = getExitError(hostSession.hostRecord.failure?.error)
 
     expect(exitError?.label).toBe("saved state write")
-    expect(exitError?.output.stderr).toContain(stateDirectory)
+    // Check only the command's name, because some versions of `mkdir` leave the path out of the error.
+    expect(exitError?.output.stderr).toStartWith("mkdir: ")
     expect(exitError?.output.stderr).not.toContain("from-the-run")
   })
 })
