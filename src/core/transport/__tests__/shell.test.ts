@@ -4,6 +4,7 @@ import type { Result } from "ts-explicit-errors"
 import { isErr, messageChain } from "ts-explicit-errors"
 
 import { createRandomBytes } from "#core/__tests__/content.ts"
+import { getExitError } from "#core/__tests__/session.ts"
 import type { CommandRecord } from "#core/recorder/records/command.ts"
 import { getLocalTransport } from "#core/transport.ts"
 import { runLocal } from "#core/transport/local.ts"
@@ -57,6 +58,22 @@ const runInShell = async (shellOptions: ShellOptions, cmd: string) => {
 const toInput = (text: string) => new TextEncoder().encode(text)
 
 const toPlainResult = <T>(result: Result<T>) => (isErr(result) ? messageChain(result) : result)
+
+describe("Shell.exec", () => {
+  it("should fail with everything the command printed and its label on the error, and only the exit code in its message", async () => {
+    const { shell } = createLocalShell()
+    const error = await shell.exec("echo out; echo err >&2; exit 3", { label: "a check" })
+
+    if (!isErr(error)) throw new Error("the command didn't fail")
+    const exitError = getExitError(error)
+
+    expect({ message: messageChain(error), label: exitError?.label, output: exitError?.output }).toStrictEqual({
+      message: "exited with code 3",
+      label: "a check",
+      output: { stdout: "out\n", stderr: "err\n", exitCode: 3 },
+    })
+  })
+})
 
 describe("createShell with input", () => {
   it("should give the command binary input intact", async () => {

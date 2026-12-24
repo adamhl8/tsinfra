@@ -24,7 +24,8 @@ import { compareStrings, stringWantSchema } from "#core/session/handlers/shared/
 import type { HostCheckDetails } from "#core/session/handlers/shared/ensure/host-details.ts"
 import type { TaggedWant, WantKind } from "#core/session/handlers/shared/ensure/want.ts"
 import type { CommandOutput } from "#core/transport.ts"
-import { createCommandExitError, describeType } from "#core/utils.ts"
+import { CommandExitError } from "#core/transport/command-exit-error.ts"
+import { describeType } from "#core/utils.ts"
 
 /**
  * What the check gave, what it wanted, and for a set or a record, their difference. `kind` says how the output shows
@@ -118,7 +119,7 @@ const compareFnValue = (value: unknown, taggedWant: TaggedWant): Result<EnsureCo
  * can't look converged.
  */
 const withExitCodeChecked = (commandOutput: CommandOutput, comparison: EnsureComparison): Result<EnsureComparison> =>
-  commandOutput.exitCode !== 0 && comparison.inSync ? createCommandExitError(commandOutput) : comparison
+  commandOutput.exitCode !== 0 && comparison.inSync ? new CommandExitError(commandOutput, undefined) : comparison
 
 /** Compares a check command's stdout, its lines, or its exit code, to `want`. */
 const compareCommandOutput = (commandOutput: CommandOutput, taggedWant: TaggedWant): Result<EnsureComparison> => {

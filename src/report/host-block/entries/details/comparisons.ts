@@ -3,6 +3,21 @@ import type { ComparisonValues, StepKind } from "#core/session/step.ts"
 import type { Detail } from "#report/host-block.ts"
 import type { Verbosity } from "#report/verbosity.ts"
 
+// Every kind but an exit code and a boolean says what the host has.
+const IS_YES_OR_NO: Record<ComparisonValues["kind"], boolean> = {
+  exit: true,
+  boolean: true,
+  string: false,
+  list: false,
+  set: false,
+  record: false,
+  file: false,
+  link: false,
+}
+
+/** Checks whether `values` only say yes or no, like an exit code, and not what the host has. */
+export const isYesOrNo = (values: ComparisonValues): boolean => IS_YES_OR_NO[values.kind]
+
 /** Returns how a file differs: a diff when its content is text, then its comparison values. */
 const toFileComparisonDetails = (values: FileComparisonValues, from: Verbosity): Detail[] => {
   const { content } = values

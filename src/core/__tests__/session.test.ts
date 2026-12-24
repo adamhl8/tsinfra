@@ -429,7 +429,7 @@ describe("step records", () => {
       {
         name: "Make marker",
         kind: "ensure",
-        status: "failed to run the fix -> exited with code 2: nope",
+        status: "failed to run the fix -> exited with code 2",
         commands: ["false", "echo nope >&2; exit 2"],
       },
     ])

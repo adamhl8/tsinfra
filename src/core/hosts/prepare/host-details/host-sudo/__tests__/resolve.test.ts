@@ -5,7 +5,7 @@ import { makeTempDir } from "@adamhl8/configs/test"
 import bun from "bun"
 import { isErr, messageChain } from "ts-explicit-errors"
 
-import { writeFakeTool } from "#core/__tests__/session.ts"
+import { getFailedCommandOutput, writeFakeTool } from "#core/__tests__/session.ts"
 import type { HostSudo } from "#core/hosts/host.ts"
 import { resolveHostSudo } from "#core/hosts/prepare/host-details/host-sudo/resolve.ts"
 import { runLocal } from "#core/transport/local.ts"
@@ -18,7 +18,7 @@ const RECORDING_SUDO = String.raw`printf '%s\n' "$*" "$(cat)" >"$(dirname "$0")"
 
 /**
  * Resolves `sudo` with a fake `sudo` from `sudoBody` first on `PATH`. Returns the result or the error's message chain,
- * and what the fake recorded, if anything.
+ * the stderr the error holds, and what the fake recorded, if anything.
  */
 const resolveWithFakeSudo = async (sudo: HostSudo, sudoBody: string) => {
   const binDir = await makeTempDir()
@@ -29,6 +29,7 @@ const resolveWithFakeSudo = async (sudo: HostSudo, sudoBody: string) => {
   const sudoLog = bun.file(path.join(binDir, "sudo.log"))
   return {
     result: isErr(resolvedSudo) ? messageChain(resolvedSudo) : resolvedSudo,
+    stderr: getFailedCommandOutput(resolvedSudo)?.stderr,
     sudoLog: (await sudoLog.exists()) ? await sudoLog.text() : undefined,
   }
 }
@@ -37,6 +38,7 @@ describe("resolveHostSudo", () => {
   it("should check a password from host() on stdin, and return it", async () => {
     expect(await resolveWithFakeSudo({ password: PASSWORD }, RECORDING_SUDO)).toStrictEqual({
       result: { kind: "password", password: PASSWORD },
+      stderr: undefined,
       sudoLog: `-k -S -p  true\n${PASSWORD}\n`,
     })
   })
@@ -51,12 +53,15 @@ describe("resolveHostSudo", () => {
   })
 
   it("should fail with sudo's output when sudo fails for another reason", async () => {
-    const { result } = await resolveWithFakeSudo(
+    const { result, stderr } = await resolveWithFakeSudo(
       { password: PASSWORD },
       "echo 'adam is not in the sudoers file.' >&2\nexit 1",
     )
 
-    expect(result).toBe("failed to check the sudo password -> exited with code 1: adam is not in the sudoers file.")
+    expect([result, stderr]).toStrictEqual([
+      "failed to check the sudo password -> exited with code 1",
+      "adam is not in the sudoers file.\n",
+    ])
   })
 
   it("should find that a sudo: true host needs no password when passwordless sudo works", async () => {
@@ -68,6 +73,7 @@ describe("resolveHostSudo", () => {
   it("should not run sudo for a host that doesn't declare it", async () => {
     expect(await resolveWithFakeSudo(false, RECORDING_SUDO)).toStrictEqual({
       result: { kind: "passwordless" },
+      stderr: undefined,
       sudoLog: undefined,
     })
   })

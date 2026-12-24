@@ -130,8 +130,8 @@ export type Detail = PieceLevels
     | { kind: "ensureComparisonValues"; values: EnsureComparisonValues }
     // A `dir` step's record, which shows like a file's attribute rows, with its mode in both notations.
     | { kind: "dirComparisonValues"; values: RecordComparisonValues }
-    // The stderr of a command that can explain why a step's verification failed.
-    | { kind: "stderr"; command: string; stderr: string }
+    // What the failed command printed, or for a failed verification, what the fix or the last check printed.
+    | { kind: "failureOutput"; failureOutput: FailureOutput }
     // tsinfra's own aside about the details around it.
     | { kind: "note"; note: DetailNote }
     // Something that worked, but needs a look, like a link to a path where nothing exists.
@@ -249,10 +249,21 @@ export interface StepLog extends PieceLevels {
   text: string
 }
 
-/** What a command printed: its exit code and both streams, or the error it failed with when it couldn't run at all. */
+/** What a command printed that can explain a failure. A stream is empty when it printed nothing or is left out. */
+export interface FailureOutput {
+  /** The command's text for a failed verification, whose error names no command. */
+  command: string | undefined
+  stdout: string
+  stderr: string
+}
+
+/**
+ * What a command printed: its exit code and both streams, or the error it failed with when it couldn't run at all, with
+ * what ssh printed to stderr when ssh is why.
+ */
 export type CommandOutputDetail =
   | { kind: "exited"; exitCode: number; stdout: string; stderr: string }
-  | { kind: "failed"; error: Error }
+  | { kind: "failed"; error: Error; stderr: string }
 
 /** Returns a step's entries as one list, in the order they happened, across a converge step's phases. */
 export const flattenStepEntries = (stepEntries: StepEntries): StepEntry[] => {

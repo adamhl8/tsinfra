@@ -35,6 +35,7 @@ import {
 } from "#core/session/handlers/shared/filesystem/attributes/mode.ts"
 import type { ReadTools } from "#core/session/handlers/tools.ts"
 import type { Terminal } from "#core/terminal.ts"
+import { CommandExitError } from "#core/transport/command-exit-error.ts"
 import { runLocal } from "#core/transport/local.ts"
 import type { Mode } from "#mode.ts"
 import { renderHostBlock } from "#report.ts"
@@ -341,7 +342,7 @@ const createScenarios = (dir: string): Scenario[] => {
     {
       // A step whose verification failed, with italic exit codes. Its fix ran several commands, one of which
       // wrote to stderr, so the fix gets a note. The check after it ran one multi-line command, so it gets a `command:`
-      // and a `stderr:` row, with the command's later lines lined up.
+      // row, with the command's later lines lined up, then a `stdout:` and a `stderr:` row.
       name: "verification-failed",
       target: "@local",
       pass: "apply",
@@ -357,8 +358,9 @@ const createScenarios = (dir: string): Scenario[] => {
       },
     },
     {
-      // A fix that fails, with the step log it logged first, a `secretEnv` value in its error as `[MASKED]`, and from
-      // `-v`, the values from before the fix under their note, as italic booleans.
+      // A fix that fails, with the failed command's stdout past the line limit after its note, its stderr with a
+      // `secretEnv` value as `[MASKED]`, the step log it logged first, and from `-v`, the values from before the fix under
+      // their note, as italic booleans.
       name: "failed-fix",
       target: "@local",
       pass: "apply",
@@ -368,7 +370,7 @@ const createScenarios = (dir: string): Scenario[] => {
           check: async ({ inspect }) => (await inspect("false")).exitCode === 0,
           fix: async ({ exec }) => {
             h.log.info("rotating the token")
-            await exec('echo "the token $TOKEN was rejected" >&2; exit 1')
+            await exec('seq -f "checked token %g" 18; echo "the token $TOKEN was rejected" >&2; exit 1')
           },
           secretEnv: { TOKEN: "s3cret-token" },
         })
@@ -519,12 +521,25 @@ const createResumeRecord = (): HostRecord => ({
   ],
   failure: {
     kind: "saved state",
-    error: new Error(
-      "failed to delete the saved state in '/home/alice/.tsinfra/state/resume.json' -> exited with code 1: rm: cannot remove '/home/alice/.tsinfra/state/resume.json': Is a directory",
+    error: err(
+      "failed to delete the saved state in '/home/alice/.tsinfra/state/resume.json'",
+      new CommandExitError(
+        {
+          stdout: "",
+          stderr: "rm: cannot remove '/home/alice/.tsinfra/state/resume.json': Is a directory\n",
+          exitCode: 1,
+        },
+        "saved state delete",
+      ),
     ),
     hints: [],
   },
 })
+
+const SSH_CONNECTION_ERROR = err(
+  "failed to run the command over ssh",
+  new CommandExitError({ stdout: "", stderr: "Host key verification failed.\r\n", exitCode: 255 }, "ssh connection"),
+)
 
 /**
  * Returns a host whose preparation failed with hints, as a record, because the ssh hints need a real ssh setup. It
@@ -546,12 +561,12 @@ const createHintsRecord = (): HostRecord => ({
       cmd: String.raw`printf '%s\n' "$HOME"`,
       label: "home directory",
       toolCall: undefined,
-      output: err("Host key verification failed.", undefined),
+      output: SSH_CONNECTION_ERROR,
     },
   ],
   failure: {
     kind: "preparation",
-    error: new Error("Host key verification failed."),
+    error: err("failed to read the SSH user's home directory", SSH_CONNECTION_ERROR),
     hints: [{ kind: "unknownHostKey", target: "web.lan" }, { kind: "sudoOption" }],
   },
 })

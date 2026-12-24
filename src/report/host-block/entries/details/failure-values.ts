@@ -1,60 +1,17 @@
-import { isErr } from "ts-explicit-errors"
-
-import type { CommandRecord } from "#core/recorder/records/command.ts"
-import type { ConvergeStepRecord, StepEntryRecord } from "#core/recorder/records/step.ts"
-import type { Detail, FailedVerifyPhase } from "#report/host-block.ts"
+import type { ConvergeStepRecord } from "#core/recorder/records/step.ts"
+import type { Detail } from "#report/host-block.ts"
 import { toComparisonValuesDetails } from "#report/host-block/entries/details/comparisons.ts"
 
-const getCommandStderr = (commandRecord: CommandRecord): string | undefined => {
-  const { output } = commandRecord
-  if (output === undefined || isErr(output)) return undefined
-
-  return output.stderr.trim() || undefined
-}
-
 /**
- * Returns the stderr that can explain why a step's verification failed, from the entries of one phase, the fix or the
- * last verify attempt. A phase with one command shows that command's stderr, because it's clear what it relates to. A
- * phase with several can't say which one matters, so it only gets a note. A command tsinfra wrote itself never counts,
- * because its code already handled what it printed.
- */
-const toPhaseStderrDetails = (entries: StepEntryRecord[], phase: FailedVerifyPhase): Detail[] => {
-  const commandRecords = entries.filter(
-    (entry): entry is CommandRecord => entry.kind === "command" && entry.label === undefined,
-  )
-
-  if (commandRecords.length > 1) {
-    const hasStderr = commandRecords.some((commandRecord) => getCommandStderr(commandRecord) !== undefined)
-    // Leave the note out from level 3, because each command's stderr shows under it there.
-    return hasStderr ? [{ kind: "note", note: { kind: "commandsWroteStderr", phase }, from: 0, until: 2 }] : []
-  }
-
-  const [onlyCommandRecord] = commandRecords
-  const stderr = onlyCommandRecord && getCommandStderr(onlyCommandRecord)
-  return onlyCommandRecord && stderr ? [{ kind: "stderr", command: onlyCommandRecord.cmd, stderr, from: 0 }] : []
-}
-
-/**
- * Returns what a failed converge step found: the values its last verify attempt found and their stderr, when its
- * verification failed, or the values its check found before that.
+ * Returns the values a failed converge step found: its last verify attempt's, when its verification failed, or its
+ * check's before that.
  */
 export const toFailureValuesDetails = (stepRecord: ConvergeStepRecord): Detail[] => {
   const { kind, check, fix, verify } = stepRecord
-  const lastVerifyCheck = verify.at(-1)
-  const lastComparison = lastVerifyCheck?.comparison
+  const lastComparison = verify.at(-1)?.comparison
 
-  if (lastVerifyCheck && lastComparison) {
-    // Show nothing for a check that came back in sync, because values that match can't explain the failure.
-    if (lastComparison.inSync) return []
-
-    // Look at what the fix did and what the last check saw, because the failure is about the state the verify phase
-    // ended on. Leave out the check before the fix, because it ran earlier, so it can't explain that state.
-    const stderrDetails = [
-      ...toPhaseStderrDetails(fix ?? [], "fix"),
-      ...toPhaseStderrDetails(lastVerifyCheck.entries, "verify"),
-    ]
-    return [...toComparisonValuesDetails(lastComparison.values, kind, 0), ...stderrDetails]
-  }
+  // Show nothing for a check that came back in sync, because values that match can't explain the failure.
+  if (lastComparison) return lastComparison.inSync ? [] : toComparisonValuesDetails(lastComparison.values, kind, 0)
 
   const checkComparison = check?.comparison
   if (!checkComparison || checkComparison.inSync) return []

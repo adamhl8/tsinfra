@@ -2,8 +2,8 @@ import { noteElement } from "#report/format/elements/asides.ts"
 import { countOf } from "#utils.ts"
 
 /**
- * A note in place of a diff, or an `ensure`'s values, that went past a limit. Only the formatter makes one, because the
- * limits follow the verbosity.
+ * A note in place of a diff, an `ensure`'s values, or the first lines of a failed command's output, past a limit. Only
+ * the formatter makes one, because the limits follow the verbosity.
  */
 export type LimitNote = LineLimitNote | TimeLimitNote
 
@@ -26,6 +26,8 @@ type LineLimitNoteKind =
   | "manyFoundItems"
   // The keys a check found against an empty record `want`.
   | "manyFoundKeys"
+  // The lines a failed command printed before the ones that show.
+  | "earlierLines"
 
 /**
  * A note in place of a diff, or a string `want`'s lines, that took too long. `hasTimeLimit` is false when only
@@ -63,6 +65,7 @@ const LINE_LIMIT_NOTE_WORDS: Record<LineLimitNoteKind, LineLimitNoteWords> = {
   manyValues: { toWords: (count) => countOf(count, "value differs", "values differ"), shown: "them" },
   manyFoundItems: { toWords: (count) => countOf(count, "item found", "items found"), shown: "them" },
   manyFoundKeys: { toWords: (count) => countOf(count, "key found", "keys found"), shown: "them" },
+  earlierLines: { toWords: (count) => countOf(count, "earlier line", "earlier lines"), shown: "them" },
 }
 
 const TIME_LIMIT_NOTE_WORDS: Record<TimeLimitNoteKind, TimeLimitNoteWords> = {
@@ -81,5 +84,5 @@ const getLimitNoteWords = (limitNote: LimitNote): string => {
   return limitNote.hasTimeLimit ? `${words}, run with ${TIME_LIMIT_FLAG} to see ${shown}` : words
 }
 
-/** Formats a note in place of a diff, or an `ensure`'s values, that went past a limit. */
+/** Formats a note in place of what went past a limit. */
 export const formatLimitNote = (limitNote: LimitNote): string => noteElement(getLimitNoteWords(limitNote))

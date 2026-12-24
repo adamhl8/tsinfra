@@ -19,6 +19,7 @@ import {
   fileOrMessage,
   getCommandsByPart,
   getConvergeStepRecords,
+  getFailedCommandOutput,
   getStepCommandsOf,
   getStepRecords,
 } from "#core/__tests__/session.ts"
@@ -406,7 +407,7 @@ describe("h.file owner check", () => {
     const { host: h } = await createFakeToolSession("plan", { id: 'echo "id broke" >&2; exit 1' })
 
     expect(await fileOrMessage(h, await createFilePath(), "a\n", { user: FAKE_UID })).toBe(
-      "failed to compare the host with what the step wants -> failed to read who runs the step's commands -> exited with code 1: id broke",
+      "failed to compare the host with what the step wants -> failed to read who runs the step's commands -> exited with code 1",
     )
   })
 
@@ -651,7 +652,7 @@ describe("h.file in apply", () => {
     const hostSession = await createSession("apply")
     const message = await fileOrMessage(hostSession.host, filePath, "new\n", { group: getOtherGroupId() })
 
-    expect(message).toStartWith(`failed to run the fix -> failed to write '${filePath}' -> exited with code 1: `)
+    expect(message).toBe(`failed to run the fix -> failed to write '${filePath}' -> exited with code 1`)
     expect(await bun.file(filePath).text()).toBe("old\n")
     expect(await readdir(directory)).toStrictEqual(["app.conf"])
   })
@@ -796,11 +797,12 @@ describe("h.file with sudo", () => {
   it("should say why when sudo fails", async () => {
     const filePath = await createFilePath()
     const sudo = "echo 'sudo: a password is required' >&2\nexit 1"
-    const { host: h } = await createFakeToolSession("plan", { sudo })
+    const { host: h, hostRecord } = await createFakeToolSession("plan", { sudo })
 
     expect(await fileOrMessage(h, filePath, "new\n", { sudo: true })).toBe(
-      `failed to compare the host with what the step wants -> failed to read the details of '${filePath}' -> exited with code 1: sudo: a password is required`,
+      `failed to compare the host with what the step wants -> failed to read the details of '${filePath}' -> exited with code 1`,
     )
+    expect(getFailedCommandOutput(hostRecord.failure?.error)?.stderr).toBe("sudo: a password is required\n")
   })
 })
 
@@ -851,11 +853,12 @@ describe("h.file validate", () => {
   it("should fail and leave the old file and no temp directory when the validate command fails", async () => {
     const filePath = await createFilePath()
     await bun.write(filePath, "old\n")
-    const { host: h } = await createSession("apply")
+    const { host: h, hostRecord } = await createSession("apply")
 
     expect(await fileOrMessage(h, filePath, "new\n", { validate: rejectContent })).toBe(
-      `failed to run the fix -> failed to write '${filePath}' -> the validate command 'echo 'line 1: bad option'; exit 3' exited with code 3: line 1: bad option`,
+      `failed to run the fix -> failed to write '${filePath}' -> the validate command 'echo 'line 1: bad option'; exit 3' failed -> exited with code 3`,
     )
+    expect(getFailedCommandOutput(hostRecord.failure?.error)?.stderr).toBe("line 1: bad option\n")
     expect(await bun.file(filePath).text()).toBe("old\n")
     expect(await readdir(path.dirname(filePath))).toStrictEqual(["app.conf"])
   })

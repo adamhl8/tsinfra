@@ -11,9 +11,9 @@ const PLATFORM_NAMES: Record<string, Platform> = { Darwin: "darwin", Linux: "lin
 // Leave out `aarch64_be` and `armv8l`, because Go's `arm64` builds don't run on big-endian ARM or a 32-bit system.
 const ARCH_NAMES: Record<string, Arch> = { x86_64: "amd64", amd64: "amd64", aarch64: "arm64", arm64: "arm64" }
 
-/** Runs `uname` with `option`, and returns what it printed, failing with `factWords` in the message. */
+/** Runs `uname` with `option`, and returns what it printed. `factWords` name the fact in the record and any failure. */
 const readUname = async (ctx: FactContext, option: "-s" | "-m", factWords: string): Promise<Result<string>> => {
-  const output = await ctx.shell.exec(`uname ${option}`)
+  const output = await ctx.shell.exec(`uname ${option}`, { label: factWords })
   if (isErr(output)) return err(`failed to read the host's ${factWords}`, output)
 
   return output.trim()

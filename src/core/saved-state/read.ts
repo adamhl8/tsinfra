@@ -22,7 +22,7 @@ const buildSavedStateReadScript = (savedStatePath: string): string => {
  */
 export const readSavedState = async (shell: Shell, savedStatePath: string): Promise<Result<SavedState | undefined>> => {
   const savedStateReadScript = buildSavedStateReadScript(savedStatePath)
-  const stdout = await shell.exec(savedStateReadScript)
+  const stdout = await shell.exec(savedStateReadScript, { label: "saved state read" })
   if (isErr(stdout)) return err(`failed to read the saved state in '${savedStatePath}'`, stdout)
   if (stdout === NO_FILE_MARKER) return undefined
 

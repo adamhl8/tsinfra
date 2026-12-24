@@ -4,7 +4,7 @@ import path from "node:path"
 import { makeTempDir } from "@adamhl8/configs/test"
 import bun from "bun"
 import type { Result } from "ts-explicit-errors"
-import { attempt, isErr, messageChain } from "ts-explicit-errors"
+import { attempt, findCause, isErr, messageChain } from "ts-explicit-errors"
 
 import type { HostConfig, HostDefinition } from "#core/hosts/host.ts"
 import { host, hostDefinitionSchema } from "#core/hosts/host.ts"
@@ -41,6 +41,7 @@ import type { ChangeStepResult } from "#core/session/handlers/shared/change-step
 import type { WantOf } from "#core/session/handlers/shared/ensure/want.ts"
 import type { Transport } from "#core/transport.ts"
 import { LOCAL_TARGET } from "#core/transport.ts"
+import { CommandExitError } from "#core/transport/command-exit-error.ts"
 import type { Mode } from "#mode.ts"
 
 const FIXTURES_DIR = path.join(import.meta.dir, "fixtures")
@@ -366,6 +367,12 @@ export const runOrMessage = async (h: Host, options: RunOptions) => {
   const result = await attempt(async () => h.run("Make marker", options))
   return isErr(result) ? messageChain(result) : result
 }
+
+/** Returns the error of the failed command in `error`'s chain, or nothing when there's no error or no such command. */
+export const getExitError = (error: unknown) => (isErr(error) ? findCause(error, CommandExitError) : undefined)
+
+/** Returns the output of the failed command in `error`'s chain, or nothing when there's no error or no such command. */
+export const getFailedCommandOutput = (error: unknown) => getExitError(error)?.output
 
 /** Returns the message chain of the host's recorded failure, if any. */
 export const getFailureMessage = (hostSession: Awaited<ReturnType<typeof createSession>>) => {

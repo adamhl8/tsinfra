@@ -1,7 +1,6 @@
-import { isErr, messageChain } from "ts-explicit-errors"
-
 import type { ValidHostOptions } from "#core/hosts/host.ts"
 import type { CommandRecord } from "#core/recorder/records/command.ts"
+import { getPrintedOutput } from "#core/transport/command-exit-error.ts"
 import type { SshFailureHint } from "#core/transport/ssh.ts"
 import { getSshFailureHint } from "#core/transport/ssh.ts"
 import type { SudoFailureHint } from "#core/transport/sudo.ts"
@@ -23,14 +22,15 @@ interface FailureHintContext {
 type FailureHintRule = (hintContext: FailureHintContext, failureTexts: string[]) => FailureHint | undefined
 
 /**
- * Returns what each command that failed printed about why: its stderr for a non-zero exit, or its error's message for
- * one that couldn't run, which is where ssh's own stderr goes when ssh fails.
+ * Returns what each command that failed printed about why: its own stderr for a non-zero exit, or ssh's for one that
+ * ssh couldn't run.
  */
 const getFailureTexts = (commandRecords: CommandRecord[]): string[] =>
   commandRecords.flatMap(({ output }) => {
-    if (output === undefined) return []
-    if (isErr(output)) return [messageChain(output)]
-    return output.exitCode === 0 ? [] : [output.stderr]
+    const printedOutput = output === undefined ? undefined : getPrintedOutput(output)
+    if (printedOutput === undefined || printedOutput.exitCode === 0) return []
+
+    return [printedOutput.stderr]
   })
 
 // Give each tool's rule, which lives beside the transport that runs the tool.

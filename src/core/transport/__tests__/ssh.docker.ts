@@ -8,6 +8,7 @@ import { isErr, messageChain } from "ts-explicit-errors"
 
 import {
   createSessionOn,
+  getFailedCommandOutput,
   getStepCommandsOf,
   getStepRecords,
   loadHostDefinition,
@@ -109,7 +110,10 @@ describe("the ssh transport against a real sshd", () => {
       failure: { kind: "preparation", hints: [] },
     })
     expect(toMessage(hostRecord.failure?.error)).toBe(
-      "failed to read the SSH user's home directory -> failed to run the command over ssh -> exited with code 255: ssh: connect to host 127.0.0.1 port 2223: Connection refused",
+      "failed to read the SSH user's home directory -> failed to run the command over ssh -> exited with code 255",
+    )
+    expect(getFailedCommandOutput(hostRecord.failure?.error)?.stderr).toContain(
+      "ssh: connect to host 127.0.0.1 port 2223: Connection refused",
     )
   })
 
@@ -124,7 +128,7 @@ describe("the ssh transport against a real sshd", () => {
   it("should fail a new host the config checks strictly, with a hint to ssh to it once", async () => {
     const hostRecord = await runHostOn(STRICT_TARGET)
 
-    expect(toMessage(hostRecord.failure?.error)).toEndWith("Host key verification failed.")
+    expect(getFailedCommandOutput(hostRecord.failure?.error)?.stderr).toContain("Host key verification failed.")
     expect(hostRecord.failure?.hints).toStrictEqual([{ kind: "unknownHostKey", target: STRICT_TARGET }])
   })
 
@@ -132,7 +136,9 @@ describe("the ssh transport against a real sshd", () => {
     const knownHosts = await bun.file(KNOWN_HOSTS_PATH).text()
     const hostRecord = await runHostOn(CHANGED_KEY_TARGET)
 
-    expect(toMessage(hostRecord.failure?.error)).toContain(`Offending ED25519 key in ${KNOWN_HOSTS_PATH}:1`)
+    expect(getFailedCommandOutput(hostRecord.failure?.error)?.stderr).toContain(
+      `Offending ED25519 key in ${KNOWN_HOSTS_PATH}:1`,
+    )
     expect(hostRecord.failure?.hints).toStrictEqual([{ kind: "changedHostKey" }])
     expect(await bun.file(KNOWN_HOSTS_PATH).text()).toBe(knownHosts)
   })
@@ -142,10 +148,12 @@ describe("the ssh transport against a real sshd", () => {
     await closeConnections([SSHD_TARGET])
     await stopSshd()
 
-    const sshError =
-      "failed to run the command over ssh -> exited with code 255: ssh: connect to host 127.0.0.1 port 2222: Connection refused"
+    const sshError = "failed to run the command over ssh -> exited with code 255"
 
     expect(await readOrMessage(hostSession.host, "echo hi")).toBe(`failed to read 'echo hi' -> ${sshError}`)
+    expect(getFailedCommandOutput(hostSession.hostRecord.failure?.error)?.stderr).toContain(
+      "ssh: connect to host 127.0.0.1 port 2222: Connection refused",
+    )
 
     expect(
       getStepCommandsOf(getStepRecords(hostSession.hostRecord)[0])?.map(({ cmd, output }) => ({

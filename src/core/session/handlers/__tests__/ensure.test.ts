@@ -14,6 +14,7 @@ import {
   createSession,
   ensureOrMessage,
   getConvergeStepRecords,
+  getFailedCommandOutput,
   getFailureMessage,
   getStepRecords,
   throwBoom,
@@ -99,7 +100,7 @@ describe("h.ensure", () => {
 
   it("should fail the host when the fix fails", async () => {
     const hostSession = await createSession()
-    const message = "failed to run the fix -> exited with code 2: nope"
+    const message = "failed to run the fix -> exited with code 2"
 
     expect(await ensureOrMessage(hostSession.host, { want: true, check: "false", fix: "echo nope >&2; exit 2" })).toBe(
       message,
@@ -275,11 +276,12 @@ describe("h.ensure with a string want", () => {
   })
 
   it("should fail a check that exits non-zero but matches want", async () => {
-    const { host: h } = await createSession()
+    const { host: h, hostRecord } = await createSession()
 
     expect(await ensureOrMessage(h, { want: "v2", check: "echo v2; echo broken >&2; exit 1", fix: "true" })).toBe(
-      "failed to compare the host with what the step wants -> exited with code 1: broken",
+      "failed to compare the host with what the step wants -> exited with code 1",
     )
+    expect(getFailedCommandOutput(hostRecord.failure?.error)?.stderr).toBe("broken\n")
   })
 
   it("should treat a check that exits non-zero with other output as a mismatch", async () => {
@@ -378,7 +380,7 @@ describe("h.ensure with a list want", () => {
     const { host: h } = await createSession()
 
     expect(await ensureOrMessage(h, { want: ["a"], check: "echo a; echo broken >&2; exit 1", fix: "true" })).toBe(
-      "failed to compare the host with what the step wants -> exited with code 1: broken",
+      "failed to compare the host with what the step wants -> exited with code 1",
     )
   })
 
@@ -1514,7 +1516,7 @@ describe("h.ensure with a fix function", () => {
   it("should stop at the first failed command and fail the host with the step's name", async () => {
     const { marker, options } = await createMarkerStep()
     const hostSession = await createSession()
-    const message = "failed to run the fix -> failed to run 'echo nope >&2; exit 2' -> exited with code 2: nope"
+    const message = "failed to run the fix -> failed to run 'echo nope >&2; exit 2' -> exited with code 2"
     const result = await ensureOrMessage(hostSession.host, {
       ...options,
       fix: async ({ exec }) => {

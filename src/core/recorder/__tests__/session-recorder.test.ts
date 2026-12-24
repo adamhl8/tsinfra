@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test"
 
 import { err, isErr, messageChain } from "ts-explicit-errors"
 
-import { getStepCommandsOf, toHome } from "#core/__tests__/session.ts"
+import { getFailedCommandOutput, getStepCommandsOf, toHome } from "#core/__tests__/session.ts"
 import type { ValidHostOptions } from "#core/hosts/host.ts"
 import { createHostMeta } from "#core/hosts/prepare/host-meta.ts"
 import { createPreparationRecorder } from "#core/recorder/preparation-recorder.ts"
@@ -17,6 +17,7 @@ import type { ValidStepShellOptions } from "#core/session/handlers/shared/option
 import type { ValidToolOptions } from "#core/session/handlers/shared/tool-call.ts"
 import type { StepKind } from "#core/session/step.ts"
 import type { Transport } from "#core/transport.ts"
+import { CommandExitError } from "#core/transport/command-exit-error.ts"
 import { runLocal } from "#core/transport/local.ts"
 
 // Stand in for `sudo` with a function that prints the command it's given, then runs it.
@@ -246,6 +247,25 @@ describe("SessionRecorder masking", () => {
     })
   })
 
+  it("should mask what a maskOutput command printed before ssh failed", async () => {
+    const hostRecord = createHostRecord("a", "a.lan")
+    const connectionError = err(
+      "failed to run the command over ssh",
+      new CommandExitError({ stdout: `${SECRET}\n`, stderr: "Connection closed\r\n", exitCode: 255 }, "ssh connection"),
+    )
+    // oxlint-disable-next-line typescript/require-await - a `Transport` must return a promise
+    const failingTransport: Transport = async () => connectionError
+    const ctx = { transport: failingTransport, meta: META, home: HOME }
+    const sessionRecorder = createSessionRecorder(ctx, hostRecord, NO_HOST_OPTIONS)
+    const { stepRecorder } = startStep(sessionRecorder, "a", "run")
+    const { stepShell } = sessionRecorder.getStepShells(NO_SHELL_OPTIONS, stepRecorder)
+    const commandError = await stepShell.exec("cat key", { maskOutput: true })
+    if (!isErr(commandError)) throw new Error("the command didn't fail")
+    sessionRecorder.failStep(commandError)
+
+    expect(getFailedCommandOutput(hostRecord.failure?.error)?.stdout).toBe("[MASKED]\n")
+  })
+
   it("should mask one line of a multi-line secret on its own", async () => {
     const { hostRecord, stepShell } = startStepWithShells({
       ...NO_SHELL_OPTIONS,
@@ -271,6 +291,23 @@ describe("SessionRecorder masking", () => {
       chain: "failed to run the host -> exited with code 1: [MASKED]",
       hasSecretInStack: false,
     })
+  })
+
+  it("should mask a secret in each stream of a failed command's error, and in the output it recorded", async () => {
+    const { hostRecord, sessionRecorder, stepShell } = startStepWithShells({
+      ...NO_SHELL_OPTIONS,
+      secretEnv: { TOKEN: SECRET },
+    })
+    const commandError = await stepShell.exec('echo "out $TOKEN"; echo "err $TOKEN" >&2; exit 1')
+    if (!isErr(commandError)) throw new Error("the command didn't fail")
+    sessionRecorder.failStep(err("failed to run the fix", commandError))
+
+    expect(getFailedCommandOutput(hostRecord.failure?.error)).toStrictEqual({
+      stdout: "out [MASKED]\n",
+      stderr: "err [MASKED]\n",
+      exitCode: 1,
+    })
+    expect(JSON.stringify(hostRecord)).not.toContain(SECRET)
   })
 
   it("should mask a warning", () => {

@@ -39,7 +39,7 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 
 ### Showing command output
 
-tsinfra records everything each step's commands print, but the report leaves out two parts that matter: what a run printed, and the stdout of a command that failed.
+tsinfra records everything each step's commands print, but the report leaves out a part that matters: what a run printed.
 
 #### A run's output
 
@@ -94,11 +94,11 @@ macbook
 ```
 
 - **A command is short for a function that returns its `exec`,** so `command: "x"` and `command: ({ exec }) => exec("x")` show the same thing. Both are trimmed, the way `exec` trims.
-- **Only stdout shows.** The two streams are captured apart, so their lines can't be put back in order, and stderr is mostly progress. A command whose stderr is worth seeing ends in `2>&1`. A command that fails shows both (see [A failed command's output](#a-failed-commands-output)).
+- **Only stdout shows.** The two streams are captured apart, so their lines can't be put back in order, and stderr is mostly progress. A command whose stderr is worth seeing ends in `2>&1`. A command that fails shows both (see [CLI](./cli.md#output)).
 - **Nothing to show means no `output:` line,** for a command that prints nothing, like `systemctl daemon-reload`, and for a function that returns nothing or only whitespace.
 - **To hide a command's output, use a function that returns nothing,** not `>/dev/null`. The command's output still shows at `-vvv` that way.
 - **It shows from the default level, at every level.** More than 15 lines become a note, like `long output (37 lines), run with --verbose to see it`, the same limit a diff has. At `-vvv`, a command's stdout shows twice, once as the run's output and once under the command, so what the run shows never depends on the level.
-- **It's labeled `output:`,** so the text never passes for tsinfra's own words, or blends in with a log or an option under the same run. It isn't `stdout:`, because a function's text may not be what any command printed. Terminal escape codes are stripped, because a command can hide the cursor or clear a line even when it isn't printing to a terminal.
+- **It's labeled `output:`,** so the text never passes for tsinfra's own words, or blends in with a log or an option under the same run. It isn't `stdout:`, because a function's text may not be what any command printed. Terminal escape codes are stripped, because a command can hide the cursor or clear a line even when it isn't printing to a terminal. They're stripped from a failed command's output, and from what a command printed at `-vvv`, for the same reason.
 - **Secrets are masked,** like everything else in the record. A function that runs a command with `maskOutput` and returns what it printed shows `[MASKED]`.
 - **It's only for reading.** What a function returns doesn't change the run's status, the summary, or the exit code, and the script doesn't get it back. A run that could report no change is still [rejected](#rejected).
 - **A function that returns anything but a string or nothing fails the step.** The type refuses it too.
@@ -111,44 +111,14 @@ Other approaches, and why they lost:
 - **Showing output only for a function's return.** A plain command would need a function around it just to show what it printed.
 - **A read that tsinfra runs before and after the command,** with what differs shown like an `ensure`'s values. Every run would need one, even when its command already prints a good summary. A function can do the same by hand, so add it only if many scripts end up doing that.
 
-#### A failed command's output
-
-A command that fails a step shows only its exit code and its stderr, as text in the error, like `exited with code 2: no such unit`. `exec` drops its stdout, which then shows only at `-vvv`. So a tool that prints its errors to stdout fails with no reason given, and so does any command that ends in `2>&1`.
-
-Instead, the error holds everything the command printed, and the report shows each stream under it:
-
-```
-  ! failed: (run) Update the stack
-      failed to run 'docker compose pull' -> exited with code 1
-        stdout: <what it printed>
-        stderr: <what it printed>
-```
-
-- **The error carries the output:** stdout, stderr, and the exit code. Its message says only `exited with code 1`. So the error that failed the host always has the right command's output, and nothing has to work out from the record which command failed. A non-zero exit there can also be a normal answer, from `inspect` or a check.
-- **It covers every command that can fail a host:** a step's, preparation's, an ssh connection that fails, and the reads and writes of the saved state. The saved state's commands stay off the record, because they're tsinfra's own work, and the error is all a failed one needs.
-- **The host's failure keeps the output,** masked, and the report shows it at every level. A stream with nothing in it has no row.
-- **A command tsinfra wrote shows only its stderr,** because its stdout is data for tsinfra, like the file details script's.
-- **Long output shows its last 15 lines,** each stream on its own, with a note that `--verbose` shows the rest. The reason is usually at the end, and an `apply` that failed may not fail the same way twice, so a note alone isn't enough.
-- **A failed verification shows the fix's stdout too,** not only its stderr, when the fix ran one command. The last check's stdout shows unless it's already the `got:` value. A phase that ran several commands still gets a note, and only when one of them wrote to stderr.
-- **The streams stay apart.** Each is its own pipe, over SSH too, so their order is lost before tsinfra reads them. A pseudo-terminal would keep it, but merges the two for good and adds escape codes. A command that needs the real order uses `2>&1`.
-- **A script that catches a failed `exec` no longer finds the stderr in the error's message.** The host has already failed by then, and `inspect` is how a script reads stderr.
-
 #### The pieces
 
-It's four pieces, and the first is built. It changed nothing in what tsinfra does:
+It's four pieces. The first two are built: a run's own function type, and [a failed command's output](./cli.md#output) under its error, so `2>&1` never hides why a command failed. The rest keep their numbers:
 
-1. **Make room for it.**
-   - **1a. A run's own function type:** split `Change`, which a run's `command` and a fix shared, into `RunCommand` and `RunFunction` in `handlers/run/command.ts`, and `Fix` and `FixFunction` in `handlers/shared/ensure/fix.ts`, because only a run's function will return its output. `tsinfra` exported `Change` and `ChangeFunction`, so this is a breaking change to the types.
-   - **1b. The report's limits:** rename `DiffLimits` to `DetailLimits`, and move it from `format/details/diff/` to `format/details/shared/`, because it limits an `ensure`'s values too, and will limit the output of a run and of a failed command.
-2. **Show a failed command's output.** It comes before a run's, so `2>&1` never hides why a command failed.
-   - **2a. The error:** an error class that holds the command's output, which `createCommandExitError` returns and `findCause` finds in a chain. It also says whether tsinfra wrote the command, so the saved state's commands get labels. What reads stderr from an error's message today reads the output instead: the failure hints, for an ssh connection that failed, and `file`'s `validate` error.
-   - **2b. The record:** the output on the host's failure, for every kind of failure. Masking covers the error's output, not only its message and stack. The tests cover a secret on each stream, and a saved state write that fails.
-   - **2c. The report:** one detail for a failed command's streams, which replaces the `stderr` detail a failed verification uses today, and shares its rows with what a command printed at `-vvv`. At `-vvv`, a command that ssh couldn't run still shows ssh's stderr in its `error:` row. The preview shows both streams, and one past the limit.
-   - **2d. The docs:** failures and failure details in CLI, and Failure and verification in Steps.
 3. **Show a run's output.**
    - **3a. Returning it:** a run function returns `Promise<string | void>`. It has to be `void`, not `undefined`, because a function declared on its own that returns nothing is a `Promise<void>`. The handler gets the command's stdout or what the function returned, and refuses anything else. The type tests cover each shape.
    - **3b. Recording it:** masked, on the direct step's record, through a recorder only a run gets, the way only a converge step's can record its checks. It's recorded before the run is listed on the open changes it follows, so a failure there keeps it. The tests cover a secret and `maskOutput`.
-   - **3c. The report:** the `output:` detail, where a changed step shows its values, with its limit note, and escape codes stripped. The preview shows a short output and a long one, on runs it already has.
+   - **3c. The report:** the `output:` detail, where a changed step shows its values, with its limit note, and escape codes stripped. `streamLineElement` strips them too, which covers a failed command's output and `-vvv`. The preview shows a short output and a long one, on runs it already has.
    - **3d. The docs:** `run` in the README and Steps, and the output, its levels, and the record in CLI. "Let commands print" in Steps says a command's output shows nowhere by default, which is no longer true of a run's.
 4. **The integrations' runs.** Each runs a plain command today, so piece 3 shows all of its stdout.
    - **4a. `bunGlobals`:** its update returns only the lines for the packages that moved, without `bun`'s version and timing lines. The fake `bun` prints what the real one does. An apply that adds or upgrades a listed package also runs `bun update -g` in its fix, so the dependencies that move there show nothing. Decide here whether the fix can update only the listed packages and leave the rest to the run.
@@ -550,7 +520,7 @@ Like chezmoi's `onepasswordRead`: run `op read` with Bun `$` on the control mach
 
 Opt-in features with no real case yet:
 
-- **`--json`** writes the report as one JSON document on stdout instead of the text blocks, for scripts and CI. It would serialize each host's record (see [CLI](./cli.md#what-a-host-records)), with each error as its message chain, and a version field so the shape can change later. Terraform's rule for that field works: readers ignore fields they don't know, and refuse a major version they don't support. No library is needed. Diagnostic logs stay on stderr either way, so stdout is only the document. Add it when something needs to read the output.
+- **`--json`** writes the report as one JSON document on stdout instead of the text blocks, for scripts and CI. It would serialize each host's record (see [CLI](./cli.md#what-a-host-records)), with each error as its message chain and what its failed command printed, and a version field so the shape can change later. Terraform's rule for that field works: readers ignore fields they don't know, and refuse a major version they don't support. No library is needed. Diagnostic logs stay on stderr either way, so stdout is only the document. Add it when something needs to read the output.
 - **A shell-quoting helper,** exporting the `quoteShellArg` tsinfra already uses for its own commands. A list of values whose shape isn't fully trusted could then go into a command's text safely, like `` `apt-get install -y ${missing.map(quoteShellArg).join(" ")}` ``, which `env` doesn't handle well, because a variable holds one string. It adds to the public API, so add it when a script needs it.
 - **Host scripts found by a glob,** like `--hosts 'machines/*/host.ts'`, for a repo that keeps each machine's files together in its own folder. Discovery only reads the `.ts` files directly inside `--hosts-dir`, so today each machine gets a one-line re-export in `hosts/`, like `export { default } from "../machines/macbook/host.ts"`. tsinfra has no config file, so the glob would be on every command.
 - **`tsinfra exec <host> -- <cmd>`** runs an ad-hoc command on a host's target without its script, like `pyinfra INVENTORY exec`.

@@ -4,8 +4,8 @@ import { isErr } from "ts-explicit-errors"
 import type { Content } from "#core/shared/content.ts"
 import { readContentBytes } from "#core/shared/content/read.ts"
 import type { CommandOutput, Transport } from "#core/transport.ts"
+import { CommandExitError } from "#core/transport/command-exit-error.ts"
 import { addEnvPrelude, wrapCommandWithInput, wrapInRootShell } from "#core/transport/utils.ts"
-import { createCommandExitError } from "#core/utils.ts"
 
 /** A command a shell is about to run, as its record shows it, with a label when tsinfra wrote the command itself. */
 interface ShellCommand {
@@ -93,7 +93,7 @@ export const createShell = (transport: Transport, shellOptions: ShellOptions = {
   const exec = async (cmd: string, options: ShellCallOptions = {}): Promise<Result<string>> => {
     const output = await runCommand(cmd, options)
     if (isErr(output)) return output
-    if (output.exitCode !== 0) return createCommandExitError(output)
+    if (output.exitCode !== 0) return new CommandExitError(output, options.label)
 
     return output.stdout
   }

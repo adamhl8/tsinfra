@@ -7,6 +7,8 @@ import { attempt, messageChain } from "ts-explicit-errors"
 
 import {
   UNREACHABLE_TARGET,
+  getExitError,
+  getFailedCommandOutput,
   getPreparationFailure,
   getPreparedHome,
   loadHostDefinition,
@@ -59,8 +61,9 @@ describe("runHost", () => {
       failure: { kind: "preparation", hints: [] },
     })
     expect(messageChain(getPreparationFailure(hostRecord))).toBe(
-      "failed to read the ssh config for 'unreachable host' -> exited with code 255: hostname contains invalid characters",
+      "failed to read the ssh config for 'unreachable host' -> exited with code 255",
     )
+    expect(getFailedCommandOutput(hostRecord.failure?.error)?.stderr).toContain("hostname contains invalid characters")
   })
 
   it("should report no failure when the host succeeds", async () => {
@@ -144,6 +147,13 @@ describe("runHost", () => {
     const hostRecord = await prepareAndRunHost(loadedHost, "apply")
 
     expect(hostRecord.failure?.kind).toBe("saved state")
-    expect(getMessage(hostRecord.failure)).toStartWith(`failed to delete the saved state in '${savedStatePath}' -> `)
+    expect(getMessage(hostRecord.failure)).toBe(
+      `failed to delete the saved state in '${savedStatePath}' -> exited with code 1`,
+    )
+
+    const exitError = getExitError(hostRecord.failure?.error)
+
+    expect(exitError?.label).toBe("saved state delete")
+    expect(exitError?.output.stderr).toContain(savedStatePath)
   })
 })

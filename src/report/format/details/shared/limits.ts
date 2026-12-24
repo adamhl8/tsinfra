@@ -1,8 +1,8 @@
 import type { Verbosity } from "#report/verbosity.ts"
 
 /**
- * How far a detail, like a diff or an `ensure`'s values, may go before it becomes a note that names the flag that shows
- * it. An unset limit doesn't apply.
+ * How far a detail, like a diff or a failed command's output, may go before a note takes the place of what's left out.
+ * The note names the flag that shows it. An unset limit doesn't apply.
  */
 export interface DetailLimits {
   /** How long to compute it before giving up. Unset allows `FULL_DIFF_TIMEOUT_MS`. */

@@ -10,6 +10,7 @@ import {
   createFakeToolSession,
   createSessionWithFacts,
   createWrappedSession,
+  getFailedCommandOutput,
   getStepRecords,
   writeFakeTool,
 } from "#core/__tests__/session.ts"
@@ -229,7 +230,7 @@ describe.skipIf(process.platform !== "darwin")("printers on macOS", () => {
       const stateDir = await createFakeCups({ unreachable: [OFFICE_URI] })
       const { result } = await runWithFakeCups("apply", stateDir, OFFICE_PRINTERS)
 
-      expect(isErr(result) ? messageChain(result) : result).toContain("INFO: Unable to find printer.")
+      expect(getFailedCommandOutput(result)?.stderr).toContain("INFO: Unable to find printer.")
       expect(await readFixCalls(stateDir)).toStrictEqual([
         `ipp2ppd ${OFFICE_URI} ${AIRPRINT_TEMPLATE}`,
         "sudo lpadmin -x Office_Printer",
@@ -319,7 +320,7 @@ describe.skipIf(process.platform !== "linux")("printers on Linux", () => {
       const stateDir = await createFakeCups({ unreachable: [OFFICE_URI] })
       const { result } = await runWithFakeCups("apply", stateDir, OFFICE_PRINTERS)
 
-      expect(isErr(result) ? messageChain(result) : result).toContain(`lpadmin: Unable to connect to "${OFFICE_URI}"`)
+      expect(getFailedCommandOutput(result)?.stderr).toContain(`lpadmin: Unable to connect to "${OFFICE_URI}"`)
       expect(await readFixCalls(stateDir)).toStrictEqual([
         `sudo lpadmin -p Office_Printer -E -v ${OFFICE_URI} -m everywhere -D Office Printer`,
         "sudo lpadmin -x Office_Printer",

@@ -58,7 +58,7 @@ Naming the step you need has three effects:
 
 ## A prerequisite nothing in the script installs
 
-Some things a host is expected to have already, like docker from a container's cloud-init profile. These need no `needs`. The first step that uses one fails with the command's error, like `exited with code 127: docker: command not found`.
+Some things a host is expected to have already, like docker from a container's cloud-init profile. These need no `needs`. The first step that uses one fails with an error like `exited with code 127`, and the command's own message under it, like `docker: command not found`.
 
 For a friendlier message, check it with `inspect` and throw:
 

@@ -55,7 +55,7 @@ export const createSavedStateManager = async (
   const writeOpenChanges = async (openChanges: OpenChanges): Promise<Result> => {
     const nextSavedState: SavedState = { version: SAVED_STATE_VERSION, openChanges }
     const savedStateWriteScript = buildSavedStateWriteScript(savedStatePath, nextSavedState)
-    const stateWrite = await shell.exec(savedStateWriteScript)
+    const stateWrite = await shell.exec(savedStateWriteScript, { label: "saved state write" })
     if (isErr(stateWrite)) return err(`failed to write the saved state to '${savedStatePath}'`, stateWrite)
 
     savedState = nextSavedState
@@ -91,7 +91,7 @@ export const createSavedStateManager = async (
     if (savedState === undefined) return
 
     const savedStateDeleteScript = buildSavedStateDeleteScript(savedStatePath)
-    const stateDelete = await shell.exec(savedStateDeleteScript)
+    const stateDelete = await shell.exec(savedStateDeleteScript, { label: "saved state delete" })
     if (isErr(stateDelete)) return err(`failed to delete the saved state in '${savedStatePath}'`, stateDelete)
 
     savedState = undefined

@@ -5,6 +5,15 @@ const COMMAND_PROMPT = "$ "
 // Match a shell's default continuation prompt, which marks a command's later lines the same way.
 const CONTINUATION_PROMPT = "> "
 
+/** One of the streams a command prints to. */
+export type StreamName = "stdout" | "stderr"
+
+// Show stdout in the value color, because it came from the host, and stderr in the error color.
+const STREAM_STYLES: Record<StreamName, (line: string) => string> = { stdout: styleValue, stderr: styleError }
+
+// Match the `\r` ssh ends each line of its own stderr with.
+const TRAILING_CARRIAGE_RETURNS = /\r+$/v
+
 /** Formats the `$ ` before a command in the accent color, so it only ever means that a command starts there. */
 export const commandPromptElement = (): string => styleAccent(COMMAND_PROMPT)
 
@@ -30,11 +39,15 @@ export const commandLineElements = ({ cmd, label }: { cmd: string; label: string
   return text.split("\n").map((line) => styleMuted(line))
 }
 
-/** Formats a line of the command whose stderr explains a failure, in the value color, because it's the script's. */
-export const failedCommandLineElement = (line: string): string => styleValue(line)
+/** Formats a line of the command whose output explains a failure, in the value color, because it's the script's. */
+export const failureCommandLineElement = (line: string): string => styleValue(line)
 
-/** Formats a line a command printed to stdout, in the value color, because it came from the host. */
-export const stdoutLineElement = (line: string): string => styleValue(line)
-
-/** Formats a line a command printed to stderr in the error color. */
-export const stderrLineElement = (line: string): string => styleError(line)
+/**
+ * Formats a line a command printed to a stream, in the stream's color. Shows only what's after the last `\r`, like a
+ * terminal does, so a progress bar shows its last state and can't write over the row's label.
+ */
+export const streamLineElement = (streamName: StreamName, line: string): string => {
+  const printedLine = line.replace(TRAILING_CARRIAGE_RETURNS, "")
+  const shownLine = printedLine.slice(printedLine.lastIndexOf("\r") + 1)
+  return STREAM_STYLES[streamName](shownLine)
+}

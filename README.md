@@ -723,7 +723,7 @@ macbook
 
 ## Failures
 
-You never check a step's result for errors. When a step fails, the host is marked failed and the call throws, which stops the script there. The other hosts still run.
+You never check a step's result for errors. When a step fails, the host is marked failed and the call throws, which stops the script there. The report shows the error, with what the failed command printed under it. The other hosts still run.
 
 - Don't catch around calls on `h`. A failed host stays failed, and every later call on `h` throws straight away.
 - When a non-zero exit is an answer, use `inspect`:
@@ -754,7 +754,7 @@ By default, a block lists only the steps that changed, would change, are waiting
 
 Each `-v` shows more:
 
-- `-v`: every step, and every long diff and differing line in full
+- `-v`: every step, and every long diff, differing line, and failed command's output in full
 - `-vv`: the options a step set, like `options: sudo`, every command each step ran, and a diff that was slow to compute
 - `-vvv`: option values (secrets as `[MASKED]`), and each command's exit code, stdout, and stderr
 

@@ -7,6 +7,7 @@ import bun from "bun"
 import type { Result } from "ts-explicit-errors"
 import { isErr, messageChain } from "ts-explicit-errors"
 
+import { getExitError } from "#core/__tests__/session.ts"
 import { createSavedStateManager } from "#core/saved-state.ts"
 import { getLocalTransport } from "#core/transport.ts"
 import { createShell } from "#core/transport/shell.ts"
@@ -42,8 +43,9 @@ const createCountingShell = () => {
   return { shell, commands }
 }
 
-/** Returns what a result failed with, as its message chain, or `succeeded`. */
-const toMessage = (result: Result) => (isErr(result) ? messageChain(result) : "succeeded")
+/** Returns what a result failed with, as its message chain and the label of the command that failed. */
+const toFailure = (result: Result<unknown>) =>
+  isErr(result) ? { message: messageChain(result), label: getExitError(result)?.label } : "succeeded"
 
 const getMode = async (filePath: string) => (await stat(filePath)).mode.toString(OCTAL_RADIX).slice(-3)
 
@@ -148,9 +150,10 @@ describe("createSavedStateManager", () => {
     const savedStatePath = await createSavedStatePath()
     await mkdir(savedStatePath, { recursive: true })
 
-    expect(await getCreateMessage(savedStatePath)).toStartWith(
-      `failed to read the saved state in '${savedStatePath}' -> `,
-    )
+    expect(toFailure(await createSavedStateManager(localShell, savedStatePath))).toStrictEqual({
+      message: `failed to read the saved state in '${savedStatePath}' -> exited with code 1`,
+      label: "saved state read",
+    })
   })
 
   it("should fail with the file's path when a write fails", async () => {
@@ -161,7 +164,10 @@ describe("createSavedStateManager", () => {
 
     const openResult = await manager.openChange("Caddyfile")
 
-    expect(toMessage(openResult)).toStartWith(`failed to write the saved state to '${savedStatePath}' -> `)
+    expect(toFailure(openResult)).toStrictEqual({
+      message: `failed to write the saved state to '${savedStatePath}' -> exited with code 1`,
+      label: "saved state write",
+    })
     expect(manager.isOpen("Caddyfile")).toBe(false)
   })
 
@@ -175,6 +181,9 @@ describe("createSavedStateManager", () => {
 
     const closeResult = await manager.closeAll()
 
-    expect(toMessage(closeResult)).toStartWith(`failed to delete the saved state in '${savedStatePath}' -> `)
+    expect(toFailure(closeResult)).toStrictEqual({
+      message: `failed to delete the saved state in '${savedStatePath}' -> exited with code 1`,
+      label: "saved state delete",
+    })
   })
 })

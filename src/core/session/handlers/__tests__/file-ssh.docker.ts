@@ -5,7 +5,7 @@ import { makeTempDir } from "@adamhl8/configs/test"
 import bun from "bun"
 
 import { CONTENT_LIMIT_BYTES, createRandomBytes, hashBytes } from "#core/__tests__/content.ts"
-import { createSessionOn, fileOrMessage } from "#core/__tests__/session.ts"
+import { createSessionOn, fileOrMessage, getFailedCommandOutput } from "#core/__tests__/session.ts"
 import { SSHD_TARGET, startSshd, stopSshd } from "#core/__tests__/sshd.ts"
 import type { Host } from "#core/session.ts"
 import { closeConnections } from "#core/transport.ts"
@@ -44,5 +44,15 @@ describe("h.file over ssh", () => {
 
     expect(await applyFileOverSsh(filePath, "a\n")).toMatchObject({ changed: true })
     expect(await bun.file(filePath).text()).toBe("a\n")
+  })
+
+  it("should say the validate command failed when it exits 255, like `sshd -t`, not that ssh did", async () => {
+    const filePath = path.join(await makeTempDir(), "sshd_config")
+    const { host: h, hostRecord } = await createSessionOn(SSHD_TARGET, "apply")
+
+    expect(await fileOrMessage(h, filePath, "a\n", { validate: () => "echo 'bad option' >&2; exit 255" })).toBe(
+      `failed to run the fix -> failed to write '${filePath}' -> the validate command 'echo 'bad option' >&2; exit 255' failed -> exited with code 255`,
+    )
+    expect(getFailedCommandOutput(hostRecord.failure?.error)?.stderr).toBe("bad option\n")
   })
 })

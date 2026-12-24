@@ -14,6 +14,7 @@ import {
   dirOrMessage,
   getCommandsByPart,
   getConvergeStepRecords,
+  getFailedCommandOutput,
   getStepCommandsOf,
   getStepRecords,
   linkOrMessage,
@@ -302,13 +303,13 @@ describe("h.link replacing something", () => {
     const { linkPath, target } = await createPaths()
     await bun.write(path.join(linkPath, "file"), "keep\n")
     await chmod(linkPath, 0o000)
-    const { host: h } = await createSession("plan")
+    const { host: h, hostRecord } = await createSession("plan")
 
     try {
       const message = await linkOrMessage(h, linkPath, target, { force: true })
 
       expect(message).toStartWith(`${COMPARE_ERROR} -> failed to read the details of '${linkPath}' -> exited with code`)
-      expect(message).toContain("Permission denied")
+      expect(getFailedCommandOutput(hostRecord.failure?.error)?.stderr).toContain("Permission denied")
     } finally {
       await chmod(linkPath, 0o755)
     }

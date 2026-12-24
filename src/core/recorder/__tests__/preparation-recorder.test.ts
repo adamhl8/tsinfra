@@ -1,9 +1,13 @@
 import { describe, expect, it } from "bun:test"
 
+import { err } from "ts-explicit-errors"
+
 import { loadTestHost } from "#core/__tests__/session.ts"
+import type { FailureHint } from "#core/recorder/failure-hints.ts"
 import { createPreparationRecorder } from "#core/recorder/preparation-recorder.ts"
 import { createHostRecord } from "#core/recorder/records/host.ts"
 import { LOCAL_TARGET } from "#core/transport.ts"
+import { CommandExitError } from "#core/transport/command-exit-error.ts"
 
 /** Starts recording a host that sets `hostOptions`, and returns the options on its record. */
 const recordHostOptions = (hostOptions: Parameters<typeof loadTestHost>[1]) => {
@@ -37,6 +41,26 @@ describe("createPreparationRecorder", () => {
       env: { DATABASE_URL: "postgres://app:[MASKED]@db", NOTE: "sudo takes [MASKED]" },
       secretEnv: { DATABASE_PASSWORD: "[MASKED]" },
     })
+  })
+})
+
+describe("PreparationRecorder.recordFailure", () => {
+  it.each<[string, FailureHint[]]>([
+    ["Host key verification failed.\r\n", [{ kind: "unknownHostKey", target: "a.lan" }]],
+    ["@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\r\n", [{ kind: "changedHostKey" }]],
+    ["ssh: connect to host a.lan port 22: Connection refused\r\n", []],
+  ])("should find the hints for a failed ssh connection in ssh's stderr %j", async (stderr, hints) => {
+    const hostRecord = createHostRecord("a", "a.lan")
+    const preparationRecorder = createPreparationRecorder(hostRecord, loadTestHost("a.lan").options)
+    const connectionError = err(
+      "failed to run the command over ssh",
+      new CommandExitError({ stdout: "", stderr, exitCode: 255 }, "ssh connection"),
+    )
+    // oxlint-disable-next-line typescript/require-await - a `Transport` must return a promise
+    await preparationRecorder.getShell(async () => connectionError).exec("true")
+    preparationRecorder.recordFailure(connectionError)
+
+    expect(hostRecord.failure?.hints).toStrictEqual(hints)
   })
 })
 

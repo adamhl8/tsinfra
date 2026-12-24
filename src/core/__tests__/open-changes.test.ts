@@ -6,7 +6,7 @@ import { makeTempDir } from "@adamhl8/configs/test"
 import bun from "bun"
 import { attempt, isErr, messageChain } from "ts-explicit-errors"
 
-import { createSession, loadTestHost, prepareSession, readOpenChanges } from "#core/__tests__/session.ts"
+import { createSession, getExitError, loadTestHost, prepareSession, readOpenChanges } from "#core/__tests__/session.ts"
 import type { HomeDirectory } from "#core/hosts/prepare/host-details/facts/home.ts"
 import { toSavedStatePath } from "#core/hosts/prepare/tsinfra-directory.ts"
 import type { HostRecord } from "#core/recorder/records/host.ts"
@@ -130,19 +130,25 @@ describe("open changes in apply", () => {
     expect(await bun.file(markerPath).exists()).toBe(false)
   })
 
-  it("should fail a run after its command when recording it fails", async () => {
+  it("should fail a run after its command when recording it fails, with the failed write's output", async () => {
     const commandMarkerPath = await createMarkerPath()
     const hostSession = await createSession("apply")
     const marker = await hostSession.host.ensure("Make marker", makeMarker(await createMarkerPath()))
     const savedStatePath = toSavedStatePath(hostSession.home, "a")
     const stateDirectory = path.dirname(savedStatePath)
     // Break the state directory from inside the run's command, after its own change opened, so only the record fails.
-    const breakThenMark = `rm -rf '${stateDirectory}' && touch '${stateDirectory}' '${commandMarkerPath}'`
+    const breakThenMark = `echo from-the-run >&2 && rm -rf '${stateDirectory}' && touch '${stateDirectory}' '${commandMarkerPath}'`
 
     expect(
       await getStepFailure(async () => hostSession.host.run("Restart", { after: [marker], command: breakThenMark })),
     ).toStartWith(`failed to write the saved state to '${savedStatePath}' -> `)
     expect(await bun.file(commandMarkerPath).exists()).toBe(true)
+
+    const exitError = getExitError(hostSession.hostRecord.failure?.error)
+
+    expect(exitError?.label).toBe("saved state write")
+    expect(exitError?.output.stderr).toContain(stateDirectory)
+    expect(exitError?.output.stderr).not.toContain("from-the-run")
   })
 })
 

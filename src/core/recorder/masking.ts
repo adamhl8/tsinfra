@@ -1,5 +1,6 @@
 import { isPlainObject, mapValues } from "remeda"
 
+import { CommandExitError } from "#core/transport/command-exit-error.ts"
 import { MASKED_VALUE } from "#styles.ts"
 
 /**
@@ -30,14 +31,19 @@ const maskText = (text: string, pattern: RegExp): string =>
     .join(MASKED_VALUE)
 
 /**
- * Masks each error's message and stack in place, along its cause chain. Mask in place, because the recorder compares
- * errors by identity. Mask the stack too, because it keeps the message the error was created with.
+ * Masks each error's message and stack in place, along its cause chain, and the output of a command that failed. Mask
+ * in place, because the recorder compares errors by identity. Mask the stack too, because it keeps the message the
+ * error was created with.
  */
 const maskErrorChain = (error: Error, pattern: RegExp): void => {
   let current: unknown = error
   while (current instanceof Error) {
     current.message = maskText(current.message, pattern)
     if (current.stack !== undefined) current.stack = maskText(current.stack, pattern)
+    if (current instanceof CommandExitError) {
+      const { stdout, stderr, exitCode } = current.output
+      current.output = { stdout: maskText(stdout, pattern), stderr: maskText(stderr, pattern), exitCode }
+    }
     current = current.cause
   }
 }

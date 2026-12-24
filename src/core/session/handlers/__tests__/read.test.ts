@@ -9,6 +9,7 @@ import { CONTENT_LIMIT_BYTES } from "#core/__tests__/content.ts"
 import {
   castInvalid,
   createSession,
+  getFailedCommandOutput,
   getFailureMessage,
   getStepCommandsOf,
   getStepRecords,
@@ -22,12 +23,17 @@ describe("h.read", () => {
     expect(await hostSession.host.read(String.raw`printf '  a\nb  \n\n'`)).toBe("a\nb")
   })
 
-  it("should throw and record a failure with the exit code and stderr when the command fails", async () => {
+  it("should throw and record a failure with the command's exit code and output when it fails", async () => {
     const hostSession = await createSession()
-    const message = "failed to read 'echo oops >&2; exit 3' -> exited with code 3: oops"
+    const message = "failed to read 'echo hi; echo oops >&2; exit 3' -> exited with code 3"
 
-    expect(await readOrMessage(hostSession.host, "echo oops >&2; exit 3")).toBe(message)
+    expect(await readOrMessage(hostSession.host, "echo hi; echo oops >&2; exit 3")).toBe(message)
     expect(getFailureMessage(hostSession)).toBe(message)
+    expect(getFailedCommandOutput(hostSession.hostRecord.failure?.error)).toStrictEqual({
+      stdout: "hi\n",
+      stderr: "oops\n",
+      exitCode: 3,
+    })
   })
 
   it("should fail the host when the command isn't a string", async () => {
@@ -36,12 +42,6 @@ describe("h.read", () => {
     expect(await readOrMessage(h, castInvalid(1))).toBe(
       "failed to validate the command given to 'read' -> must be a string",
     )
-  })
-
-  it("should leave stderr out of the failure when it's empty", async () => {
-    const hostSession = await createSession()
-
-    expect(await readOrMessage(hostSession.host, "exit 1")).toBe("failed to read 'exit 1' -> exited with code 1")
   })
 })
 

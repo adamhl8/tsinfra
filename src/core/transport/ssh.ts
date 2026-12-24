@@ -3,8 +3,8 @@ import type { Result } from "ts-explicit-errors"
 import { err, isErr } from "ts-explicit-errors"
 
 import type { CommandOutput, Transport } from "#core/transport.ts"
+import { CommandExitError } from "#core/transport/command-exit-error.ts"
 import { runProcess } from "#core/transport/run-process.ts"
-import { createCommandExitError } from "#core/utils.ts"
 
 // See `docs/transport.md` for why each option is here.
 const CONTROL_PATH_OPTION = "ControlPath=~/.ssh/tsinfra-%C"
@@ -59,8 +59,9 @@ export const createSshTransport = (target: string, sshOptions: string[]): Transp
     const sshOutput = hitClosingConnection(firstOutput) ? await retryOverSsh(sshArgs, cmd) : firstOutput
     if (isErr(sshOutput)) return sshOutput
 
+    // Give the error a label of its own, because ssh failed, not the command it was sent.
     if (sshOutput.exitCode === SSH_FAILURE_EXIT_CODE)
-      return err("failed to run the command over ssh", createCommandExitError(sshOutput))
+      return err("failed to run the command over ssh", new CommandExitError(sshOutput, "ssh connection"))
 
     return sshOutput
   }

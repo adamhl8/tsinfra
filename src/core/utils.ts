@@ -1,9 +1,6 @@
 import path from "node:path"
 
 import { isPlainObject } from "remeda"
-import { err } from "ts-explicit-errors"
-
-import type { CommandOutput } from "#core/transport.ts"
 
 // Match only from the start of a run of newlines, because trying each newline in a long run is slow.
 const TRAILING_NEWLINES = /(?<!\n)\n+$/v
@@ -28,14 +25,6 @@ export const describeType = (value: unknown): string => {
   const isClassInstance = typeof value === "object" && value !== null && !isPlainObject(value)
   if (isClassInstance) return value.constructor.name
   return typeof value
-}
-
-/** Describes a non-zero exit as an error, with the exit code and stderr in its message. */
-export const createCommandExitError = (commandOutput: CommandOutput) => {
-  const { stderr, exitCode } = commandOutput
-  let trimmedStderr = stderr.trim()
-  trimmedStderr &&= `: ${trimmedStderr}`
-  return err(`exited with code ${exitCode}${trimmedStderr}`, undefined)
 }
 
 /** Ends a heredoc of base64. Base64 has no `_`, so the encoded data can never hold this line. */

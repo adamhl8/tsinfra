@@ -1,6 +1,7 @@
 import { isErr } from "ts-explicit-errors"
 
 import type { CommandRecord } from "#core/recorder/records/command.ts"
+import { getPrintedOutput } from "#core/transport/command-exit-error.ts"
 import type { Command, CommandOutputDetail, Detail } from "#report/host-block.ts"
 import { toOptions } from "#report/host-block/options.ts"
 import type { Verbosity } from "#report/verbosity.ts"
@@ -10,9 +11,12 @@ export const COMMANDS_LEVEL: Verbosity = 2
 // Show what each command printed from level 3, because it's the most detail there is, for when something looks wrong.
 export const OUTPUT_LEVEL: Verbosity = 3
 
-/** Returns what a command printed: its exit code and both streams, or the error it failed with when it couldn't run. */
+/**
+ * Returns what a command printed: its exit code and both streams, or the error it failed with when it couldn't run,
+ * with ssh's stderr when ssh couldn't run it.
+ */
 export const toCommandOutputDetail = (output: NonNullable<CommandRecord["output"]>): CommandOutputDetail => {
-  if (isErr(output)) return { kind: "failed", error: output }
+  if (isErr(output)) return { kind: "failed", error: output, stderr: getPrintedOutput(output)?.stderr ?? "" }
 
   const { exitCode, stdout, stderr } = output
   return { kind: "exited", exitCode, stdout, stderr }

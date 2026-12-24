@@ -15,6 +15,7 @@ import {
   createSession,
   createSessionOn,
   fileOrMessage,
+  getFailedCommandOutput,
   getStepCommandsOf,
   readOrMessage,
 } from "#core/__tests__/session.ts"
@@ -93,7 +94,7 @@ describe("a user whose sudo needs a password", () => {
 
   it("should fail in preparation with sudo: true and no password", async () => {
     expect(toPreparationMessage(await buildLocalHostSetup({ sudo: true }))).toBe(
-      "needs a sudo password: set up passwordless sudo, or pass sudo: { password } to host() -> exited with code 1: sudo: a password is required",
+      "needs a sudo password: set up passwordless sudo, or pass sudo: { password } to host() -> exited with code 1",
     )
   })
 
@@ -105,10 +106,11 @@ describe("a user whose sudo needs a password", () => {
   })
 
   it("should fail a program's own sudo without DISPLAY, because it has no terminal to prompt on", async () => {
-    const { host: h } = await createSession("apply", { sudo: { password: PASSWORD } })
+    const { host: h, hostRecord } = await createSession("apply", { sudo: { password: PASSWORD } })
     const askpassOptions = await writeAppAskpassHelper(h)
+    await readOrMessage(h, OWN_SUDO_COMMAND, askpassOptions)
 
-    expect(await readOrMessage(h, OWN_SUDO_COMMAND, askpassOptions)).toContain(
+    expect(getFailedCommandOutput(hostRecord.failure?.error)?.stderr).toContain(
       "sudo: a terminal is required to read the password",
     )
   })

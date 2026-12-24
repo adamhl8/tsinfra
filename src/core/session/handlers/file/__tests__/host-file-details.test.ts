@@ -133,7 +133,7 @@ describe("getHostFileDetails with sha256 tools", () => {
     const message = "failed to get the sha256 hash of the file on the host"
 
     expect(await readDetailsWithTools({})).toStrictEqual({
-      details: `failed to read the details of '<file>' -> exited with code 1: ${message}`,
+      details: "failed to read the details of '<file>' -> exited with code 1",
       stderr: message,
     })
   })
@@ -142,14 +142,14 @@ describe("getHostFileDetails with sha256 tools", () => {
     const stderr = "tool broke\nfailed to get the sha256 hash of the file on the host"
 
     expect(await readDetailsWithTools({ sha256sum: FAILING_TOOL })).toStrictEqual({
-      details: `failed to read the details of '<file>' -> exited with code 1: ${stderr}`,
+      details: `failed to read the details of '<file>' -> exited with code 1`,
       stderr,
     })
   })
 
   it("should fail with stat's stderr when stat fails", async () => {
     expect(await readDetailsWithTools({ shasum: WORKING_TOOL, stat: FAILING_TOOL })).toStrictEqual({
-      details: "failed to read the details of '<file>' -> exited with code 1: tool broke",
+      details: "failed to read the details of '<file>' -> exited with code 1",
       stderr: "tool broke",
     })
   })

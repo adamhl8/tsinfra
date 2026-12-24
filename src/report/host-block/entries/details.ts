@@ -3,6 +3,10 @@ import type { FinishedStepRecord, StepRecord } from "#core/recorder/records/step
 import type { Detail } from "#report/host-block.ts"
 import { toChangeValuesDetails } from "#report/host-block/entries/details/change-values.ts"
 import { toCommandsDetail } from "#report/host-block/entries/details/commands.ts"
+import {
+  toCommandFailureOutputDetails,
+  toVerifyFailureOutputDetails,
+} from "#report/host-block/entries/details/failure-output.ts"
 import { toFailureValuesDetails } from "#report/host-block/entries/details/failure-values.ts"
 import { toPromptDetails } from "#report/host-block/entries/details/prompt.ts"
 import { toStepEntriesDetails } from "#report/host-block/entries/details/step-entries.ts"
@@ -37,23 +41,32 @@ export const toStepDetails = (stepRecord: FinishedStepRecord): Detail[] => {
 }
 
 /**
- * Returns what a failed step shows under its error, before any hints: its prompt, its options, what it found, its
- * warnings, a note on its verify attempts, its step logs, and its commands. Keeps the warnings and the step logs,
- * because the step found them before it failed.
+ * Returns what a failed step shows under its error, before any hints: what the failed command printed, its prompt, its
+ * options, what it found, its warnings, a note on its verify attempts, its step logs, and its commands. Keeps the
+ * warnings and the step logs, because the step found them before it failed.
  */
-export const toStepFailureDetails = (stepRecord: StepRecord): Detail[] => {
+export const toStepFailureDetails = (stepRecord: StepRecord, error: Error): Detail[] => {
+  const commandFailureOutputDetails = toCommandFailureOutputDetails(error)
   const promptDetails = toPromptDetails(stepRecord)
   const stepOptionsDetails = toStepOptionsDetails(stepRecord)
   // Look for values only on a converge step, because a direct step has no comparison.
   const failureValuesDetails = stepRecord.isConvergeStep ? toFailureValuesDetails(stepRecord) : []
+  // Leave out the fix's and the last check's output when the failed command printed some, because that already explains
+  // the error.
+  const verifyFailureOutputDetails =
+    stepRecord.isConvergeStep && commandFailureOutputDetails.length === 0
+      ? toVerifyFailureOutputDetails(stepRecord)
+      : []
   const stepWarningDetails = toStepWarningDetails(stepRecord)
   // Show the verify attempts note at every level, because only it says how often and how long the step tried.
   const verifyAttemptsNoteDetails = toVerifyAttemptsNoteDetails(stepRecord, 0)
   const stepEntriesDetails = toStepEntriesDetails(stepRecord)
   return [
+    ...commandFailureOutputDetails,
     ...promptDetails,
     ...stepOptionsDetails,
     ...failureValuesDetails,
+    ...verifyFailureOutputDetails,
     ...stepWarningDetails,
     ...verifyAttemptsNoteDetails,
     ...stepEntriesDetails,
@@ -61,23 +74,23 @@ export const toStepFailureDetails = (stepRecord: StepRecord): Detail[] => {
 }
 
 /**
- * Returns what a preparation failure shows under its error, before any hints: the commands preparation ran, so it shows
- * how far preparation got. A host that was prepared lists none, because the same commands would repeat in every block.
+ * Returns what only a preparation failure shows: the commands preparation ran, so it shows how far preparation got. A
+ * host that was prepared lists none, because the same commands would repeat in every block.
  */
 export const toPreparationFailureDetails = (preparationCommands: CommandRecord[]): Detail[] =>
   preparationCommands.length > 0 ? [toCommandsDetail(preparationCommands)] : []
 
 /**
- * Returns what a host function failure shows under its error, before any hints: a note, because `host fn` alone doesn't
- * say it came from the script and not the host.
+ * Returns what only a host function failure shows: a note, because `host fn` alone doesn't say it came from the script
+ * and not the host.
  */
 export const toHostFunctionFailureDetails = (): Detail[] => [
   { kind: "note", note: { kind: "hostFunctionFailure" }, from: 0 },
 ]
 
 /**
- * Returns what a saved state failure shows under its error, before any hints: a note, because the error says what
- * failed to close, not that every step ran or what the next apply does about it.
+ * Returns what only a saved state failure shows: a note, because the error says what failed to close, not that every
+ * step ran or what the next apply does about it.
  */
 export const toSavedStateFailureDetails = (): Detail[] => [
   { kind: "note", note: { kind: "savedStateFailure" }, from: 0 },

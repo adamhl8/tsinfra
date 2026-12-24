@@ -103,9 +103,7 @@ describe("finishHosts with a sudo: true host whose sudo needs a password", () =>
         buildPromptHeader("a"),
         PASSWORD_TRY,
         "failed to check the sudo password, skipping host\r\n\r\n",
-        resultsLine([
-          ["a", "failed to check the sudo password -> exited with code 1: adam is not in the sudoers file."],
-        ]),
+        resultsLine([["a", "failed to check the sudo password -> exited with code 1"]]),
       ].join(""),
     )
   })
@@ -145,7 +143,7 @@ describe("finishHosts with a sudo: true host whose sudo needs a password", () =>
       resultsLine([
         [
           "a",
-          "needs a sudo password: set up passwordless sudo, or pass sudo: { password } to host() -> exited with code 1: sudo: a password is required",
+          "needs a sudo password: set up passwordless sudo, or pass sudo: { password } to host() -> exited with code 1",
         ],
       ]),
     )

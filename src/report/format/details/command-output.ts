@@ -1,6 +1,7 @@
 import { messageChain } from "ts-explicit-errors"
 
-import { stderrLineElement, stdoutLineElement } from "#report/format/elements/commands.ts"
+import type { StreamName } from "#report/format/elements/commands.ts"
+import { streamLineElement } from "#report/format/elements/commands.ts"
 import { errorLineElement } from "#report/format/elements/entry.ts"
 import { exitCodeElement } from "#report/format/elements/values.ts"
 import { layoutRowsInOwnColumn } from "#report/format/layout.ts"
@@ -10,34 +11,32 @@ import type { CommandOutputDetail } from "#report/host-block.ts"
 import { splitNonEmptyLines } from "#utils.ts"
 
 /**
- * Formats a stream as a row, each line styled, or none when it printed nothing. Trims its trailing whitespace, because
+ * Formats a stream as a row with every line, or none when it printed nothing. Trims its trailing whitespace, because
  * the rows are for reading the output, not for its exact value, and keeps its leading whitespace, because that can line
  * up the output.
  */
-const formatStreamRows = (label: string, stream: string, lineElement: (line: string) => string): AlignedRow[] => {
+const formatStreamRows = (streamName: StreamName, stream: string): AlignedRow[] => {
   const trimmedStream = stream.trimEnd()
-  const streamLines = trimmedStream.split("\n").map((streamLine) => lineElement(streamLine))
-  return trimmedStream === "" ? [] : [formatAlignedRow(label, streamLines)]
+  if (trimmedStream === "") return []
+
+  const streamLines = trimmedStream.split("\n").map((streamLine) => streamLineElement(streamName, streamLine))
+  return [formatAlignedRow(streamName, streamLines)]
 }
 
 /**
  * Formats what a command printed as aligned rows: its exit code, even 0, then its stdout and stderr when it printed
  * anything. Shows every line, because the level that shows them is for seeing everything. A command that couldn't run
- * at all shows the error it failed with, in place of its other rows.
+ * at all shows the error it failed with in place of its exit code, then ssh's stderr when ssh couldn't run it.
  */
 const formatCommandOutputRows = (output: CommandOutputDetail): AlignedRow[] => {
   if (output.kind === "failed") {
     const errorLines = splitNonEmptyLines(messageChain(output.error)).map((errorLine) => errorLineElement(errorLine))
-    return [formatAlignedRow("error", errorLines)]
+    return [formatAlignedRow("error", errorLines), ...formatStreamRows("stderr", output.stderr)]
   }
 
   const { exitCode, stdout, stderr } = output
   const exitRow = formatAlignedRow("exit", [exitCodeElement(exitCode)])
-  return [
-    exitRow,
-    ...formatStreamRows("stdout", stdout, stdoutLineElement),
-    ...formatStreamRows("stderr", stderr, stderrLineElement),
-  ]
+  return [exitRow, ...formatStreamRows("stdout", stdout), ...formatStreamRows("stderr", stderr)]
 }
 
 /**

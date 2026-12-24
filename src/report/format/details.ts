@@ -3,13 +3,13 @@ import { formatCommands } from "#report/format/details/commands.ts"
 import { formatFileDiff } from "#report/format/details/diff/file.ts"
 import { formatDirValues } from "#report/format/details/dir.ts"
 import { formatEnsureValues } from "#report/format/details/ensure.ts"
+import { formatFailureOutput } from "#report/format/details/failure-output.ts"
 import { formatFileValues } from "#report/format/details/file.ts"
 import { formatFailureHint } from "#report/format/details/hint.ts"
 import { formatLinkValues } from "#report/format/details/link.ts"
 import { formatDetailNote } from "#report/format/details/note.ts"
 import { formatPrompt } from "#report/format/details/prompt.ts"
 import type { DetailLimits } from "#report/format/details/shared/limits.ts"
-import { formatStderr } from "#report/format/details/stderr.ts"
 import { formatStepEntries } from "#report/format/details/step-entries.ts"
 import { formatStepLogRows } from "#report/format/details/step-logs.ts"
 import { formatStepWarning } from "#report/format/details/step-warning.ts"
@@ -26,7 +26,8 @@ export const formatDetail = (detail: Detail, detailLimits: DetailLimits): Format
   if (detail.kind === "linkComparisonValues") return { kind: "aligned", rows: formatLinkValues(detail.values) }
   if (detail.kind === "ensureComparisonValues") return formatEnsureValues(detail.values, detailLimits)
   if (detail.kind === "dirComparisonValues") return { kind: "aligned", rows: formatDirValues(detail.values) }
-  if (detail.kind === "stderr") return { kind: "aligned", rows: formatStderr(detail.command, detail.stderr) }
+  if (detail.kind === "failureOutput")
+    return { kind: "aligned", rows: formatFailureOutput(detail.failureOutput, detailLimits) }
   if (detail.kind === "note") return { kind: "unaligned", rows: [formatDetailNote(detail.note)] }
   if (detail.kind === "stepWarning") return { kind: "unaligned", rows: [formatStepWarning(detail.stepWarning)] }
   if (detail.kind === "stepLogs") return { kind: "unaligned", rows: formatStepLogRows(detail.stepLogs) }

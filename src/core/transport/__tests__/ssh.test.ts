@@ -44,8 +44,8 @@ interface FakeSsh {
 
 /**
  * Runs `cmd` on target `a` through the transport in a subprocess, with a fake `ssh` first on `PATH`. Use a subprocess,
- * because Bun looks commands up in the `PATH` the process started with. Returns the output or the error's message
- * chain, and the args of each `ssh` call.
+ * because Bun looks commands up in the `PATH` the process started with. Returns the output or the error with the stderr
+ * it holds, and the args of each `ssh` call.
  */
 const runOverFakeSsh = async (fakeSsh: FakeSsh, cmd = "echo hi") => {
   const { settingsBody = DEFAULT_SETTINGS, runBody } = fakeSsh
@@ -79,8 +79,11 @@ describe("the ssh transport", () => {
     const settingsBody = "echo '/home/a/.ssh/config: line 3: Bad configuration option: colour' >&2; exit 255"
 
     expect(await runOverFakeSsh({ settingsBody, runBody: RUN_SCRIPT })).toStrictEqual({
-      output:
-        "failed to read the ssh config for 'a' -> exited with code 255: /home/a/.ssh/config: line 3: Bad configuration option: colour",
+      output: {
+        message: "failed to read the ssh config for 'a' -> exited with code 255",
+        label: "ssh config",
+        stderr: "/home/a/.ssh/config: line 3: Bad configuration option: colour\n",
+      },
       calls: [SETTINGS_ARGS, CLOSE_ARGS],
     })
   })
@@ -96,8 +99,11 @@ describe("the ssh transport", () => {
 
   it("should fail when the connection closes on the second try too", async () => {
     expect(await runOverFakeSsh({ runBody: CLOSING_CONNECTION })).toStrictEqual({
-      output:
-        "failed to run the command over ssh -> exited with code 255: mux_client_hello_exchange: write packet: Broken pipe",
+      output: {
+        message: "failed to run the command over ssh -> exited with code 255",
+        label: "ssh connection",
+        stderr: "mux_client_hello_exchange: write packet: Broken pipe\n",
+      },
       calls: [SETTINGS_ARGS, RUN_ARGS, RUN_ARGS, CLOSE_ARGS],
     })
   })
@@ -106,8 +112,11 @@ describe("the ssh transport", () => {
     const refused = "echo 'ssh: connect to host a port 22: Connection refused' >&2; exit 255"
 
     expect(await runOverFakeSsh({ runBody: refused })).toStrictEqual({
-      output:
-        "failed to run the command over ssh -> exited with code 255: ssh: connect to host a port 22: Connection refused",
+      output: {
+        message: "failed to run the command over ssh -> exited with code 255",
+        label: "ssh connection",
+        stderr: "ssh: connect to host a port 22: Connection refused\n",
+      },
       calls: [SETTINGS_ARGS, RUN_ARGS, CLOSE_ARGS],
     })
   })

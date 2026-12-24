@@ -1,5 +1,5 @@
 import type { Result } from "ts-explicit-errors"
-import { err, isErr } from "ts-explicit-errors"
+import { err, findCause, isErr } from "ts-explicit-errors"
 
 import type { HandlerContext } from "#core/session/context.ts"
 import type { HostFileDetails } from "#core/session/handlers/file/host-file-details.ts"
@@ -19,7 +19,8 @@ import {
   buildTempDirectoryLines,
   toWriteScriptPaths,
 } from "#core/session/handlers/shared/filesystem/write-script.ts"
-import { HEREDOC_DELIMITER, createCommandExitError } from "#core/utils.ts"
+import { CommandExitError } from "#core/transport/command-exit-error.ts"
+import { HEREDOC_DELIMITER } from "#core/utils.ts"
 
 // Stand in for the content in the record, because it may be a secret and it can be large.
 const RECORDED_CONTENT = "<content as base64>"
@@ -95,9 +96,8 @@ const buildFileWriteScript = (
 }
 
 /**
- * Writes the file on the host with one script, so the path is only ever the old file or the complete new one. Uses
- * `inspect`, because a failed validation is told apart from a failed write by the script's stdout, which `exec` drops
- * on a failure.
+ * Writes the file on the host with one script, so the path is only ever the old file or the complete new one. Tells a
+ * failed validation apart from a failed write by the script's stdout.
  */
 export const writeFile = async (
   ctx: HandlerContext,
@@ -113,20 +113,18 @@ export const writeFile = async (
   const encodedContent = resolvedContent.bytes.toBase64()
   const writeScript = withContent(encodedContent)
 
-  const writeScriptOutput = await shell.inspect(writeScript, {
+  const writeScriptOutput = await shell.exec(writeScript, {
     label: "file write script",
     recordedCmd: withContent(RECORDED_CONTENT),
   })
-  if (isErr(writeScriptOutput)) return err(`failed to write '${path}'`, writeScriptOutput)
+  if (isErr(writeScriptOutput)) {
+    // Look through the whole chain, because over ssh, a validate command's own 255 comes back as a failed connection.
+    const exitError = findCause(writeScriptOutput, CommandExitError)
+    const isValidateFailure = exitError?.output.stdout.trim() === VALIDATE_FAILED_MARKER
+    const cause = isValidateFailure
+      ? err(`the validate command '${validateCommand}' failed`, exitError)
+      : writeScriptOutput
 
-  const { stdout, exitCode } = writeScriptOutput
-  if (exitCode === 0) return
-
-  const exitError = createCommandExitError(writeScriptOutput)
-  const isValidateFailure = stdout.trim() === VALIDATE_FAILED_MARKER
-  const cause = isValidateFailure
-    ? err(`the validate command '${validateCommand}' ${exitError.message}`, undefined)
-    : exitError
-
-  return err(`failed to write '${path}'`, cause)
+    return err(`failed to write '${path}'`, cause)
+  }
 }

@@ -1,5 +1,5 @@
 import type { Result } from "ts-explicit-errors"
-import { err, isErr } from "ts-explicit-errors"
+import { err } from "ts-explicit-errors"
 
 import type { ValidHostOptions } from "#core/hosts/host.ts"
 import type { HomeDirectory } from "#core/hosts/prepare/host-details/facts/home.ts"
@@ -25,6 +25,7 @@ import type { ConvergeStepKind, StepKind, StepStatusOf } from "#core/session/ste
 import type { EnvOptions } from "#core/shared/env-options.ts"
 import { resolvePath } from "#core/shared/host-path.ts"
 import type { Transport } from "#core/transport.ts"
+import { getPrintedOutput } from "#core/transport/command-exit-error.ts"
 import type { CommandRecorder, RecordOutput, Shell, ShellEnvironment } from "#core/transport/shell.ts"
 import { createShell } from "#core/transport/shell.ts"
 
@@ -157,7 +158,9 @@ export const createSessionRecorder = (
 
       const recordOutput: RecordOutput = (output, maskOutput) => {
         // Add the trimmed stdout, because that's what the `read` tool returns to the script.
-        if (maskOutput && !isErr(output)) addSecret(secrets, output.stdout.trim())
+        // Add it when ssh failed too, because the error holds what the command printed before that.
+        const printedOutput = getPrintedOutput(output)
+        if (maskOutput && printedOutput) addSecret(secrets, printedOutput.stdout.trim())
         commandRecord.output = mask(output)
       }
       return recordOutput

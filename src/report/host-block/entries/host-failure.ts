@@ -8,15 +8,25 @@ import {
   toSavedStateFailureDetails,
   toStepFailureDetails,
 } from "#report/host-block/entries/details.ts"
+import { toCommandFailureOutputDetails } from "#report/host-block/entries/details/failure-output.ts"
 import { toHintDetails } from "#report/host-block/entries/details/hint.ts"
 import { toStepName } from "#report/host-block/entries/step.ts"
 
-/** Returns what a failure no step owns shows under its error, before any hints, for its kind. */
-const toUnownedFailureDetails = (failure: UnownedFailureRecord, preparationCommands: CommandRecord[]): Detail[] => {
+/** Returns what only its own kind of failure shows, for a failure no step owns. */
+const toUnownedFailureKindDetails = (failure: UnownedFailureRecord, preparationCommands: CommandRecord[]): Detail[] => {
   if (failure.kind === "preparation") return toPreparationFailureDetails(preparationCommands)
   if (failure.kind === "host fn") return toHostFunctionFailureDetails()
   return toSavedStateFailureDetails()
 }
+
+/**
+ * Returns what a failure no step owns shows under its error, before any hints: what the failed command printed, then
+ * what its kind shows.
+ */
+const toUnownedFailureDetails = (failure: UnownedFailureRecord, preparationCommands: CommandRecord[]): Detail[] => [
+  ...toCommandFailureOutputDetails(failure.error),
+  ...toUnownedFailureKindDetails(failure, preparationCommands),
+]
 
 /** Returns the entry of the host's failure: a step's, or one no step owns. */
 export const toHostFailureEntry = (failure: HostFailureRecord, hostRecord: HostRecord): HostFailureEntry => {
@@ -27,7 +37,7 @@ export const toHostFailureEntry = (failure: HostFailureRecord, hostRecord: HostR
   if (failure.kind === "step") {
     const { stepRecord, error } = failure
     const name = toStepName(stepRecord)
-    const stepFailureDetails = toStepFailureDetails(stepRecord)
+    const stepFailureDetails = toStepFailureDetails(stepRecord, error)
     const details = [...stepFailureDetails, ...hintDetails]
     return { name, kind: stepRecord.kind, status: "failed", details, error, from: 0 }
   }
@@ -37,6 +47,7 @@ export const toHostFailureEntry = (failure: HostFailureRecord, hostRecord: HostR
   // The block's header already names the host.
   // Name a failure from work tsinfra did on the host after the host's target, because the kind already says what failed.
   const name: EntryName | undefined = kind === "host fn" ? undefined : { text: target, kind: "value" }
-  const details = [...toUnownedFailureDetails(failure, preparationCommands), ...hintDetails]
+  const unownedFailureDetails = toUnownedFailureDetails(failure, preparationCommands)
+  const details = [...unownedFailureDetails, ...hintDetails]
   return { name, kind, status: "failed", details, error, from: 0 }
 }

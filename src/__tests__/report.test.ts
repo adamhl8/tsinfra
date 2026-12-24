@@ -40,6 +40,7 @@ import type { Host } from "#core/session.ts"
 import type { EnsureOptions } from "#core/session/handlers/ensure/options.ts"
 import type { Want, WantOf } from "#core/session/handlers/shared/ensure/want.ts"
 import type { Exec, ReadTools } from "#core/session/handlers/tools.ts"
+import { CommandExitError } from "#core/transport/command-exit-error.ts"
 import { toMilliseconds } from "#core/utils.ts"
 import type { Mode } from "#mode.ts"
 import { renderHostBlock, renderStepKindAndName } from "#report.ts"
@@ -281,11 +282,10 @@ describe("renderHostBlock", () => {
       loadHostDefinition(host({ name: "a", target: UNREACHABLE_TARGET }, changeThenThrow)),
       "plan",
     )
-    const startError =
-      "failed to read the ssh config for 'unreachable host' -> exited with code 255: hostname contains invalid characters"
+    const startError = "failed to read the ssh config for 'unreachable host' -> exited with code 255"
 
     expect([renderRecord(hostRecord, "plan"), renderRecordsSummary([hostRecord], "plan")]).toStrictEqual([
-      `a\n  ! failed: (preparation) ${UNREACHABLE_TARGET}\n      ${startError}`,
+      `a\n  ! failed: (preparation) ${UNREACHABLE_TARGET}\n      ${startError}\n        stderr: hostname contains invalid characters`,
       "a   failed",
     ])
   })
@@ -313,13 +313,16 @@ describe("renderHostBlock", () => {
     )
   })
 
-  it("should show a saved state failure with its note, after every step ran", () => {
+  it("should show a saved state failure with its command's stderr and its note, after every step ran", () => {
     const hostBlock = renderRecord(
       {
         ...createHostRecord("a", "a.lan"),
         failure: {
           kind: "saved state",
-          error: new Error("failed to delete the saved state in '/home/a/.tsinfra/state/a.json'"),
+          error: err(
+            "failed to delete the saved state in '/home/a/.tsinfra/state/a.json'",
+            new CommandExitError({ stdout: "", stderr: "rm: denied\n", exitCode: 1 }, "saved state delete"),
+          ),
           hints: [],
         },
       },
@@ -330,7 +333,8 @@ describe("renderHostBlock", () => {
       [
         "a",
         "  ! failed: (saved state) a.lan",
-        "      failed to delete the saved state in '/home/a/.tsinfra/state/a.json'",
+        "      failed to delete the saved state in '/home/a/.tsinfra/state/a.json' -> exited with code 1",
+        "        stderr: rm: denied",
         "        every step ran, but tsinfra couldn't clear its saved state on the host, so the next apply shows the steps that changed as 'resume', and they still read as changed to the script",
       ].join("\n"),
     )
@@ -359,7 +363,10 @@ describe("renderHostBlock", () => {
     expect([
       renderRecord(hostRecord, "plan", 1)?.split("\n").length,
       renderRecord(hostRecord, "plan", 2)?.split("\n").slice(3),
-    ]).toStrictEqual([3, ["        commands:", "          $ <ssh config>"]])
+    ]).toStrictEqual([
+      4,
+      ["        stderr: hostname contains invalid characters", "        commands:", "          $ <ssh config>"],
+    ])
   })
 
   it("should list preparation's commands before its hint", () => {
@@ -1444,7 +1451,7 @@ describe("renderHostBlock for a step whose verification failed", () => {
   it("should show the booleans a function check compared", async () => {
     const lines = await formatFailedCheck({
       want: true,
-      check: async ({ read }) => (await read("echo no")) === "yes",
+      check: async ({ read }) => (await read("true")) === "yes",
       fix: "true",
     })
 
@@ -1517,6 +1524,117 @@ describe("renderHostBlock for a step whose verification failed", () => {
   })
 })
 
+/** Applies `fn` on a host 'a', and returns the lines of its block after the failed step's status line. */
+const formatFailureLines = async (fn: HostFunction, verbosity: Verbosity = 0) => {
+  const hostRecord = await runNamedHost("a", fn, "apply")
+  return renderRecord(hostRecord, "apply", verbosity)?.split("\n").slice(2)
+}
+
+const readNumbers = async (h: Host) => {
+  await h.read("seq 17; echo oops >&2; exit 1")
+}
+
+describe("renderHostBlock for the output of a command that failed", () => {
+  it("should show each stream under the error, without its empty lines", async () => {
+    const lines = await formatFailureLines(async (h) => {
+      await h.run("Pull", { after: "always", command: "echo one; echo; echo '  two'; echo oops >&2; exit 2" })
+    })
+
+    expect(lines).toStrictEqual([
+      "      exited with code 2",
+      "        stdout: one",
+      "                  two",
+      "        stderr: oops",
+    ])
+  })
+
+  it("should show only the last state of a line that a progress bar writes over", async () => {
+    const lines = await formatFailureLines(async (h) => {
+      await h.read(String.raw`printf 'pull 10%%\rpull 90%%\r\ndenied\n' >&2; exit 1`)
+    })
+
+    expect(lines?.slice(1)).toStrictEqual(["        stderr: pull 90%", "                denied"])
+  })
+
+  it("should leave out a stream the command printed nothing to", async () => {
+    const lines = await formatFailureLines(async (h) => {
+      await h.read("echo 'bad config'; echo >&2; exit 1")
+    })
+
+    expect(lines?.slice(1)).toStrictEqual(["        stdout: bad config"])
+  })
+
+  it("should show a stream's last 15 lines after a note, and all of them with --verbose", async () => {
+    const lines = await formatFailureLines(readNumbers)
+    const verboseLines = await formatFailureLines(readNumbers, 1)
+
+    expect(lines?.slice(1, 3)).toStrictEqual([
+      "        stdout: 2 earlier lines, run with --verbose to see them",
+      "                3",
+    ])
+    expect(lines?.slice(-2)).toStrictEqual(["                17", "        stderr: oops"])
+    expect(verboseLines?.slice(1, 3)).toStrictEqual(["        stdout: 1", "                2"])
+  })
+
+  it("should show a secret in either stream as [MASKED]", async () => {
+    const lines = await formatFailureLines(async (h) => {
+      await h.run("Log in", {
+        after: "always",
+        command: 'echo "out $TOKEN"; echo "err $TOKEN" >&2; exit 1',
+        secretEnv: { TOKEN: "s3cret-value" },
+      })
+    })
+
+    expect(lines?.slice(1)).toStrictEqual(["        stdout: out [MASKED]", "        stderr: err [MASKED]"])
+  })
+
+  it("should leave out the stdout of a command tsinfra wrote, like the one that runs validate", async () => {
+    const filePath = path.join(await makeTempDir(), "app.conf")
+    const lines = await formatFailureLines(async (h) => {
+      await h.file(filePath, "a\n", { validate: () => "echo 'line 1: bad option'; exit 3" })
+    })
+
+    expect(lines).toStrictEqual([
+      `      failed to run the fix -> failed to write '${filePath}' -> the validate command 'echo 'line 1: bad option'; exit 3' failed -> exited with code 3`,
+      "        stderr: line 1: bad option",
+    ])
+  })
+
+  it("should show the check's output when a command the script caught printed nothing", async () => {
+    const check = "echo 'the app is disabled' >&2; false"
+    const lines = await formatFailureLines(async (h) => {
+      await h.ensure("Make it", {
+        want: true,
+        check,
+        fix: async ({ exec }) => {
+          await attempt(async () => exec("exit 1"))
+        },
+      })
+    })
+
+    expect(lines?.slice(3)).toStrictEqual([`        command: ${check}`, "        stderr:  the app is disabled"])
+  })
+
+  it("should show the output of a command the script caught once, not again with the fix's command", async () => {
+    const lines = await formatFailureLines(async (h) => {
+      await h.ensure("Make it", {
+        want: true,
+        check: "false",
+        fix: async ({ exec }) => {
+          await attempt(async () => exec("echo out; echo err >&2; exit 1"))
+        },
+      })
+    })
+
+    expect(lines?.slice(1)).toStrictEqual([
+      "        stdout: out",
+      "        stderr: err",
+      "        got:    exit code 1",
+      "        want:   exit code 0",
+    ])
+  })
+})
+
 /**
  * Creates a session where every command writes to stderr, and `filePath` changes right after a write, so it still
  * differs.
@@ -1528,7 +1646,7 @@ const createNoisySession = async (filePath: string) =>
     return output
   })
 
-describe("renderHostBlock for the stderr of a step whose verification failed", () => {
+describe("renderHostBlock for the output of a step whose verification failed", () => {
   const LAST_ATTEMPT_NOTE =
     "        some commands in the last verify attempt wrote to stderr, run with -vvv to see what they printed"
   const DURING_FIX_NOTE = "        some commands during the fix wrote to stderr, run with -vvv to see what they printed"
@@ -1557,6 +1675,33 @@ describe("renderHostBlock for the stderr of a step whose verification failed", (
       `        command: ${check}`,
       "        stderr:  warn",
     ])
+  })
+
+  it("should show the stdout of a fix, and of a check for a boolean want", async () => {
+    const fix = "echo enabling"
+    const check = "echo 'the app is disabled'; echo warn >&2; false"
+    const lines = await formatFailedCheck({ want: true, check, fix })
+
+    expect(lines?.slice(2)).toStrictEqual([
+      `        command: ${fix}`,
+      "        stdout:  enabling",
+      `        command: ${check}`,
+      "        stdout:  the app is disabled",
+      "        stderr:  warn",
+    ])
+  })
+
+  it("should leave out a check's stdout for any other want, because the values show what it found", async () => {
+    const lines = await formatFailedCheck({
+      want: { port: 80 },
+      check: async ({ read }) => {
+        await read("echo '{ \"port\": 81 }'")
+        return { port: 81 }
+      },
+      fix: "true",
+    })
+
+    expect(lines).toStrictEqual(["        port: 81 -> 80"])
   })
 
   it("should show the stderr of a check function that runs one command", async () => {
@@ -1724,13 +1869,16 @@ describe("renderHostBlock for a step that failed before it could compare again",
 
   it("should leave the empty lines out of a multi-line error", async () => {
     const hostBlock = await formatBlock(async (h) => {
-      await h.ensure("Make it", { want: true, check: "false", fix: "echo one >&2; echo >&2; echo two >&2; exit 1" })
+      await h.ensure("Make it", {
+        want: true,
+        check: "false",
+        fix: () => {
+          throw new Error("one\n\ntwo")
+        },
+      })
     }, "apply")
 
-    expect(hostBlock?.split("\n").slice(2)).toStrictEqual([
-      "      failed to run the fix -> exited with code 1: one",
-      "      two",
-    ])
+    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      failed to run the fix -> one", "      two"])
   })
 })
 
@@ -1745,7 +1893,8 @@ describe("renderHostBlock for a sudo that needed a password", () => {
     }, "apply")
 
     expect(hostBlock?.split("\n").slice(2)).toStrictEqual([
-      `      failed to read '${NEEDS_PASSWORD_CMD}' -> exited with code 1: sudo: a password is required`,
+      `      failed to read '${NEEDS_PASSWORD_CMD}' -> exited with code 1`,
+      "        stderr: sudo: a password is required",
       SUDO_OPTION_HINT,
     ])
   })
@@ -2794,6 +2943,30 @@ describe("renderHostBlock for what a command printed", () => {
     ])
   })
 
+  it("should show ssh's stderr after the error of a command ssh couldn't run", () => {
+    const error = err(
+      "failed to run the command over ssh",
+      new CommandExitError({ stdout: "", stderr: "Connection refused\r\n", exitCode: 255 }, "ssh connection"),
+    )
+    const hostRecord: HostRecord = {
+      ...createHostRecord("a", "a.lan"),
+      preparationCommands: [
+        { kind: "command", cmd: "true", label: "home directory", toolCall: undefined, output: error },
+      ],
+      failure: { kind: "preparation", error, hints: [] },
+    }
+
+    expect(renderRecord(hostRecord, "plan", 3)?.split("\n").slice(2)).toStrictEqual([
+      "      failed to run the command over ssh -> exited with code 255",
+      "        stderr: Connection refused",
+      "        commands:",
+      "          $ <home directory>",
+      "              output:",
+      "                error:  failed to run the command over ssh -> exited with code 255",
+      "                stderr: Connection refused",
+    ])
+  })
+
   it("should show a command's error in place of its exit code when it couldn't run", async () => {
     // Stand in for a transport that can't reach the host, so no command runs at all.
     // oxlint-disable-next-line typescript/require-await - a transport returns a promise, and this one fails without awaiting
@@ -2885,9 +3058,10 @@ describe("renderHostBlock for a step's commands", () => {
     )
 
     expect(renderRecord(hostSession.hostRecord, "apply", 2)?.split("\n").slice(3)).toStrictEqual([
+      "        stderr: sudo: a password is required",
       "        values before the fix",
-      "        got:  exit code 1",
-      "        want: exit code 0",
+      "        got:    exit code 1",
+      "        want:   exit code 0",
       "        commands:",
       "          check:",
       "            $ false",
@@ -3271,7 +3445,7 @@ describe("renderHostBlock for a step's options", () => {
   })
 
   // Skip this as root, because root can write to any directory, so the write wouldn't fail.
-  it.skipIf(isRoot)("should show a failed step's options after its error", async () => {
+  it.skipIf(isRoot)("should show a failed step's options after its error and the failed command's output", async () => {
     const { directory, newPath } = await createSudoPaths()
     await chmod(directory, 0o500)
     const { hostSession } = await createFakeSudoSession("apply")
@@ -3280,7 +3454,8 @@ describe("renderHostBlock for a step's options", () => {
       await attempt(async () => hostSession.host.file(newPath, "a\n", { sudo: true }))
       const lines = renderRecord(hostSession.hostRecord, "plan", 2)?.split("\n")
 
-      expect([lines?.[1], lines?.[3]]).toStrictEqual([`  ! failed: (file) ${newPath}`, "        options: sudo"])
+      expect([lines?.[1], lines?.[4]]).toStrictEqual([`  ! failed: (file) ${newPath}`, "        options: sudo"])
+      expect(lines?.[3]).toStartWith("        stderr:  ")
     } finally {
       await chmod(directory, 0o755)
     }
@@ -3443,20 +3618,23 @@ describe("renderHostBlock for a step's options", () => {
   })
 
   // Skip this as root, because root can write to any directory, so the write wouldn't fail.
-  it.skipIf(isRoot)("should show a failed step's options block after its error with -vvv", async () => {
-    const { directory, newPath } = await createSudoPaths()
-    await chmod(directory, 0o500)
-    const { hostSession } = await createFakeSudoSession("apply")
+  it.skipIf(isRoot)(
+    "should show a failed step's options block after its error and the failed command's output with -vvv",
+    async () => {
+      const { directory, newPath } = await createSudoPaths()
+      await chmod(directory, 0o500)
+      const { hostSession } = await createFakeSudoSession("apply")
 
-    try {
-      await attempt(async () => hostSession.host.file(newPath, "a\n", { sudo: true }))
-      const lines = renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n")
+      try {
+        await attempt(async () => hostSession.host.file(newPath, "a\n", { sudo: true }))
+        const lines = renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n")
 
-      expect(lines?.slice(3, 5)).toStrictEqual(["        options:", "          sudo: true"])
-    } finally {
-      await chmod(directory, 0o755)
-    }
-  })
+        expect(lines?.slice(4, 6)).toStrictEqual(["        options:", "          sudo: true"])
+      } finally {
+        await chmod(directory, 0o755)
+      }
+    },
+  )
 
   it("should name a step's own options with -vv, and show their values with -vvv, in plan too", async () => {
     const { newPath } = await createSudoPaths()

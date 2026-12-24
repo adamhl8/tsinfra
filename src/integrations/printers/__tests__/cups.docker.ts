@@ -4,9 +4,9 @@ import os from "node:os"
 import path from "node:path"
 
 import { $ } from "bun"
-import { attempt, isErr, messageChain } from "ts-explicit-errors"
+import { attempt } from "ts-explicit-errors"
 
-import { createSession } from "#core/__tests__/session.ts"
+import { createSession, getFailedCommandOutput } from "#core/__tests__/session.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
 import type { Printer, PrintersOptions } from "#integrations/printers/index.ts"
 import { printers } from "#integrations/printers/index.ts"
@@ -83,7 +83,7 @@ describe("printers with real CUPS", () => {
       Office_Printer: { uri: OFF_PRINTER_URI, description: "Office Printer" },
     })
 
-    expect(isErr(result) ? messageChain(result) : result).toContain("lpadmin: Unable to connect to localhost:8632")
+    expect(getFailedCommandOutput(result)?.stderr).toContain("lpadmin: Unable to connect to localhost:8632")
     expect(await lpstat("-v")).toBe("")
   })
 })

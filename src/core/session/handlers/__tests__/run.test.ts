@@ -64,7 +64,7 @@ describe("h.run", () => {
 
   it("should fail the host with the run's name when the command fails", async () => {
     const hostSession = await createSession()
-    const message = "exited with code 2: nope"
+    const message = "exited with code 2"
 
     expect(await runOrMessage(hostSession.host, { after: "always", command: "echo nope >&2; exit 2" })).toBe(message)
     expect(getFailureMessage(hostSession)).toBe(message)

@@ -7,12 +7,13 @@ import path from "node:path"
 import process from "node:process"
 
 import bun, { $, Glob } from "bun"
-import { attempt, isErr, messageChain } from "ts-explicit-errors"
+import { attempt, isErr } from "ts-explicit-errors"
 
 import {
   createSession,
   createSessionWithFacts,
   getConvergeStepRecords,
+  getFailedCommandOutput,
   getStepRecords,
 } from "#core/__tests__/session.ts"
 import { getStepEntries } from "#core/recorder/records/step.ts"
@@ -296,7 +297,7 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
         await fs.mkdir(toContainerPreferences(domain), { recursive: true })
         const result = await attempt(async () => applyDefaults(toCurrentHostSettings(domain)))
 
-        expect(isErr(result) ? messageChain(result) : result).toContain(
+        expect(getFailedCommandOutput(result)?.stderr).toContain(
           `Current host defaults for sandboxed app '${domain}' aren't supported`,
         )
       }),

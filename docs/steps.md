@@ -183,7 +183,7 @@ Two shapes follow from that:
 - **Computing a value** (a step's `check`) takes a command, or a function given `read` and `inspect` that returns the value. The function calls them as many times as it needs. It also runs during `plan`, so it must not change what the script manages.
 - **Changing the host** (a step's `fix`, and a run's `command`) takes a command, or a function given `exec` and `inspect`. The function calls `exec` once per command that changes the host. It only runs in `apply`.
 
-**Let commands print.** Don't add `-q`, `--quiet`, or `>/dev/null` just because nothing reads a command's output. tsinfra records every command's output under its step, and the report shows none of it by default, so quieting a command only hides it from `-vvv` and from a failure's error, which is when you'd want it. Keep a quiet flag only where it changes the output a script uses, like `docker compose ps -q` printing only container IDs.
+**Let commands print.** Don't add `-q`, `--quiet`, or `>/dev/null` just because nothing reads a command's output. tsinfra records every command's output under its step, and the report shows none of it by default, so quieting a command only hides it from `-vvv` and from under a failure's error, which is when you'd want it. Keep a quiet flag only where it changes the output a script uses, like `docker compose ps -q` printing only container IDs.
 
 `read`, `inspect`, and `exec` are the tools. Each runs one command and takes `ToolOptions`: `env`, `secretEnv`, `path`, `input`, and `maskOutput`. `read` and `exec` return stdout and fail on a non-zero exit. `inspect` never fails on a non-zero exit, for a command whose exit code or stderr is the answer.
 
@@ -326,7 +326,7 @@ const arch = await h.read("uname -m")
 const firewall = await h.read("sudo ufw status")
 ```
 
-A non-zero exit fails the host, with the command's stderr. When the exit code or stderr is the answer, use [`inspect`](#inspect). A `read` must not change what the script manages, because it also runs during `plan` (see [what a check may change](#what-a-check-may-change)). Nothing can enforce that.
+A non-zero exit fails the host, and the report shows what the command printed under the error (see [CLI](./cli.md#output)). When the exit code or stderr is the answer, use [`inspect`](#inspect). A `read` must not change what the script manages, because it also runs during `plan` (see [what a check may change](#what-a-check-may-change)). Nothing can enforce that.
 
 A read that needs a secret takes it through `secretEnv`, a read whose output is a secret takes `maskOutput: true`, and a read whose command needs data on its stdin takes `input` (see [Commands](#commands)). The script always gets the real output.
 
@@ -501,7 +501,14 @@ await h.file("/etc/sudoers.d/alice", sudoers, {
 
 - **It takes a function,** given the temp file's path already shell-quoted, so there's no placeholder like Ansible's `%s` to learn or forget. The function runs in `plan` too, so a command that comes back empty fails before anything is written.
 - **It runs as the write does,** under `sudo` with `sudo: true`. It gets the `env`, `secretEnv`, and `path` that `host()` sets (see [Commands](#commands)).
-- **A non-zero exit fails the step.** The temp file is deleted and the old file stays as it was, like `failed to write '/etc/ssh/sshd_config' -> the validate command 'sshd -t -f "$tmppath"' exited with code 255: line 3: Bad configuration option: Foo`.
+- **A non-zero exit fails the step.** The temp file is deleted and the old file stays as it was, and what the command printed, to stdout or stderr, shows under the error in a `stderr:` row:
+
+  ```
+  ! failed: (file) /etc/ssh/sshd_config
+      failed to run the fix -> failed to write '/etc/ssh/sshd_config' -> the validate command 'sshd -t -f "$tmppath"' failed -> exited with code 255
+        stderr: line 3: Bad configuration option: Foo
+  ```
+
 - **The temp file keeps the destination's name,** extension included, inside a temp directory like `.app.json.tsinfra.a1b2c3/app.json`, because some validators pick a parser by extension.
 - **The command only runs in `apply`.** `plan` never writes the temp file, so invalid content shows up on the first `apply`.
 - **It checks the file on its own.** A fragment that only makes sense with the rest of a config, like an nginx site, is checked by a `run` after the file instead, like `nginx -t && systemctl reload nginx`.
@@ -859,7 +866,7 @@ await h.ensure("Install Caddy", {
 })
 ```
 
-Each `exec` call runs one command and returns its stdout, trimmed. A non-zero exit throws, which stops the fix there, and the error names the command. That replaces `set -e` or `&&` chains, and it puts TypeScript between the commands. A later command can use an earlier one's output:
+Each `exec` call runs one command and returns its stdout, trimmed. A non-zero exit throws, which stops the fix there. The error names the command, and the report shows what it printed. That replaces `set -e` or `&&` chains, and it puts TypeScript between the commands. A later command can use an earlier one's output:
 
 ```ts
 fix: async ({ exec }) => {
@@ -1001,7 +1008,7 @@ There is no list form of `fix`. A multi-line string runs like any shell script, 
 
 **`sudo`** goes in the command itself, only where it's needed, like `fix: "sudo apt-get install -y caddy"`. On a host that needs a sudo password, tsinfra supplies it (see [Transport](./transport.md#sudo)).
 
-**Verification.** After a fix runs, the check runs again. If it still does not pass, the step fails with "verification failed", followed by a `got:` and a `want:` row, which hold only the lines that differ for a multi-line string. A string shows as it is, and an empty one as `''` (see [CLI](./cli.md#how-the-report-is-built)). A boolean shows as `true` or `false`. An exit status shows as `exit code 1`, against `exit code 0` or `a non-zero exit code`. A `stderr:` row follows for the fix and the last check after it when each ran one command that printed some, and names that command (see [CLI](./cli.md#output)). A step that reports a change on every run is a bug, and this is what surfaces it the first time. A change that shows only a moment after the fix returns can wait for it (see Waiting below).
+**Verification.** After a fix runs, the check runs again. If it still does not pass, the step fails with "verification failed", followed by a `got:` and a `want:` row, which hold only the lines that differ for a multi-line string. A string shows as it is, and an empty one as `''` (see [CLI](./cli.md#how-the-report-is-built)). A boolean shows as `true` or `false`. An exit status shows as `exit code 1`, against `exit code 0` or `a non-zero exit code`. What the fix and the last check after it printed follows, for each one that ran a single command: a `command:` row that names it, then a `stdout:` and a `stderr:` row. The check's stdout shows only for a boolean `want`, because any other kind's values already show what it found (see [CLI](./cli.md#how-the-report-is-built)). A step that reports a change on every run is a bug, and this is what surfaces it the first time. A change that shows only a moment after the fix returns can wait for it (see Waiting below).
 
 ```
 verification failed
@@ -1333,9 +1340,9 @@ sonarr                                                    # -vv
 
 ## Failure
 
-Scripts never check results for errors. When a call on `h` fails, the host is marked failed and the call throws, which stops the script at that point. The CLI reports the host as failed, with the call that failed and its output.
+Scripts never check results for errors. When a call on `h` fails, the host is marked failed and the call throws, which stops the script at that point. The CLI reports the host as failed, with the call that failed and what its command printed (see [CLI](./cli.md#output)).
 
-Catching the error does not recover the host. It stays failed, and every later call on `h` throws the same error straight away without touching the host. Code between the catch and the next call on `h` still runs, so do not catch around calls on `h`. The same holds inside a check, fix, or run function. A step or run whose function catches a failed `read` or `exec` still fails. A command whose non-zero exit is a legitimate answer goes through `inspect`.
+Catching the error does not recover the host. It stays failed, and every later call on `h` throws the same error straight away without touching the host. Code between the catch and the next call on `h` still runs, so do not catch around calls on `h`. The same holds inside a check, fix, or run function. A step or run whose function catches a failed `read` or `exec` still fails. A command whose non-zero exit is a legitimate answer goes through `inspect`. So does one whose stderr the script needs, because the message of a failed `read` or `exec` says only which command failed and its exit code.
 
 So a fallback that depends on a command checks an `inspect` result instead of catching:
 
