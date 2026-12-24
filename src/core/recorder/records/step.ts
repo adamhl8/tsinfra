@@ -34,6 +34,7 @@ export const createDirectStepRecord = (name: string, kind: DirectStepKind): Dire
   options: {},
   prompt: undefined,
   entries: [],
+  output: undefined,
   warnings: [],
 })
 
@@ -89,6 +90,11 @@ export interface DirectStepRecord extends StepRecordBase {
   isConvergeStep: false
   /** The commands the step ran and the logs its functions logged, in the order they happened. */
   entries: StepEntryRecord[]
+  /**
+   * A run's output, trimmed: its command's stdout, or the string its function returned. Unset when that's blank, when
+   * the run ran no command, and for every other kind of step.
+   */
+  output: string | undefined
 }
 
 /** One check of the host by a step that converges. */

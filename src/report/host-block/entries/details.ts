@@ -9,14 +9,15 @@ import {
 } from "#report/host-block/entries/details/failure-output.ts"
 import { toFailureValuesDetails } from "#report/host-block/entries/details/failure-values.ts"
 import { toPromptDetails } from "#report/host-block/entries/details/prompt.ts"
+import { toRunOutputDetails } from "#report/host-block/entries/details/run-output.ts"
 import { toStepEntriesDetails } from "#report/host-block/entries/details/step-entries.ts"
 import { toStepOptionsDetails } from "#report/host-block/entries/details/step-options.ts"
 import { toStepWarningDetails } from "#report/host-block/entries/details/step-warning.ts"
 import { toVerifyAttemptsNoteDetails } from "#report/host-block/entries/details/verify-attempts.ts"
 
 /**
- * Returns a finished step's details: its prompt, its options, how a changed step's value would change, any warnings, a
- * note on its verify attempts, its step logs, then its commands.
+ * Returns a finished step's details: its prompt, its options, how a changed step's value would change, a run's output,
+ * any warnings, a note on its verify attempts, its step logs, then its commands.
  */
 export const toStepDetails = (stepRecord: FinishedStepRecord): Detail[] => {
   const { status } = stepRecord
@@ -27,6 +28,7 @@ export const toStepDetails = (stepRecord: FinishedStepRecord): Detail[] => {
 
   const promptDetails = toPromptDetails(stepRecord)
   const changeValuesDetails = toChangeValuesDetails(stepRecord)
+  const runOutputDetails = toRunOutputDetails(stepRecord)
   const stepWarningDetails = toStepWarningDetails(stepRecord)
   // Show how many verify attempts the step made from level 1, because a step that matched in the end needs no explaining.
   const verifyAttemptsNoteDetails = toVerifyAttemptsNoteDetails(stepRecord, 1)
@@ -34,6 +36,7 @@ export const toStepDetails = (stepRecord: FinishedStepRecord): Detail[] => {
     ...promptDetails,
     ...stepOptionsDetails,
     ...changeValuesDetails,
+    ...runOutputDetails,
     ...stepWarningDetails,
     ...verifyAttemptsNoteDetails,
     ...stepEntriesDetails,
@@ -42,8 +45,8 @@ export const toStepDetails = (stepRecord: FinishedStepRecord): Detail[] => {
 
 /**
  * Returns what a failed step shows under its error, before any hints: what the failed command printed, its prompt, its
- * options, what it found, its warnings, a note on its verify attempts, its step logs, and its commands. Keeps the
- * warnings and the step logs, because the step found them before it failed.
+ * options, what it found, a run's output, its warnings, a note on its verify attempts, its step logs, and its commands.
+ * Keeps the warnings and the step logs, because the step found them before it failed.
  */
 export const toStepFailureDetails = (stepRecord: StepRecord, error: Error): Detail[] => {
   const commandFailureOutputDetails = toCommandFailureOutputDetails(error)
@@ -57,6 +60,7 @@ export const toStepFailureDetails = (stepRecord: StepRecord, error: Error): Deta
     stepRecord.isConvergeStep && commandFailureOutputDetails.length === 0
       ? toVerifyFailureOutputDetails(stepRecord)
       : []
+  const runOutputDetails = toRunOutputDetails(stepRecord)
   const stepWarningDetails = toStepWarningDetails(stepRecord)
   // Show the verify attempts note at every level, because only it says how often and how long the step tried.
   const verifyAttemptsNoteDetails = toVerifyAttemptsNoteDetails(stepRecord, 0)
@@ -67,6 +71,7 @@ export const toStepFailureDetails = (stepRecord: StepRecord, error: Error): Deta
     ...stepOptionsDetails,
     ...failureValuesDetails,
     ...verifyFailureOutputDetails,
+    ...runOutputDetails,
     ...stepWarningDetails,
     ...verifyAttemptsNoteDetails,
     ...stepEntriesDetails,

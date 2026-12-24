@@ -22,6 +22,7 @@ Everything a host script does to its host goes through `h`, the context passed t
   - [`fix`](#fix)
 - [`manual`](#manual)
 - [`run`](#run)
+  - [A run's output](#a-runs-output)
   - [Runs that prompt](#runs-that-prompt)
   - [When an apply doesn't finish](#when-an-apply-doesnt-finish)
 - [Logs](#logs)
@@ -183,7 +184,7 @@ Two shapes follow from that:
 - **Computing a value** (a step's `check`) takes a command, or a function given `read` and `inspect` that returns the value. The function calls them as many times as it needs. It also runs during `plan`, so it must not change what the script manages.
 - **Changing the host** (a step's `fix`, and a run's `command`) takes a command, or a function given `exec` and `inspect`. The function calls `exec` once per command that changes the host. It only runs in `apply`.
 
-**Let commands print.** Don't add `-q`, `--quiet`, or `>/dev/null` just because nothing reads a command's output. tsinfra records every command's output under its step, and the report shows none of it by default, so quieting a command only hides it from `-vvv` and from under a failure's error, which is when you'd want it. Keep a quiet flag only where it changes the output a script uses, like `docker compose ps -q` printing only container IDs.
+**Let commands print.** Don't add `-q`, `--quiet`, or `>/dev/null` just because nothing reads a command's output. tsinfra records every command's output under its step, and by default the report shows only a [run's output](#a-runs-output) and what a failed command printed, so quieting any other command only hides it from `-vvv` and from under a failure's error, which is when you'd want it. To hide a run's output, use a function that returns nothing. Keep a quiet flag only where it changes the output a script uses, like `docker compose ps -q` printing only container IDs.
 
 `read`, `inspect`, and `exec` are the tools. Each runs one command and takes `ToolOptions`: `env`, `secretEnv`, `path`, `input`, and `maskOutput`. `read` and `exec` return stdout and fail on a non-zero exit. `inspect` never fails on a non-zero exit, for a command whose exit code or stderr is the answer.
 
@@ -1149,7 +1150,7 @@ type RunOptions = CommandRunOptions | PromptRunOptions // one or the other, neve
 
 type CommandRunOptions = EnvOptions & {
   after: ChangeStepResult<"file" | "link" | "dir" | "ensure" | "manual" | "run">[] | "always" // run when any of these changed, or "always" on every pass
-  command: string | ((tools: ChangeTools) => Promise<void>) // a command, or a function that calls exec once per command
+  command: string | ((tools: ChangeTools) => Promise<string | void>) // a command, or a function that calls exec once per command and can return the run's output
 }
 
 type PromptRunOptions = {
@@ -1158,7 +1159,7 @@ type PromptRunOptions = {
 }
 ```
 
-A step with no check. It runs a `command`, or prompts a person with `prompt` (see [Runs that prompt](#runs-that-prompt)). Its `command` is one command, or a function given `exec` for one action that takes several commands. `env`, `secretEnv`, and `path` reach the command, or each `exec` in the function. Write `sudo` inside the command where it's needed. The function can log with `h.log`, and the log shows under the run (see [Logs](#logs)).
+A step with no check. It runs a `command`, or prompts a person with `prompt` (see [Runs that prompt](#runs-that-prompt)). Its `command` is one command, or a function given `exec` for one action that takes several commands. `env`, `secretEnv`, and `path` reach the command, or each `exec` in the function. Write `sudo` inside the command where it's needed. The report shows the command's stdout, or the string the function returns (see [A run's output](#a-runs-output)). The function can also log with `h.log`, and the log shows under the run (see [Logs](#logs)).
 
 A run is for work that something in this run triggers, not the host's state. There are two kinds, and both go in `after`, which is required, so a forgotten trigger is a type error:
 
@@ -1233,6 +1234,73 @@ await h.run("Set up sonarr", {
 ```
 
 It works, but it never counts as drift, and `plan` shows it whether or not anything would change. Nothing can stop it, because a function can run any code.
+
+### A run's output
+
+A step that compares the host with what it wants shows what changed. A run has nothing to compare, so it shows its output instead. That matters most for upkeep, like a run that updates packages on every apply, where what moved is the whole point:
+
+```ts
+// A command shows its stdout.
+await h.run("Update fisher plugins", { after: "always", command: "fish -c 'fisher update'" })
+
+// A function shows the string it returns, so it can show only part of a command's output.
+await h.run("Update global packages", {
+  after: "always",
+  command: async ({ exec }) => {
+    const output = await exec("bun update -g")
+    return output
+      .split("\n")
+      .filter((line) => line.startsWith("^"))
+      .join("\n")
+  },
+})
+
+// It can also work out what changed, when no command says it.
+await h.run("Update the browser", {
+  after: "always",
+  command: async ({ exec }) => {
+    const before = await exec("browser --version")
+    await exec("browser install")
+    const after = await exec("browser --version")
+    return before === after ? undefined : `${before} -> ${after}`
+  },
+})
+
+// A function that returns nothing shows nothing.
+await h.run("Prune docker", {
+  after: "always",
+  command: async ({ exec }) => {
+    await exec("docker system prune -f")
+  },
+})
+```
+
+```
+macbook
+  > always: (run) Update fisher plugins
+      output: Already up to date with fish_plugins
+  > always: (run) Update global packages
+      output: ^ ansi-styles 4.2.0 -> 4.3.0 (v7.0.0 available)
+  > always: (run) Update the browser
+  > always: (run) Prune docker
+```
+
+- **A command is short for a function that returns its `exec`,** so `command: "x"` and `command: ({ exec }) => exec("x")` show the same thing. Both are trimmed, the way `exec` trims.
+- **Only stdout shows.** The two streams are captured apart, so their lines can't be put back in order, and stderr is mostly progress. A command whose stderr is worth seeing ends in `2>&1`. A command that fails shows both (see [CLI](./cli.md#output)).
+- **Nothing to show means no `output:` line,** for a command that prints nothing, like `systemctl daemon-reload`, and for a function that returns nothing or only whitespace.
+- **To hide a command's output, use a function that returns nothing,** not `>/dev/null`. The command's output still shows at `-vvv` that way.
+- **A long output shows its last 10 lines,** and `-v` shows all of it (see [CLI](./cli.md#output)).
+- **It's only for reading.** It doesn't change the run's status, the summary, or the exit code, and the script doesn't get it back.
+- **A function that returns anything but a string or nothing fails the step,** after its commands ran. The type refuses it too.
+- **Secrets are masked,** so a function that returns what a `maskOutput` command printed shows `[MASKED]`. Masking finds a whole secret, or a whole line of one, so a function that returns only part of a line, like the end of a token, shows that part.
+- **`plan` shows none,** because it doesn't run the command. To see an update before it happens, use an `ensure` whose check finds it (see [Recipes](./recipes.md#the-state-you-want-or-whats-left-to-do)).
+- **A run with a `prompt` has none,** and neither does a fix. A fix's step already shows what changed, so what its commands printed shows only at `-vvv`, or when the step fails.
+
+Other designs were considered:
+
+- **A `showOutput` option,** as `true` or a function that takes stdout. A run function can run several commands, so it isn't clear whose stdout that is, and it can't help when no command says what changed.
+- **Showing output only for a function's return.** A plain command would need a function around it just to show what it printed.
+- **A read that tsinfra runs before and after the command,** with what differs shown like an `ensure`'s values. Every run would need one, even when its command already prints a good summary, and a function can do the same by hand.
 
 ### Runs that prompt
 

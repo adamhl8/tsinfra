@@ -16,7 +16,7 @@ export const handleRun = async (
   const { mode } = ctx.cli
   const { savedStateManager } = ctx.host
   const { name: stepName } = ctx.step
-  const { recordPrompt } = ctx.step.recorder
+  const { recordPrompt, recordOutput } = ctx.step.recorder
 
   const { after, command, prompt } = options
   const hasCommand = command !== undefined
@@ -35,8 +35,9 @@ export const handleRun = async (
   if (isErr(openChangeResult)) return openChangeResult
 
   if (hasCommand) {
-    const commandResult = await runCommand(ctx, command)
-    if (isErr(commandResult)) return commandResult
+    const output = await runCommand(ctx, command)
+    if (isErr(output)) return output
+    if (output !== undefined) recordOutput(output)
   } else {
     const promptResult = await promptUntilEnter(ctx, prompt)
     if (isErr(promptResult)) return promptResult

@@ -1,5 +1,6 @@
 import { messageChain } from "ts-explicit-errors"
 
+import { toPrintedLines } from "#report/format/details/shared/printed-lines.ts"
 import type { StreamName } from "#report/format/elements/commands.ts"
 import { streamLineElement } from "#report/format/elements/commands.ts"
 import { errorLineElement } from "#report/format/elements/entry.ts"
@@ -11,16 +12,16 @@ import type { CommandOutputDetail } from "#report/host-block.ts"
 import { splitNonEmptyLines } from "#utils.ts"
 
 /**
- * Formats a stream as a row with every line, or none when it printed nothing. Trims its trailing whitespace, because
- * the rows are for reading the output, not for its exact value, and keeps its leading whitespace, because that can line
- * up the output.
+ * Formats a stream as a row with every line, or none when it printed nothing. Leaves out its trailing whitespace and
+ * its terminal escape codes, because the rows are for reading the output, not for its exact value, and keeps its
+ * leading whitespace, because that can line up the output.
  */
 const formatStreamRows = (streamName: StreamName, stream: string): AlignedRow[] => {
-  const trimmedStream = stream.trimEnd()
-  if (trimmedStream === "") return []
+  const streamLines = toPrintedLines(stream)
+  if (streamLines.length === 0) return []
 
-  const streamLines = trimmedStream.split("\n").map((streamLine) => streamLineElement(streamName, streamLine))
-  return [formatAlignedRow(streamName, streamLines)]
+  const lineElements = streamLines.map((streamLine) => streamLineElement(streamName, streamLine))
+  return [formatAlignedRow(streamName, lineElements)]
 }
 
 /**

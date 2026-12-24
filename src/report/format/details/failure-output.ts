@@ -1,26 +1,15 @@
-import { formatLimitNote } from "#report/format/details/shared/limit-note.ts"
 import type { DetailLimits } from "#report/format/details/shared/limits.ts"
+import { formatLimitedPrintedRows, toPrintedLines } from "#report/format/details/shared/printed-lines.ts"
 import type { StreamName } from "#report/format/elements/commands.ts"
 import { failureCommandLineElement, streamLineElement } from "#report/format/elements/commands.ts"
 import type { AlignedRow } from "#report/format/rows.ts"
 import { formatAlignedRow } from "#report/format/rows.ts"
 import type { FailureOutput } from "#report/host-block.ts"
-import { splitNonEmptyLines } from "#utils.ts"
 
-/**
- * Formats a stream as a row without its empty lines, or none when it has no other lines. Past the line limit, keeps its
- * last lines, because the reason a command failed is usually at the end, after a note that counts the rest.
- */
+/** Formats a stream as a row without its empty lines, or none when it has no other lines. */
 const formatLimitedStreamRows = (streamName: StreamName, stream: string, detailLimits: DetailLimits): AlignedRow[] => {
-  const streamLines = splitNonEmptyLines(stream)
-  if (streamLines.length === 0) return []
-
-  const { maxLines = streamLines.length } = detailLimits
-  const lastLines = streamLines.slice(-maxLines)
-  const earlierCount = streamLines.length - lastLines.length
-  const noteLines = earlierCount === 0 ? [] : [formatLimitNote({ kind: "earlierLines", count: earlierCount })]
-  const lineElements = lastLines.map((streamLine) => streamLineElement(streamName, streamLine))
-  return [formatAlignedRow(streamName, [...noteLines, ...lineElements])]
+  const streamLines = toPrintedLines(stream).filter((printedLine) => printedLine.trim() !== "")
+  return formatLimitedPrintedRows(streamName, streamLines, (line) => streamLineElement(streamName, line), detailLimits)
 }
 
 /**

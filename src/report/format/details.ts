@@ -9,6 +9,7 @@ import { formatFailureHint } from "#report/format/details/hint.ts"
 import { formatLinkValues } from "#report/format/details/link.ts"
 import { formatDetailNote } from "#report/format/details/note.ts"
 import { formatPrompt } from "#report/format/details/prompt.ts"
+import { formatRunOutput } from "#report/format/details/run-output.ts"
 import type { DetailLimits } from "#report/format/details/shared/limits.ts"
 import { formatStepEntries } from "#report/format/details/step-entries.ts"
 import { formatStepLogRows } from "#report/format/details/step-logs.ts"
@@ -28,6 +29,7 @@ export const formatDetail = (detail: Detail, detailLimits: DetailLimits): Format
   if (detail.kind === "dirComparisonValues") return { kind: "aligned", rows: formatDirValues(detail.values) }
   if (detail.kind === "failureOutput")
     return { kind: "aligned", rows: formatFailureOutput(detail.failureOutput, detailLimits) }
+  if (detail.kind === "runOutput") return { kind: "aligned", rows: formatRunOutput(detail.output, detailLimits) }
   if (detail.kind === "note") return { kind: "unaligned", rows: [formatDetailNote(detail.note)] }
   if (detail.kind === "stepWarning") return { kind: "unaligned", rows: [formatStepWarning(detail.stepWarning)] }
   if (detail.kind === "stepLogs") return { kind: "unaligned", rows: formatStepLogRows(detail.stepLogs) }

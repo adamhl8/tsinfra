@@ -132,6 +132,8 @@ export type Detail = PieceLevels
     | { kind: "dirComparisonValues"; values: RecordComparisonValues }
     // What the failed command printed, or for a failed verification, what the fix or the last check printed.
     | { kind: "failureOutput"; failureOutput: FailureOutput }
+    // What a run's command printed, or the string its function returned.
+    | { kind: "runOutput"; output: string }
     // tsinfra's own aside about the details around it.
     | { kind: "note"; note: DetailNote }
     // Something that worked, but needs a look, like a link to a path where nothing exists.

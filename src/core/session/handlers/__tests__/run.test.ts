@@ -4,8 +4,17 @@ import path from "node:path"
 import { makeTempDir } from "@adamhl8/configs/test"
 import bun from "bun"
 
-import { castInvalid, createSession, getFailureMessage, runOrMessage, throwBoom } from "#core/__tests__/session.ts"
+import {
+  castInvalid,
+  createSession,
+  getFailureMessage,
+  getStepRecords,
+  runOrMessage,
+  throwBoom,
+} from "#core/__tests__/session.ts"
+import type { HostRecord } from "#core/recorder/records/host.ts"
 import { getFinishedStepRecords } from "#core/recorder/records/host.ts"
+import type { ChangeTools } from "#core/session/handlers/tools.ts"
 
 const PROMPT = "Log out and back in."
 const CANT_PROMPT_MESSAGE = "can't prompt, because stdin or stderr isn't a terminal"
@@ -204,6 +213,25 @@ describe("h.run with a function", () => {
     expect(await runOrMessage(h, { after: "always", command: throwBoom })).toBe("boom")
   })
 
+  it.each([
+    { description: "a number", returned: 1, type: "number" },
+    // oxlint-disable-next-line unicorn/no-null - a run function can't return null, unlike `undefined`
+    { description: "null", returned: null, type: "null" },
+    { description: "a list", returned: ["a"], type: "array" },
+    { description: "an error it didn't throw", returned: new Error("boom"), type: "Error" },
+  ])("should fail the host when the function returns $description", async (testCase) => {
+    const { returned, type } = testCase
+    const { host: h } = await createSession()
+    const command = async ({ exec }: ChangeTools) => {
+      await exec("true")
+      return returned
+    }
+
+    expect(await runOrMessage(h, castInvalid({ after: "always", command }))).toBe(
+      `failed to validate the value the command returned -> must be a string or nothing (was ${type})`,
+    )
+  })
+
   it("should not call the function in plan", async () => {
     const marker = await createMarker()
     const { host: h } = await createSession("plan")
@@ -216,6 +244,90 @@ describe("h.run with a function", () => {
 
     expect(result).toMatchObject({ changed: true })
     expect(await bun.file(marker).exists()).toBe(false)
+  })
+})
+
+/** Returns the output the host's last step recorded. */
+const getLastOutput = (hostRecord: HostRecord) => {
+  const stepRecord = getStepRecords(hostRecord).at(-1)
+  if (!stepRecord || stepRecord.isConvergeStep) throw new Error("the last step isn't a direct step")
+  return stepRecord.output
+}
+
+describe("h.run's output", () => {
+  it("should record a command's stdout, trimmed, without its stderr", async () => {
+    const { host: h, hostRecord } = await createSession()
+    await h.run("Update", { after: "always", command: "echo; echo '  a'; echo b; echo progress >&2" })
+
+    expect(getLastOutput(hostRecord)).toBe("a\nb")
+  })
+
+  it("should record the string a function returned, trimmed", async () => {
+    const { host: h, hostRecord } = await createSession()
+    await h.run("Update", {
+      after: "always",
+      command: async ({ exec }) => {
+        const version = await exec("echo 2")
+        return ` 1 -> ${version}\n`
+      },
+    })
+
+    expect(getLastOutput(hostRecord)).toBe("1 -> 2")
+  })
+
+  it.each([
+    { description: "a command that prints only whitespace", command: "echo '  '" },
+    {
+      description: "a function that returns nothing",
+      command: async ({ exec }: ChangeTools) => {
+        await exec("echo a")
+      },
+    },
+    {
+      description: "a function that returns only whitespace",
+      command: async ({ exec }: ChangeTools) => `${await exec("true")} \n`,
+    },
+  ])("should record none for $description", async (testCase) => {
+    const { command } = testCase
+    const { host: h, hostRecord } = await createSession()
+    await h.run("Update", { after: "always", command })
+
+    expect(getLastOutput(hostRecord)).toBeUndefined()
+  })
+
+  it("should record none in plan", async () => {
+    const { host: h, hostRecord } = await createSession("plan")
+    await h.run("Update", { after: "always", command: "echo a" })
+
+    expect(getLastOutput(hostRecord)).toBeUndefined()
+  })
+
+  it("should mask a secretEnv value", async () => {
+    const { host: h, hostRecord } = await createSession()
+    await h.run("Update", { after: "always", secretEnv: { TOKEN: "s3cret" }, command: 'echo "token: $TOKEN"' })
+
+    expect(getLastOutput(hostRecord)).toBe("token: [MASKED]")
+  })
+
+  it("should mask what a maskOutput command printed", async () => {
+    const { host: h, hostRecord } = await createSession()
+    await h.run("Update", {
+      after: "always",
+      command: async ({ exec }) => exec("echo s3cret", { maskOutput: true }),
+    })
+
+    expect(getLastOutput(hostRecord)).toBe("[MASKED]")
+  })
+
+  it("should keep the output when recording the run on the steps it follows fails", async () => {
+    const { host: h, hostRecord } = await createSession()
+    const changed = await h.ensure("Change", { want: true, check: "false", fix: "true", verify: false })
+    const stateDirectory = path.join(h.meta.tsinfraDirectory, "state")
+    // Put a file where the state directory goes, so the write after the command fails.
+    const command = `rm -r '${stateDirectory}' && touch '${stateDirectory}' && echo done`
+
+    expect(await runOrMessage(h, { after: [changed], command })).toStartWith("failed to write the saved state")
+    expect(getLastOutput(hostRecord)).toBe("done")
   })
 })
 

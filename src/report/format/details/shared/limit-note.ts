@@ -2,8 +2,8 @@ import { noteElement } from "#report/format/elements/asides.ts"
 import { countOf } from "#utils.ts"
 
 /**
- * A note in place of a diff, an `ensure`'s values, or the first lines of a failed command's output, past a limit. Only
- * the formatter makes one, because the limits follow the verbosity.
+ * A note in place of a diff, an `ensure`'s values, or the first lines of a run's or a failed command's output, past a
+ * limit. Only the formatter makes one, because the limits follow the verbosity.
  */
 export type LimitNote = LineLimitNote | TimeLimitNote
 
@@ -26,7 +26,7 @@ type LineLimitNoteKind =
   | "manyFoundItems"
   // The keys a check found against an empty record `want`.
   | "manyFoundKeys"
-  // The lines a failed command printed before the ones that show.
+  // The lines of a run's or a failed command's output before the ones that show.
   | "earlierLines"
 
 /**

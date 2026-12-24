@@ -25,7 +25,10 @@ interface RunTriggerOptions {
 
 /** A run that runs a command on the host. */
 export interface CommandRunOptions extends EnvOptions, RunTriggerOptions {
-  /** A command, or a function that runs several commands by calling `exec`. It only runs in `apply`. */
+  /**
+   * A command, or a function that runs several commands by calling `exec`. It only runs in `apply`. The report shows
+   * the command's stdout, or the string the function returns.
+   */
   command: RunCommand
 }
 

@@ -13,10 +13,14 @@ describe("formatFileDiff", () => {
     ).toStrictEqual(["diff took too long to compute, run with -vv to see it"])
   })
 
-  it("should hide a diff longer than 15 lines, and say how long it is", () => {
-    expect(formatFileDiff(numberedLines("a", 10), numberedLines("b", 10), toDetailLimits(0))).toStrictEqual([
-      "long diff (20 lines), run with --verbose to see it",
+  it("should hide a diff longer than 10 lines, and say how long it is", () => {
+    expect(formatFileDiff(numberedLines("a", 6), numberedLines("b", 5), toDetailLimits(0))).toStrictEqual([
+      "long diff (11 lines), run with --verbose to see it",
     ])
+  })
+
+  it("should show a diff of exactly 10 lines, not counting the rules around it", () => {
+    expect(formatFileDiff(numberedLines("a", 5), numberedLines("b", 5), toDetailLimits(0))).toHaveLength(12)
   })
 
   it("should show a long diff in full from level 1, framed by a rule above and below", () => {

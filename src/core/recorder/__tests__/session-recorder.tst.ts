@@ -16,6 +16,13 @@ describe("StepRecorderOf", () => {
     expect<StepRecorderOf<"inspect">>().type.not.toHaveProperty("startCheck")
   })
 
+  it("should give only a run the method that records its output", () => {
+    expect<StepRecorderOf<"run">>().type.toHaveProperty("recordOutput")
+    expect<StepRecorderOf<"read">>().type.not.toHaveProperty("recordOutput")
+    expect<StepRecorderOf<"inspect">>().type.not.toHaveProperty("recordOutput")
+    expect<StepRecorderOf<"file">>().type.not.toHaveProperty("recordOutput")
+  })
+
   it("should give a direct step's handler a recorder with no methods for checks", () => {
     expect<HandlerContext<"run">["step"]["recorder"]>().type.not.toHaveProperty("startCheck")
   })

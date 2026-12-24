@@ -537,7 +537,7 @@ Runs a command, or prompts a person, with no check, for work that something in t
 - `after`: when to run
   - An array of change step results: run when any of them changed, or when an apply that didn't finish left the run to do
   - `"always"`: run on every `apply`
-- `command`: a command, or an async function given `{ exec, inspect }` that runs several commands. It only runs in `apply`.
+- `command`: a command, or an async function given `{ exec, inspect }` that runs several commands. It only runs in `apply`. The report shows the command's stdout, or the string the function returns.
 - `prompt`: what a person does once the run triggers, in place of `command`. Enter means it's done. It only prompts in `apply`.
 - `env`, `secretEnv`, `path`: see [Values and secrets](#values-and-secrets) and [Adding to `PATH`](#adding-to-path). Only a run with `command` takes them.
 
@@ -561,6 +561,25 @@ await h.run("Log out and back in", { after: [shell], prompt: "Log out and back i
 ```
 press Enter when it's done · Ctrl-D to skip this host · Ctrl-C to cancel the entire run
 Log out and back in so the new shell takes effect.
+```
+
+A run shows its output in the report. Return a string from the function to pick what shows, or nothing to show nothing:
+
+```ts
+await h.run("Update the browser", {
+  after: "always",
+  command: async ({ exec }) => {
+    const before = await exec("browser --version")
+    await exec("browser install")
+    const after = await exec("browser --version")
+    return before === after ? undefined : `${before} -> ${after}`
+  },
+})
+```
+
+```
+> always: (run) Update the browser
+    output: 141.0.1 -> 141.0.2
 ```
 
 - `plan` never runs it, and shows it as `> triggered` when it would run.
@@ -623,7 +642,7 @@ fix: async ({ exec }) => {
 - Commands inside one function can run at once, with `Promise.all`. Steps can't.
 
 > [!TIP]
-> Let commands print. Don't add `-q` or `>/dev/null` just because nothing reads the output. The output is hidden by default, and you'll want it in `-vvv` and when something fails.
+> Let commands print. Don't add `-q` or `>/dev/null` just because nothing reads the output. Except for a [run's](#run), the output is hidden by default, and you'll want it in `-vvv` and when something fails.
 
 ---
 
@@ -754,7 +773,7 @@ By default, a block lists only the steps that changed, would change, are waiting
 
 Each `-v` shows more:
 
-- `-v`: every step, and every long diff, differing line, and failed command's output in full
+- `-v`: every step, and every long diff, differing line, run's output, and failed command's output in full
 - `-vv`: the options a step set, like `options: sudo`, every command each step ran, and a diff that was slow to compute
 - `-vvv`: option values (secrets as `[MASKED]`), and each command's exit code, stdout, and stderr
 

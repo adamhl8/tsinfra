@@ -138,7 +138,8 @@ const createScenarios = (dir: string): Scenario[] => {
       // One bare step for each status `apply` shows, and the summary's count. Host logs between the steps: a multi-line
       // warning at every level, its later lines lined up under its first, and an info from level 1. The changed step's
       // logs: rows under it, each once, then every one among its commands from `-vv`, under its phase at `-vvv`. Its check
-      // logs an info on both passes and a warning only after the fix, and its fix logs an info.
+      // logs an info on both passes and a warning only after the fix, and its fix logs an info. A run's output, one line
+      // and one past the line limit, after its note.
       name: "statuses",
       target: "@local",
       pass: "apply",
@@ -157,8 +158,8 @@ const createScenarios = (dir: string): Scenario[] => {
             await exec(`touch '${keyPath}'`)
           },
         })
-        await h.run("Restart sonarr", { after: [apiKey], command: "true" })
-        await h.run("Prune docker", { after: "always", command: "true" })
+        await h.run("Restart sonarr", { after: [apiKey], command: "echo 'sonarr restarted'" })
+        await h.run("Prune docker", { after: "always", command: "seq -f 'deleted image %g' 14" })
         h.log.info("Debian 11, so the Incus setup is skipped")
         h.log.warn("the old unit is still there\nremove it by hand")
         await h.ensure("Install git", { want: true, check: "true", fix: "true" })

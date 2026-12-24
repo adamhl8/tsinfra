@@ -65,7 +65,7 @@ interface StepContext<K extends StepKind = StepKind> {
   kind: K
   shell: Shell
   tools: StepTools
-  /** What the step's code records through, which only a converge step's can record checks on. */
+  /** What the step's code records through. Only a converge step's can record checks, and only a run's an output. */
   recorder: StepRecorderOf<K>
 }
 

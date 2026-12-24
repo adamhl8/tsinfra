@@ -15,6 +15,8 @@ import type { StepEntryRecord, StepLogRecord, StepRecord } from "#core/recorder/
 import { getStepCommands } from "#core/recorder/records/step.ts"
 import type { ConvergeStepRecorder } from "#core/recorder/session-recorder/converge-step-recorder.ts"
 import { createConvergeStep } from "#core/recorder/session-recorder/converge-step-recorder.ts"
+import type { RunStepRecorder } from "#core/recorder/session-recorder/run-step-recorder.ts"
+import { createRunStep } from "#core/recorder/session-recorder/run-step-recorder.ts"
 import type { CreatedStep, StepRecorder } from "#core/recorder/session-recorder/step-recorder.ts"
 import { createDirectStep } from "#core/recorder/session-recorder/step-recorder.ts"
 import type { LogKind } from "#core/session/handlers/log.ts"
@@ -88,7 +90,9 @@ export interface LogRecorder {
   recordLog: (logKind: LogKind, text: string) => void
 }
 
-type StepRecorderByKind = { [K in StepKind]: K extends ConvergeStepKind ? ConvergeStepRecorder : StepRecorder }
+type StepRecorderByKind = {
+  [K in StepKind]: K extends ConvergeStepKind ? ConvergeStepRecorder : K extends "run" ? RunStepRecorder : StepRecorder
+}
 
 /** The recorder a step of kind `K` records through. */
 export type StepRecorderOf<K extends StepKind> = StepRecorderByKind[K]
@@ -103,7 +107,7 @@ const STEP_CREATORS: {
   dir: createConvergeStep,
   ensure: createConvergeStep,
   manual: createConvergeStep,
-  run: createDirectStep,
+  run: createRunStep,
   read: createDirectStep,
   inspect: createDirectStep,
 }

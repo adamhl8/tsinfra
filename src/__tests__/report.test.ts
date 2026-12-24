@@ -501,8 +501,8 @@ describe("renderHostBlock for a step that would change a string", () => {
     expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      got: '  '"])
   })
 
-  it("should show a note for more than 15 differing lines, and every line with --verbose", async () => {
-    const lines = Array.from({ length: 16 }, (_, index) => `pkg${index}`)
+  it("should show a note for more than 10 differing lines, and every line with --verbose", async () => {
+    const lines = Array.from({ length: 11 }, (_, index) => `pkg${index}`)
     const upgrade = async (h: Host) => {
       await h.ensure("Upgrade packages", { want: "", check: `printf '%s\\n' ${lines.join(" ")}`, fix: "true" })
     }
@@ -510,8 +510,8 @@ describe("renderHostBlock for a step that would change a string", () => {
     const hostBlock = await formatBlock(upgrade, "plan")
     const verboseLines = (await formatVerboseBlock(upgrade))?.split("\n").slice(2)
 
-    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      16 lines differ, run with --verbose to see them"])
-    expect([verboseLines?.length, verboseLines?.at(-1)]).toStrictEqual([17, "      want: ''"])
+    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      11 lines differ, run with --verbose to see them"])
+    expect([verboseLines?.length, verboseLines?.at(-1)]).toStrictEqual([12, "      want: ''"])
   })
 
   it("should show a note when the lines take too long to compare", async () => {
@@ -611,8 +611,8 @@ describe("renderHostBlock for a step that would change a list", () => {
     ])
   })
 
-  it("should show a note for a diff longer than 15 lines, and the full diff with --verbose", async () => {
-    const items = Array.from({ length: 16 }, (_, index) => `pkg${index}`)
+  it("should show a note for a diff longer than 10 lines, and the full diff with --verbose", async () => {
+    const items = Array.from({ length: 10 }, (_, index) => `pkg${index}`)
     const upgrade = async (h: Host) => {
       await h.ensure("Upgrade packages", { want: ["new"], check: `printf '%s\\n' ${items.join(" ")}`, fix: "true" })
     }
@@ -620,8 +620,8 @@ describe("renderHostBlock for a step that would change a list", () => {
     const hostBlock = await formatBlock(upgrade, "plan")
     const verboseLines = (await formatVerboseBlock(upgrade))?.split("\n").slice(2)
 
-    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      long diff (17 lines), run with --verbose to see it"])
-    expect([verboseLines?.length, verboseLines?.[1]]).toStrictEqual([19, "      -pkg0"])
+    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      long diff (11 lines), run with --verbose to see it"])
+    expect([verboseLines?.length, verboseLines?.[1]]).toStrictEqual([13, "      -pkg0"])
   })
 })
 
@@ -750,8 +750,8 @@ describe("renderHostBlock for a step that would change a set", () => {
     expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      missing: fd", "      extra:   'fd '"])
   })
 
-  it("should show a note for more than 15 differing items, and every item with --verbose", async () => {
-    const items = Array.from({ length: 16 }, (_, index) => `pkg${index}`)
+  it("should show a note for more than 10 differing items, and every item with --verbose", async () => {
+    const items = Array.from({ length: 10 }, (_, index) => `pkg${index}`)
     const upgrade = async (h: Host) => {
       await h.ensure("Upgrade packages", {
         want: new Set(["new"]),
@@ -763,9 +763,9 @@ describe("renderHostBlock for a step that would change a set", () => {
     const hostBlock = await formatBlock(upgrade, "plan")
     const verboseLines = (await formatVerboseBlock(upgrade))?.split("\n").slice(2)
 
-    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      17 items differ, run with --verbose to see them"])
+    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      11 items differ, run with --verbose to see them"])
     expect([verboseLines?.length, verboseLines?.[0], verboseLines?.[1]]).toStrictEqual([
-      17,
+      11,
       "      missing: new",
       "      extra:   pkg0",
     ])
@@ -840,8 +840,8 @@ describe("renderHostBlock for a step with an empty want", () => {
     ])
   })
 
-  it("should show a note for more than 15 found items, and every item with --verbose", async () => {
-    const items = Array.from({ length: 16 }, (_, index) => `pkg${index}`)
+  it("should show a note for more than 10 found items, and every item with --verbose", async () => {
+    const items = Array.from({ length: 11 }, (_, index) => `pkg${index}`)
     const upgrade = async (h: Host) => {
       await h.ensure("Upgrade packages", { want: [], check: `printf '%s\\n' ${items.join(" ")}`, fix: "true" })
     }
@@ -849,15 +849,15 @@ describe("renderHostBlock for a step with an empty want", () => {
     const hostBlock = await formatBlock(upgrade, "plan")
     const verboseLines = (await formatVerboseBlock(upgrade))?.split("\n").slice(2)
 
-    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      16 items found, run with --verbose to see them"])
-    expect([verboseLines?.length, verboseLines?.[0]]).toStrictEqual([16, "      found: pkg0"])
+    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      11 items found, run with --verbose to see them"])
+    expect([verboseLines?.length, verboseLines?.[0]]).toStrictEqual([11, "      found: pkg0"])
   })
 
-  it("should show a note for more than 15 lines of found keys, which counts the keys", async () => {
-    const got = Object.fromEntries(Array.from({ length: 15 }, (_, index) => [`key${index}`, index]))
+  it("should show a note for more than 10 lines of found keys, which counts the keys", async () => {
+    const got = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`key${index}`, index]))
     const rows = await formatRecordRows({}, got)
 
-    expect(rows).toStrictEqual(["      15 keys found, run with --verbose to see them"])
+    expect(rows).toStrictEqual(["      10 keys found, run with --verbose to see them"])
   })
 })
 
@@ -913,8 +913,8 @@ describe("renderHostBlock for a step that would change a record", () => {
     expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      port:    80 -> 8080", "      enabled: false -> true"])
   })
 
-  it("should show a note for more than 15 differing keys, and every key with --verbose", async () => {
-    const want = Object.fromEntries(Array.from({ length: 16 }, (_, index) => [`key${index}`, "new"]))
+  it("should show a note for more than 10 differing keys, and every key with --verbose", async () => {
+    const want = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`key${index}`, "new"]))
     const sync = async (h: Host) => {
       await h.ensure("Sync versions", { want, check: async ({ read }) => readRecord(read, "other=1"), fix: "true" })
     }
@@ -922,8 +922,8 @@ describe("renderHostBlock for a step that would change a record", () => {
     const hostBlock = await formatBlock(sync, "plan")
     const verboseLines = (await formatVerboseBlock(sync))?.split("\n").slice(2)
 
-    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      17 values differ, run with --verbose to see them"])
-    expect([verboseLines?.length, verboseLines?.at(-1)]).toStrictEqual([17, "      other: 1 -> (none)"])
+    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      11 values differ, run with --verbose to see them"])
+    expect([verboseLines?.length, verboseLines?.at(-1)]).toStrictEqual([11, "      other: 1 -> (none)"])
   })
 
   it("should show a nested record's keys under a heading, each level lined up on its own", async () => {
@@ -989,7 +989,7 @@ describe("renderHostBlock for a step that would change a record", () => {
   })
 
   it("should count a nested record's lines toward the limit, and each of its keys toward the note", async () => {
-    const env = Object.fromEntries(Array.from({ length: 15 }, (_, index) => [`KEY${index}`, "new"]))
+    const env = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`KEY${index}`, "new"]))
     const sync = async (h: Host) => {
       await h.ensure("Set the env", { want: { env }, check: () => castInvalid({ env: {} }), fix: "true" })
     }
@@ -997,20 +997,20 @@ describe("renderHostBlock for a step that would change a record", () => {
     const hostBlock = await formatBlock(sync, "plan")
     const verboseLines = (await formatVerboseBlock(sync))?.split("\n").slice(2)
 
-    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      15 values differ, run with --verbose to see them"])
+    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      10 values differ, run with --verbose to see them"])
     expect([verboseLines?.length, verboseLines?.[0], verboseLines?.[1]]).toStrictEqual([
-      16,
+      11,
       "      env:",
-      "        KEY0:  (none) -> new",
+      "        KEY0: (none) -> new",
     ])
   })
 
   it("should count the keys of every nested record toward the note", async () => {
-    const brew = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`formula${index}`, "2.0"]))
-    const cask = Object.fromEntries(Array.from({ length: 5 }, (_, index) => [`cask${index}`, "2.0"]))
+    const brew = Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`formula${index}`, "2.0"]))
+    const cask = Object.fromEntries(Array.from({ length: 3 }, (_, index) => [`cask${index}`, "2.0"]))
     const rows = await formatRecordRows({ brew, cask }, { brew: {}, cask: {} })
 
-    expect(rows).toStrictEqual(["      14 values differ, run with --verbose to see them"])
+    expect(rows).toStrictEqual(["      9 values differ, run with --verbose to see them"])
   })
 })
 
@@ -1125,7 +1125,7 @@ describe("renderHostBlock for a step that would change a nested list or set", ()
   })
 
   it("should count a nested list's added and removed items toward the note", async () => {
-    const ports = Array.from({ length: 15 }, (_, index) => `${8000 + index}:80`)
+    const ports = Array.from({ length: 10 }, (_, index) => `${8000 + index}:80`)
     const sync = async (h: Host) => {
       await h.ensure("Set the ports", { want: { ports }, check: () => castInvalid({ ports: [] }), fix: "true" })
     }
@@ -1133,16 +1133,16 @@ describe("renderHostBlock for a step that would change a nested list or set", ()
     const hostBlock = await formatBlock(sync, "plan")
     const verboseLines = (await formatVerboseBlock(sync))?.split("\n").slice(2)
 
-    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      15 values differ, run with --verbose to see them"])
+    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      10 values differ, run with --verbose to see them"])
     expect([verboseLines?.length, verboseLines?.[0], verboseLines?.[1]]).toStrictEqual([
-      16,
+      11,
       "      ports:",
       "        +8000:80",
     ])
   })
 
   it("should count a nested set's items toward the note", async () => {
-    const packages = new Set(Array.from({ length: 15 }, (_, index) => `pkg${index}`))
+    const packages = new Set(Array.from({ length: 10 }, (_, index) => `pkg${index}`))
     const sync = async (h: Host) => {
       await h.ensure("Install packages", {
         want: { packages },
@@ -1153,7 +1153,7 @@ describe("renderHostBlock for a step that would change a nested list or set", ()
 
     const hostBlock = await formatBlock(sync, "plan")
 
-    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      15 values differ, run with --verbose to see them"])
+    expect(hostBlock?.split("\n").slice(2)).toStrictEqual(["      10 values differ, run with --verbose to see them"])
   })
 })
 
@@ -1564,13 +1564,23 @@ describe("renderHostBlock for the output of a command that failed", () => {
     expect(lines?.slice(1)).toStrictEqual(["        stdout: bad config"])
   })
 
-  it("should show a stream's last 15 lines after a note, and all of them with --verbose", async () => {
+  it("should leave out terminal escape codes, and a line or a stream that holds nothing else", async () => {
+    const lines = await formatFailureLines(async (h) => {
+      await h.read(
+        String.raw`printf '\033[?25l\n'; printf '\033[?25l\n\033[31mred\033[0m\npull 10%%\033[2K\rpull 90%%\n' >&2; exit 1`,
+      )
+    })
+
+    expect(lines?.slice(1)).toStrictEqual(["        stderr: red", "                pull 90%"])
+  })
+
+  it("should show a stream's last 10 lines after a note, and all of them with --verbose", async () => {
     const lines = await formatFailureLines(readNumbers)
     const verboseLines = await formatFailureLines(readNumbers, 1)
 
     expect(lines?.slice(1, 3)).toStrictEqual([
-      "        stdout: 2 earlier lines, run with --verbose to see them",
-      "                3",
+      "        stdout: 7 earlier lines, run with --verbose to see them",
+      "                8",
     ])
     expect(lines?.slice(-2)).toStrictEqual(["                17", "        stderr: oops"])
     expect(verboseLines?.slice(1, 3)).toStrictEqual(["        stdout: 1", "                2"])
@@ -1632,6 +1642,81 @@ describe("renderHostBlock for the output of a command that failed", () => {
       "        got:    exit code 1",
       "        want:   exit code 0",
     ])
+  })
+})
+
+const runNumbers = async (h: Host) => {
+  await h.run("Count", { after: "always", command: "seq 17" })
+}
+
+describe("renderHostBlock for a run's output", () => {
+  it("should show it under the run, with later lines under the first, and keep the empty lines between them", async () => {
+    const block = await formatBlock(async (h) => {
+      await h.run("Update", { after: "always", command: "echo one; echo; echo '  two'; echo progress >&2" })
+    }, "apply")
+
+    expect(block?.split("\n").map((line) => line.trimEnd())).toStrictEqual([
+      "a",
+      "  > always: (run) Update",
+      "      output: one",
+      "",
+      "                two",
+    ])
+  })
+
+  it("should show its last 10 lines after a note, and all of them with --verbose", async () => {
+    const hostRecord = await runNamedHost("a", runNumbers, "apply")
+    const lines = renderRecord(hostRecord, "apply")?.split("\n")
+    const verboseLines = renderRecord(hostRecord, "apply", 1)?.split("\n")
+
+    expect(lines?.slice(2, 4)).toStrictEqual([
+      "      output: 7 earlier lines, run with --verbose to see them",
+      "              8",
+    ])
+    expect(lines).toHaveLength(13)
+    expect(verboseLines?.slice(2)).toHaveLength(17)
+  })
+
+  it("should show all of an output with exactly 10 lines", async () => {
+    const block = await formatBlock(async (h) => {
+      await h.run("Count", { after: "always", command: "seq 10" })
+    }, "apply")
+    const lines = block?.split("\n").slice(2)
+
+    expect([lines?.length, lines?.[0]]).toStrictEqual([10, "      output: 1"])
+  })
+
+  it("should leave out terminal escape codes, and a first line that holds nothing else", async () => {
+    const block = await formatBlock(async (h) => {
+      await h.run("Update", {
+        after: "always",
+        command: String.raw`printf '\033[?25l\n\033[32mgreen\033[0m\npull 10%%\rpull 90%%\n\033[?25h'`,
+      })
+    }, "apply")
+
+    expect(block?.split("\n").slice(2)).toStrictEqual(["      output: green", "              pull 90%"])
+  })
+
+  it("should show nothing for an output that holds only terminal escape codes", async () => {
+    const block = await formatBlock(async (h) => {
+      await h.run("Update", { after: "always", command: String.raw`printf '\033[?25l\033[?25h'` })
+    }, "apply")
+
+    expect(block?.split("\n")).toStrictEqual(["a", "  > always: (run) Update"])
+  })
+
+  it("should show it under the error of a run that failed", async () => {
+    const lines = await formatFailureLines(async (h) => {
+      await h.run("Update", {
+        after: "always",
+        command: async ({ exec }) => {
+          await attempt(async () => exec("echo oops >&2; exit 1"))
+          return "updated 2 packages"
+        },
+      })
+    })
+
+    expect(lines?.slice(1)).toStrictEqual(["        stderr: oops", "        output: updated 2 packages"])
   })
 })
 
@@ -2848,12 +2933,23 @@ describe("renderHostBlock for what a command printed", () => {
       command: String.raw`printf '  one\ntwo  \n\n'; echo oops >&2`,
     })
 
-    expect(renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n").slice(4)).toStrictEqual([
+    // Skip the run's own output, which shows before its commands.
+    expect(renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n").slice(6)).toStrictEqual([
       "            output:",
       "              exit:   0",
       "              stdout:   one",
       "                      two",
       "              stderr: oops",
+    ])
+  })
+
+  it("should leave out terminal escape codes, and a stream that holds nothing else", async () => {
+    const hostSession = await createSession()
+    await hostSession.host.read(String.raw`printf '\033[31mred\033[0m\n'; printf '\033[?25l' >&2`)
+
+    expect(renderRecord(hostSession.hostRecord, "apply", 3)?.split("\n").slice(-2)).toStrictEqual([
+      "        exit:   0",
+      "        stdout: red",
     ])
   })
 
@@ -3009,11 +3105,11 @@ describe("renderHostBlock for a step's commands", () => {
 
   it("should leave the commands out with -v", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run("Say hi", { after: "always", command: "echo hi" })
+    await hostSession.host.run("Check it", { after: "always", command: "true" })
 
     expect(renderRecord(hostSession.hostRecord, "apply", 1)?.split("\n")).toStrictEqual([
       "a",
-      "  > always: (run) Say hi",
+      "  > always: (run) Check it",
     ])
   })
 
@@ -3042,12 +3138,12 @@ describe("renderHostBlock for a step's commands", () => {
 
   it("should start a multi-line command's later lines with a continuation prompt", async () => {
     const hostSession = await createSession("apply")
-    await hostSession.host.run("Say hi twice", { after: "always", command: "echo hi\necho hi" })
+    await hostSession.host.run("Check it twice", { after: "always", command: "true\ntrue" })
 
     expect(renderRecord(hostSession.hostRecord, "apply", 2)?.split("\n").slice(2)).toStrictEqual([
       "      commands:",
-      "        $ echo hi",
-      "        > echo hi",
+      "        $ true",
+      "        > true",
     ])
   })
 

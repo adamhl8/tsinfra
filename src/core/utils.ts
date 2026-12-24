@@ -17,12 +17,13 @@ export const stripOneTrailingNewline = (text: string): string => text.replace(TR
 export const splitWords = (text: string): string[] => text.trim().split(WHITESPACE)
 
 /**
- * Names the type of `value`, saying "array" for an array and its class's name for any other object that isn't plain,
- * like `Set`, because `typeof` says "object" for all of them.
+ * Names the type of `value`, saying "null" for null, "array" for an array, and its class's name for any other object
+ * that isn't plain, like `Set`, because `typeof` says "object" for all of them.
  */
 export const describeType = (value: unknown): string => {
+  if (value === null) return "null"
   if (Array.isArray(value)) return "array"
-  const isClassInstance = typeof value === "object" && value !== null && !isPlainObject(value)
+  const isClassInstance = typeof value === "object" && !isPlainObject(value)
   if (isClassInstance) return value.constructor.name
   return typeof value
 }
