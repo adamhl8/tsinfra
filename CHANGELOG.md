@@ -1,3 +1,13 @@
+## [0.25.0](https://github.com/adamhl8/tsinfra/compare/v0.24.0..v0.25.0) - 2026-12-29
+
+### 🚀 Features
+
+- _(integrations)_ add label option for calling an integration more than once ([84129d5](https://github.com/adamhl8/tsinfra/commit/84129d5434a38961a86b6cbd5eb3a2e278335bd5) by @adamhl8)
+
+### ⚙️ Miscellaneous Tasks
+
+- delete local claude settings ([9f29304](https://github.com/adamhl8/tsinfra/commit/9f293042c328dac9244ca83a3419d486b94eae1e) by @adamhl8)
+
 ## [0.24.0](https://github.com/adamhl8/tsinfra/compare/v0.23.0..v0.24.0) - 2026-12-24
 
 ### 🚀 Features
