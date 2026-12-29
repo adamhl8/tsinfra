@@ -9,7 +9,7 @@ type HostScope = keyof ScopedDomains<unknown>
 export interface MisplacedKey {
   domain: string
   key: string
-  /** The host scope `settings` declares the key in. */
+  /** The host scope the key is declared in. */
   scope: HostScope
 }
 
@@ -38,16 +38,16 @@ const isStored = (storedDomains: Record<string, StoredDict>, domain: string, key
 }
 
 /**
- * Returns each key that's unset in the host scope `settings` declares it in but set in the other one, because that
- * usually means it's declared in the wrong scope. A key set in both scopes isn't one, because some settings live in
+ * Returns each key that's unset in the host scope `defaults` declares it in but set in the other one, because that
+ * usually means it's declared in the wrong scope. A key set in both scopes isn't one, because some defaults live in
  * both.
  */
-export const toMisplacedKeys = (settings: PlainDefaults, stored: StoredDefaults): MisplacedKey[] => {
-  const scopedSettings = toScopedDomains(settings)
+export const toMisplacedKeys = (defaults: PlainDefaults, stored: StoredDefaults): MisplacedKey[] => {
+  const scopedDefaults = toScopedDomains(defaults)
   return HOST_SCOPES.flatMap((scope) => {
     const storedHere = stored[scope]
     const storedElsewhere = stored[SCOPE_RULES[scope].otherScope]
-    return Object.entries(scopedSettings[scope]).flatMap(([domain, values]) =>
+    return Object.entries(scopedDefaults[scope]).flatMap(([domain, values]) =>
       Object.keys(values)
         .filter((key) => !isStored(storedHere, domain, key) && isStored(storedElsewhere, domain, key))
         .map((key) => ({ domain, key, scope })),

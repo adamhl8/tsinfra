@@ -316,7 +316,7 @@ A change step's name must be unique in its host script. `file`, `link`, and `dir
 
 **A step fails for an option it doesn't take,** like a typo, or `sudo` on an `ensure`, before it runs anything, in `plan` too. TypeScript catches most of these, but it often misses one that comes in through a variable or a spread, like `{ ...shared, want: true }`. The error names the option, like `failed to validate the options given to 'ensure' -> sudo must be removed`. The same goes for a tool's options, a host's, and the keys inside an option, like `verify`'s.
 
-A step in a loop puts the item in its name, like `` `Install ${name}` ``. A helper that adds steps can be called twice on one host only when its step names differ, like by including its arguments.
+A step in a loop puts the item in its name, like `` `Install ${name}` ``. A helper that adds steps can be called twice on one host only when its step names differ, like by including its arguments, or a label the caller passes, the way [some integrations](./integrations.md#how-integrations-work) do.
 
 ## `read`
 

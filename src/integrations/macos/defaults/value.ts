@@ -88,15 +88,15 @@ export const data = (base64: string): DefaultsData => {
   return { $data: compactBase64 } as DefaultsData
 }
 
-/** Splits `settings` by host scope. */
-export const toScopedDomains = (settings: PlainDefaults): ScopedDomains<Record<string, DefaultsValue>> => {
-  const { currentHost = {}, ...anyHost } = settings
+/** Splits `defaults` by host scope. */
+export const toScopedDomains = (defaults: PlainDefaults): ScopedDomains<Record<string, DefaultsValue>> => {
+  const { currentHost = {}, ...anyHost } = defaults
   return { anyHost, currentHost }
 }
 
 /** Returns what the read script reads: each domain in either host scope, with the keys both scopes declare for it. */
-export const toReadRequests = (settings: PlainDefaults): ReadRequest[] => {
-  const { anyHost, currentHost } = toScopedDomains(settings)
+export const toReadRequests = (defaults: PlainDefaults): ReadRequest[] => {
+  const { anyHost, currentHost } = toScopedDomains(defaults)
   const domains = unique([...Object.keys(anyHost), ...Object.keys(currentHost)])
   return domains.map((domain) => {
     const anyHostValues = getOwnValue(anyHost, domain) ?? {}
@@ -132,12 +132,12 @@ const toCurrentDomains = (wanted: DomainDefaults, storedDomains: Record<string, 
   )
 
 /**
- * Returns what the check reports, in the shape of `settings`: each set key's stored value, with a stored dict narrowed
+ * Returns what the check reports, in the shape of `defaults`: each set key's stored value, with a stored dict narrowed
  * to the wanted dict's keys, and `null` for an unset key that's wanted removed.
  */
-export const toCurrentDefaults = (settings: PlainDefaults, stored: StoredDefaults): PlainDefaults => {
-  const { anyHost, currentHost } = toScopedDomains(settings)
+export const toCurrentDefaults = (defaults: PlainDefaults, stored: StoredDefaults): PlainDefaults => {
+  const { anyHost, currentHost } = toScopedDomains(defaults)
   const currentAnyHost = toCurrentDomains(anyHost, stored.anyHost)
-  if (settings.currentHost === undefined) return currentAnyHost
+  if (defaults.currentHost === undefined) return currentAnyHost
   return { ...currentAnyHost, currentHost: toCurrentDomains(currentHost, stored.currentHost) }
 }

@@ -27,7 +27,7 @@ const CONTAINERS = path.join(os.homedir(), "Library/Containers")
 const TIMEOUT_MS = 30_000
 const TRAILING_NEWLINE = /\n$/v
 
-const toSettings = (domain: string) =>
+const toDefaults = (domain: string) =>
   ({
     [domain]: {
       flag: true,
@@ -47,21 +47,21 @@ const toSettings = (domain: string) =>
     },
   }) satisfies PlainDefaults
 
-const toCurrentHostSettings = (domain: string) =>
+const toCurrentHostDefaults = (domain: string) =>
   ({
     [domain]: { anyHost: 1 },
     currentHost: { [domain]: { "dotted.key.name": [{ src: 1, dst: 2 }] } },
   }) satisfies PlainDefaults
 
-// Apply or plan `settings` on a fresh host 'a', whose saved state the test preload keeps apart from other tests'.
-const applyDefaults = async (settings: PlainDefaults) => {
+// Apply or plan `defaults` on a fresh host 'a', whose saved state the test preload keeps apart from other tests'.
+const applyDefaults = async (defaults: PlainDefaults) => {
   const { host: h } = await createSession("apply")
-  return macosDefaults(h, settings)
+  return macosDefaults(h, defaults)
 }
 
-const planDefaults = async (settings: MacosDefaults) => {
+const planDefaults = async (defaults: MacosDefaults) => {
   const { host: h, hostRecord } = await createSession("plan")
-  const { changed } = await macosDefaults(h, settings)
+  const { changed } = await macosDefaults(h, defaults)
   return { changed, hostRecord }
 }
 
@@ -106,7 +106,7 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
     "should write every value type so defaults reads it back",
     async () =>
       withDomain(async (domain, dir) => {
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
         const plutil = await exportToPlutil(domain, dir)
 
         expect(await plutil("-type", "flag")).toBe("bool")
@@ -125,7 +125,7 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
     "should write the defaults under currentHost to the current host domain",
     async () =>
       withDomain(async (domain) => {
-        await applyDefaults(toCurrentHostSettings(domain))
+        await applyDefaults(toCurrentHostDefaults(domain))
 
         const currentHost = await $`defaults -currentHost read ${domain} dotted.key.name`.text()
 
@@ -134,7 +134,7 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
         expect((await $`defaults read ${domain} dotted.key.name`.nothrow().quiet()).exitCode).toBe(1)
         expect(await $`defaults read ${domain} anyHost`.text()).toBe("1\n")
         expect((await $`defaults -currentHost read ${domain} anyHost`.nothrow().quiet()).exitCode).toBe(1)
-        expect((await planDefaults(toCurrentHostSettings(domain))).changed).toBe(false)
+        expect((await planDefaults(toCurrentHostDefaults(domain))).changed).toBe(false)
       }),
     TIMEOUT_MS,
   )
@@ -143,9 +143,9 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
     "should plan no change after an apply",
     async () =>
       withDomain(async (domain) => {
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
 
-        expect((await planDefaults(toSettings(domain))).changed).toBe(false)
+        expect((await planDefaults(toDefaults(domain))).changed).toBe(false)
       }),
     TIMEOUT_MS,
   )
@@ -154,10 +154,10 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
     "should plan a change for a listed value that drifted",
     async () =>
       withDomain(async (domain) => {
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
         await $`defaults write ${domain} count -int 3`.quiet()
 
-        expect((await planDefaults(toSettings(domain))).changed).toBe(true)
+        expect((await planDefaults(toDefaults(domain))).changed).toBe(true)
       }),
     TIMEOUT_MS,
   )
@@ -167,14 +167,14 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
     async () =>
       withDomain(async (domain, dir) => {
         await $`defaults write ${domain} dict -dict extra -string kept`.quiet()
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
         const plutil = await exportToPlutil(domain, dir)
 
         expect(await plutil("-extract", "dict.extra", "raw")).toBe("kept")
 
         await $`defaults write ${domain} dict -dict-add extra -string changed`.quiet()
 
-        expect((await planDefaults(toSettings(domain))).changed).toBe(false)
+        expect((await planDefaults(toDefaults(domain))).changed).toBe(false)
       }),
     TIMEOUT_MS,
   )
@@ -183,16 +183,16 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
     "should leave an unlisted nested key alone, and fix a listed one",
     async () =>
       withDomain(async (domain, dir) => {
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
         // Write the entry as plist XML because the old-style `{ nested = 1; }` form stores strings.
         const gained = "<dict><key>nested</key><integer>1</integer><key>added</key><integer>2</integer></dict>"
         await $`defaults write ${domain} dict -dict-add keep ${gained}`.quiet()
 
-        expect((await planDefaults(toSettings(domain))).changed).toBe(false)
+        expect((await planDefaults(toDefaults(domain))).changed).toBe(false)
 
         const drifted = "<dict><key>nested</key><integer>3</integer><key>added</key><integer>2</integer></dict>"
         await $`defaults write ${domain} dict -dict-add keep ${drifted}`.quiet()
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
         const plutil = await exportToPlutil(domain, dir)
 
         expect(await plutil("-extract", "dict.keep.nested", "raw")).toBe("1")
@@ -205,9 +205,9 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
     "should fix every listed nested key that drifts",
     async () =>
       withDomain(async (domain, dir) => {
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
         await $`defaults write ${domain} dict -dict-add shortcut "{ secureData = <000102>; string = changed; }"`.quiet()
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
 
         const plutil = await exportToPlutil(domain, dir)
 
@@ -221,13 +221,13 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
     "should remove the keys set to null",
     async () =>
       withDomain(async (domain, dir) => {
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
         await $`defaults write ${domain} gone -string x`.quiet()
         await $`defaults write ${domain} dict -dict-add cleanup "{ stale = x; kept = y; }"`.quiet()
 
-        expect((await planDefaults(toSettings(domain))).changed).toBe(true)
+        expect((await planDefaults(toDefaults(domain))).changed).toBe(true)
 
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
         const plutil = await exportToPlutil(domain, dir)
 
         expect(await plutil("-extract", "dict.cleanup", "json", "-o", "-")).toBe('{"kept":"y"}')
@@ -240,7 +240,7 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
     "should not create a dict only to remove keys from it",
     async () =>
       withDomain(async (domain, dir) => {
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
         const plutil = await exportToPlutil(domain, dir)
 
         expect(await plutil("-p")).not.toContain("cleanup")
@@ -253,7 +253,7 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
     async () =>
       withDomain(async (domain, dir) => {
         await $`defaults write ${domain} dict -string oops`.quiet()
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
         const plutil = await exportToPlutil(domain, dir)
 
         expect(await plutil("-type", "dict")).toBe("dictionary")
@@ -265,27 +265,27 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
     "should match a 32-bit float to the value it was written as",
     async () =>
       withDomain(async (domain) => {
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
         await runJxa(runLocal, writeFloat32, domain, "delay", 0.2)
 
-        expect((await planDefaults(toSettings(domain))).changed).toBe(false)
+        expect((await planDefaults(toDefaults(domain))).changed).toBe(false)
       }),
     TIMEOUT_MS,
   )
 
   it(
-    "should write a sandboxed app's settings to its container",
+    "should write a sandboxed app's defaults to its container",
     async () =>
       withDomain(async (domain, dir) => {
         const containerPreferences = toContainerPreferences(domain)
         await fs.mkdir(containerPreferences, { recursive: true })
-        await applyDefaults(toSettings(domain))
+        await applyDefaults(toDefaults(domain))
 
         const plutil = await exportToPlutil(path.join(containerPreferences, domain), dir)
 
         expect(await plutil("-extract", "count", "raw")).toBe("2")
         expect(await bun.file(path.join(PREFERENCES, `${domain}.plist`)).exists()).toBe(false)
-        expect((await planDefaults(toSettings(domain))).changed).toBe(false)
+        expect((await planDefaults(toDefaults(domain))).changed).toBe(false)
       }),
     TIMEOUT_MS,
   )
@@ -295,7 +295,7 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
     async () =>
       withDomain(async (domain) => {
         await fs.mkdir(toContainerPreferences(domain), { recursive: true })
-        const result = await attempt(async () => applyDefaults(toCurrentHostSettings(domain)))
+        const result = await attempt(async () => applyDefaults(toCurrentHostDefaults(domain)))
 
         expect(getFailedCommandOutput(result)?.stderr).toContain(
           `Current host defaults for sandboxed app '${domain}' aren't supported`,
@@ -309,7 +309,7 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults", () => {
     async () =>
       withDomain(async (domain) => {
         await $`defaults -currentHost write ${domain} count -int 2`.quiet()
-        const { hostRecord } = await planDefaults(toSettings(domain))
+        const { hostRecord } = await planDefaults(toDefaults(domain))
         const [stepRecord] = getConvergeStepRecords(hostRecord)
         const stepLogs = stepRecord && getStepEntries(stepRecord).filter((entry) => entry.kind === "stepLog")
 
@@ -365,6 +365,30 @@ describe.skipIf(process.platform !== "darwin")("macosDefaults' hotkeys", () => {
     },
     TIMEOUT_MS,
   )
+})
+
+describe("macosDefaults on any host", () => {
+  it("should put a label in the step's name, and wait for the steps it needs", async () => {
+    const { host: h, hostRecord } = await createSessionWithFacts("plan", { platform: "darwin" })
+    const defaults = { "com.example": { flag: true } }
+    const app = await h.ensure("App", { want: "installed", check: "echo missing", fix: "true" })
+    await macosDefaults(h, defaults, { needs: [app] })
+    await macosDefaults(h, defaults, { label: "Example", needs: [app] })
+
+    expect(getConvergeStepRecords(hostRecord)).toMatchObject([
+      { name: "App", status: "changed" },
+      { name: "macOS defaults", status: "waiting" },
+      { name: "macOS defaults (Example)", status: "waiting" },
+    ])
+  })
+
+  it("should leave an empty label out of the step's name", async () => {
+    const { host: h, hostRecord } = await createSessionWithFacts("plan", { platform: "darwin" })
+    const app = await h.ensure("App", { want: "installed", check: "echo missing", fix: "true" })
+    await macosDefaults(h, { "com.example": { flag: true } }, { label: "", needs: [app] })
+
+    expect(getConvergeStepRecords(hostRecord).at(-1)?.name).toBe("macOS defaults")
+  })
 })
 
 describe("macosDefaults on a host that isn't a Mac", () => {

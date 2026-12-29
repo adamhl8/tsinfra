@@ -1,8 +1,9 @@
-import type { Host } from "#index.ts"
+import type { Host, StepNeeds } from "#index.ts"
 import { parsePmset } from "#integrations/macos/power/pmset.ts"
 import type { PowerSettings, PowerSource } from "#integrations/macos/power/settings.ts"
 import { POWER_SOURCES, pickSettings, toSkipLog, toSkippedSettings } from "#integrations/macos/power/settings.ts"
-import { assertPlatform } from "#integrations/utils.ts"
+import type { LabelOptions } from "#integrations/utils.ts"
+import { assertPlatform, toLabeledName } from "#integrations/utils.ts"
 
 export type { PowerSettings, PowerValues } from "#integrations/macos/power/settings.ts"
 
@@ -11,11 +12,18 @@ const READ_SETTINGS = "pmset -g custom"
 // The `pmset` flag that sets each power source's settings.
 const SOURCE_FLAGS: Record<PowerSource, string> = { ac: "-c", battery: "-b" }
 
+/** The options `powerSettings` takes. */
+export interface PowerSettingsOptions extends LabelOptions {
+  /** The steps the plan waits for before it checks the settings. */
+  needs?: StepNeeds
+}
+
 /**
  * Sets `pmset` settings for each power source, like `{ ac: { sleep: 0 }, battery: { displaysleep: 2 } }`. It skips
  * settings this Mac doesn't report, like battery settings on a Mac without a battery, and logs each one it skips.
  */
-export const powerSettings = async (h: Host, settings: PowerSettings) => {
+export const powerSettings = async (h: Host, settings: PowerSettings, options: PowerSettingsOptions = {}) => {
+  const { label, needs = [] } = options
   assertPlatform(h, "darwin", "powerSettings")
   // Read what this Mac reports first, because `pmset` exits 0 for a setting the hardware can't hold and saves nothing.
   const supported = parsePmset(await h.read(READ_SETTINGS))
@@ -25,7 +33,9 @@ export const powerSettings = async (h: Host, settings: PowerSettings) => {
     h.log[logKind](message)
   }
 
-  return h.ensure("Power settings", {
+  const stepName = toLabeledName("Power settings", label)
+  return h.ensure(stepName, {
+    needs,
     want,
     check: async ({ read }) => {
       const output = await read(READ_SETTINGS)

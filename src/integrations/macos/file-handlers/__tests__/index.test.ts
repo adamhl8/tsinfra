@@ -134,6 +134,19 @@ describe.skipIf(process.platform !== "darwin")("readInfoPlist", () => {
 })
 
 describe("fileHandlers on any host", () => {
+  it("should put a label in the step's name, and wait for the steps it needs", async () => {
+    const { host: h, hostRecord } = await createSessionWithFacts("plan", { platform: "darwin" })
+    const app = await h.ensure("App", { want: "installed", check: "echo missing", fix: "true" })
+    await fileHandlers(h, { [PREVIEW]: ["pdf"] }, { needs: [app] })
+    await fileHandlers(h, { [TEXT_EDIT]: ["txt"] }, { label: "TextEdit", needs: [app] })
+
+    expect(getConvergeStepRecords(hostRecord)).toMatchObject([
+      { name: "App", status: "changed" },
+      { name: "File handlers", status: "waiting" },
+      { name: "File handlers (TextEdit)", status: "waiting" },
+    ])
+  })
+
   it("should fail before the step for a path that isn't an app's", async () => {
     const { host: h, hostRecord } = await createSessionWithFacts("plan", { platform: "darwin" })
     const result = await attempt(async () => fileHandlers(h, { "/Applications/Preview": ["pdf"] }))

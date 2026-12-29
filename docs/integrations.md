@@ -31,7 +31,9 @@ import { fileHandlers } from "tsinfra/integrations/macos/file-handlers"
 - **An integration that works on one platform checks the host first,** with [`h.facts.platform`](./steps.md#facts), and throws when the host is on another, like `'fileHandlers' needs a 'darwin' host, but this host is 'linux'`. So `plan` and `apply` both stop the host script there, before the integration's steps.
 - **An integration that keeps a file on the host,** like a helper a program it runs needs, puts it in a folder named for the integration under [`h.meta.tsinfraDirectory`](./transport.md#saved-state), like `~/.tsinfra/brew/`.
 - **A mistake in what a script passes throws,** like an extension listed under two apps. It fails the host the way any error in a host script does (see [Steps](./steps.md#failure)).
-- **An integration with a fixed step name can be called once per host,** because a change step's name must be unique in a host script (see [Steps](./steps.md#how-steps-work)).
+- **An integration that sets only what the script lists can be called more than once on a host,** like to keep each app's setup in one place. `macosDefaults`, `fileHandlers`, and `powerSettings` work this way. Their steps have fixed names, so a second call without a `label` fails with `step has the same name, and step names must be unique in a host script` (see [Steps](./steps.md#how-steps-work)). The `label` goes after the step's name, like `{ label: "Dock" }` for `macOS defaults (Dock)`. Don't set one thing differently in two calls, because each apply would undo the first call, and every plan would show drift.
+- **An integration that makes something exactly what the script lists can be called once on a host,** like `brewPackages`, because a second call would undo the first. It takes no `label`, and a second call fails with the same error, so list everything in one call.
+- **Every integration tsinfra ships takes `needs`,** the earlier steps its own step waits for in `plan` (see [Waiting on earlier steps](./needs.md)), except `brewPackages` and `bunGlobals` for now (see [the roadmap](./roadmap.md#follow-ups)). An integration of your own can leave it out.
 
 The integrations that might ship next are in [the roadmap](./roadmap.md#integration-ideas).
 
@@ -171,6 +173,16 @@ await h.run("Restart Dock and Finder", { after: [defaults], command: "killall Do
 - **A dict sets only the entries it lists,** at every level, and leaves the rest of the stored dict alone. An array is replaced whole.
 - **`null` removes a key,** or an entry in a dict. A key the script stops listing stays as it was.
 - **Restart the apps that read the keys yourself.** Many apps, like the Dock and Finder, read their defaults only at launch. Which ones need a restart depends on the keys, so the integration leaves it to a [`run`](./steps.md#run) with `after`, like above. `killall` exits 1 for an app that isn't running, and an app that macOS doesn't relaunch stays quit.
+- **Give each call a `label` to split the defaults up,** like by app. A `run` can then restart only the app whose defaults changed:
+
+  ```ts
+  const dock = await macosDefaults(h, { "com.apple.dock": { autohide: true } }, { label: "Dock" })
+  const finder = await macosDefaults(h, { "com.apple.finder": { ShowPathbar: true } }, { label: "Finder" })
+
+  await h.run("Restart Dock", { after: [dock], command: "killall Dock" })
+  await h.run("Restart Finder", { after: [finder], command: "killall Finder" })
+  ```
+
 - **A sandboxed app's domain works too.** Its defaults live in its container, and the step reads and writes them there. `currentHost` keys for one fail the step, because `CFPreferences` ignores the host scope for a container, so they would land with its other keys.
 - **A key stored as a 32-bit float** compares at its own precision, so a wanted `0.2` matches a stored `0.2`, like the Dock's `autohide-delay`.
 - **A key set only in the other host scope logs a warning,** like `'showClock' in 'com.example.app' is set only with -currentHost, so it probably belongs under currentHost`.
@@ -193,7 +205,7 @@ await macosDefaults(h, {
 - **`enabled` turns a hotkey on or off, and `shortcut` sets its keys:** any of `control`, `option`, `shift`, and `command`, then the character the key types without Shift on the host's keyboard layout, like `/` for `?`. Without `shortcut`, the hotkey keeps the keys it has.
 - **A `shortcut` reads the host's keyboard layout** to find its key, with an `h.read` that runs before the step, in `plan` too.
 - **Changed hotkeys apply right away,** because the step runs macOS's `activateSettings -u` after it writes them. Otherwise macOS would pick them up at the next login.
-- **A hotkey under `hotkeys` wins over the same one under `com.apple.symbolichotkeys`.** Set a hotkey there by its ID, in `AppleSymbolicHotKeys`, only when `hotkeys` can't name it.
+- **In one call, a hotkey under `hotkeys` wins over the same one under `com.apple.symbolichotkeys`.** Set a hotkey there by its ID, in `AppleSymbolicHotKeys`, only when `hotkeys` can't name it.
 
 ## macOS Dock
 
@@ -234,16 +246,17 @@ await fileHandlers(
 
 - **Give the path to the app**, then its extensions without dots.
 - **Pass the step that installs the apps as `needs`.** On a fresh Mac the plan then waits for it (see [Waiting on earlier steps](./needs.md)). Without `needs`, the plan fails on an app that isn't installed yet.
+- **Give each call a `label` to split the handlers up,** like `{ label: "Keka", needs: [brew] }`, so only the apps brew installs wait for it. Each call is its own step, so each one that needs your approval prompts you separately.
 - **List only what another app would open.** An app usually gets a type by itself when no other app claims it.
-- **macOS asks before each change.** Apply sends every change at once, then prompts you on the terminal while you approve them in macOS's prompts. The step checks every 2 seconds, and moves on once every change has taken effect. Press Enter to check right away. Nothing can approve for you. One of macOS's prompts can cover more than one extension. When you keep the current app, press Ctrl-D to skip the host, and the step fails with the extensions left. In `plan`, the step shows this as `may prompt:`, because macOS may apply the changes without asking.
-- **The plan fails** when an app isn't installed, an extension is listed under two apps, or macOS doesn't know the extension.
+- **macOS asks before each change.** Apply sends every change in a call at once, then prompts you on the terminal while you approve them in macOS's prompts. The step checks every 2 seconds, and moves on once every change has taken effect. Press Enter to check right away. Nothing can approve for you. One of macOS's prompts can cover more than one extension. When you keep the current app, press Ctrl-D to skip the host, and the step fails with the extensions left. In `plan`, the step shows this as `may prompt:`, because macOS may apply the changes without asking.
+- **The plan fails** when an app isn't installed, a call lists an extension under two apps, or macOS doesn't know the extension. An extension under different apps in two calls doesn't fail, and shows as drift in every plan.
 - **It goes through the Launch Services API, not the `LSHandlers` plist.** macOS keeps handlers in memory and overwrites edits to the plist, so an edit there looks set until macOS next saves, then vanishes.
 
 ### Extensions and types
 
 macOS gives each extension one content type, and an app opens types. So listing an extension sets the app for its type.
 
-- **Extensions that share a type move together.** `jpg` and `jpeg` are the same type, so they can't be listed under different apps.
+- **Extensions that share a type move together.** `jpg` and `jpeg` are the same type, so a call can't list them under different apps. Two calls that do don't fail, and show as drift in every plan.
 - **macOS goes by the extension, not by what's inside the file.** A TypeScript file and an MPEG video can both end in `ts`, and both open in the app you list `ts` under.
 - **An app can define an extension's type**, so the type can change when you install another app. That shows as drift, and the next apply sets the new type.
 - **An extension no app or macOS defines can't be set**, like `tsx`.
@@ -285,6 +298,7 @@ await powerSettings(h, {
 - **It reads `pmset -g custom` before the step,** with an `h.read` that runs in `plan` too, and skips any setting the Mac doesn't report. `pmset` exits 0 for a setting the Mac can't hold and saves nothing, so the step would show drift on every run.
 - **A skipped setting logs,** as info under a power source the Mac doesn't have, like `battery` on a Mac mini, and as a warning for a key `pmset` doesn't report, which is usually a typo. A typo doesn't throw, unlike other mistakes in what a script passes, because some keys exist only on some Macs, like `powermode`, so one script can serve several Macs.
 - **The fix runs `sudo pmset`,** once for each power source with a change, so the host needs sudo (see [Transport](./transport.md#sudo)).
+- **Give each call a `label` to split the settings up,** like `{ label: "Display" }` (see [How integrations work](#how-integrations-work)).
 
 ## macOS wallpaper
 

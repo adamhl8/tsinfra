@@ -19,7 +19,6 @@ What tsinfra does next, what it plans to do, what's still undecided, what might 
 - [Follow-ups](#follow-ups)
 - [Open questions](#open-questions)
   - [Integrations worth shipping](#integrations-worth-shipping)
-  - [Dependencies between integrations](#dependencies-between-integrations)
   - [Following symlinks in `file`](#following-symlinks-in-file)
   - [Files over 10 MB](#files-over-10-mb)
   - [`fsync` before the rename](#fsync-before-the-rename)
@@ -252,6 +251,8 @@ Fixes and finishing work for what's already built.
 - **Keep forced color out of commands.** `runProcess` starts the local shell with tsinfra's whole environment, so a `FORCE_COLOR` or `CLICOLOR_FORCE` that a task runner sets reaches every command on `@local`. A command then colors output a check parses, like `bun pm ls -g`, whose names stop matching the wanted ones and show as both missing and extra. Remove both variables from the environment `runProcess` passes, and leave `NO_COLOR`, because it only turns color off. The report keeps its own color, because it reads `process.env` in tsinfra's process. SSH hosts don't get them, because ssh only forwards the names in `SendEnv`.
 - **Run the Docker tests in CI.** Only `bask test --all` runs the Docker tests, never `bask lint`, because they need Docker and download images and packages, so nothing runs them automatically yet.
 - **Share `readInfoPlist` once a second integration needs it.** It lives in `macos/file-handlers` today, because only `fileHandlers` uses an app's `Info.plist`. Move it to a shared export path, like `tsinfra/integrations/utils`, when another integration reads one.
+- **Take `needs` in `brewPackages` and `bunGlobals`.** Both run commands before their first check, like `brew update` and `bun info <spec> version`, and `needs` holds back only the check. On a fresh Mac reached over SSH, where brew installs Bun, `plan` fails with `bun: command not found` instead of showing the packages step as waiting. One way is to let an `ensure`'s `want` be a function that runs only when the step isn't waiting, so the lookups can move into it. `brew update` would have to move too.
+- **Refuse an option an integration doesn't take,** the way steps, tools, and `host()` do (see [Steps](./steps.md#how-steps-work)). Today an integration ignores an unknown option that gets past the types, like a typo in a spread.
 - **Check SELinux labels on a VM.** `file`'s `chcon` and `restorecon` are untested on real labels, because containers run with SELinux off.
 - **The user docs.** These docs will be published as a documentation site built with [Starlight](https://starlight.astro.build). When it gets written, start from [Recipes](./recipes.md), and add the comparison with other config tools from the [design notes](./README.md#compared-with-other-tools), led by tsinfra's strengths. Warn about a login shell's pitfalls once [the `shell` option](#the-shell-host-option) exists.
   - **The AI features come from `starlight-llm-actions`:** a copy-as-Markdown and open-in-ChatGPT/Claude menu, a `.md` copy of each page, `llms.txt`, and a `rel="alternate"` link to the Markdown. Serving Markdown at a page's own URL when an agent sends `Accept: text/markdown` is a rewrite rule on the host, because a static site can't see headers.
@@ -266,14 +267,6 @@ What still needs an answer. Most are best settled by porting real hosts first.
 An integration is a set of functions that take `h` and call steps to set up one specific program, service, or piece of config, like apt packages or systemd units. The candidates are in [Integration ideas](#integration-ideas), and the ones that ship are in [Integrations](./integrations.md).
 
 An integration configures the host itself: its packages, services, files, users, and settings. It doesn't manage objects inside an app, like a database's users, or resources behind an API, like DNS records, because those belong to the app's own tooling or to tools like Terraform. And no integration installs and runs one app for you, like a Postgres or Tailscale module. A script does that with the general integrations.
-
-### Dependencies between integrations
-
-An integration's steps can depend on something an earlier step sets up, like `fileHandlers` needing the step that installs the apps, but a script can only say so when the integration takes `needs`. One that doesn't, whether tsinfra ships it or a script writes it, leaves the script to put it in the right order, which is the problem `needs` and `after` exist to solve (see [Needs](./needs.md)). Nothing is decided, and it may not be worth doing.
-
-- **For:** a factory like `createIntegration(fn)` that takes the function that gets `h`, and gives every integration the options any integration might want, like `needs`, so none can leave them out.
-- **Against:** taking `needs` as an option, the way `fileHandlers` does, may be enough, and it needs no new concept.
-- **To consider with a factory:** it could also reject options the integration doesn't take, the way steps, tools, and `host()` do (see [Steps](./steps.md#how-steps-work)). Today an integration ignores an unknown option that gets past the types, like a typo in a spread.
 
 ### Following symlinks in `file`
 
@@ -493,3 +486,5 @@ Recorded so the survey doesn't need redoing:
 - **Async tasks.** They have no check mode, and SSH keepalives cover long commands.
 - **Real-time watching,** like mgmt. A daemon is the full config tool tsinfra isn't.
 - **Second languages for plans,** like Bolt's YAML plans and cdist's file-per-parameter types.
+- **A `createIntegration` factory** that gives every integration options like `needs`. Each integration taking them itself is enough, and it needs no new concept.
+- **Core naming an integration's steps,** like with `h.scope("Dock")`, or with a number on each repeat. `file`, `link`, and `dir` steps are named by their path, so core can't rename them. A number shifts when a call is added above it, so an [open change](./steps.md#when-an-apply-doesnt-finish) could be matched to the wrong step.

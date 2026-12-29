@@ -9,12 +9,13 @@ import {
   setHandlers,
 } from "#integrations/macos/file-handlers/launch-services.ts"
 import { runJxa } from "#integrations/macos/jxa.ts"
-import { assertPlatform } from "#integrations/utils.ts"
+import type { LabelOptions } from "#integrations/utils.ts"
+import { assertPlatform, toLabeledName } from "#integrations/utils.ts"
 
 const APPROVAL_PROMPT = "Approve the prompts macOS shows for each file handler."
 
 /** The options `fileHandlers` takes. */
-export interface FileHandlersOptions {
+export interface FileHandlersOptions extends LabelOptions {
   /** The steps that install the apps. The plan waits for them instead of failing on an app that isn't there yet. */
   needs?: StepNeeds
 }
@@ -29,11 +30,12 @@ export const fileHandlers = async (
   appExtensions: Record<string, string[]>,
   options: FileHandlersOptions = {},
 ) => {
-  const { needs = [] } = options
+  const { label, needs = [] } = options
   assertPlatform(h, "darwin", "fileHandlers")
   const extensionApps = toExtensionApps(appExtensions)
+  const stepName = toLabeledName("File handlers", label)
 
-  return h.manual("File handlers", {
+  return h.manual(stepName, {
     needs,
     want: extensionApps,
     // Look up everything here, not before the step, so `needs` covers it.
